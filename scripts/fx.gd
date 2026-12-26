@@ -1,0 +1,165 @@
+extends Node2D
+## Effetti. Un'istanza "normale" (fumo, polvere, bossoli, detriti, schegge, numeri del danno, scie dello scatto)
+## e una "additiva" luminosa (scintille, lampi, anelli, vampate).
+
+var additive := false
+var parts: Array[Dictionary] = []
+const MAX := 900
+
+func setup(add_: bool) -> void:
+	additive = add_
+	if add_:
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		material = m
+
+func clear() -> void:
+	parts.clear()
+
+func _add(d: Dictionary) -> void:
+	if parts.size() >= MAX:
+		parts.pop_front()
+	d.prev = d.p
+	d.t = 0.0
+	parts.append(d)
+
+# ------------------------------------------------------------------ generatori
+
+func spark(p: Vector2, dir: Vector2, n: int, c: Color, speed: float, spread: float) -> void:
+	for i in n:
+		var a := dir.angle() + randf_range(-spread, spread)
+		var v := Vector2.from_angle(a) * speed * randf_range(0.35, 1.0)
+		_add({"k": "spark", "p": p, "v": v, "life": randf_range(0.15, 0.38), "c": c.lightened(0.3), "s": randf_range(2.0, 3.5), "g": 900.0, "drag": 3.0})
+
+func flash(p: Vector2, r: float, c: Color, life: float) -> void:
+	if not G.flash_on():
+		c.a *= 0.35
+	_add({"k": "flash", "p": p, "v": Vector2.ZERO, "life": life, "c": c, "s": r, "g": 0.0, "drag": 0.0})
+
+func ring(p: Vector2, r0: float, r1: float, c: Color, life: float, w: float, a: float) -> void:
+	_add({"k": "ring", "p": p, "v": Vector2.ZERO, "life": life, "c": Color(c.r, c.g, c.b, a), "s": r0, "s1": r1, "w": w, "g": 0.0, "drag": 0.0})
+
+func muzzle(p: Vector2, dir: Vector2, c: Color) -> void:
+	_add({"k": "muzzle", "p": p, "v": Vector2.ZERO, "life": 0.07, "c": c.lightened(0.4), "s": 1.0, "dir": dir, "g": 0.0, "drag": 0.0})
+	flash(p, 34.0, Color(c.r, c.g, c.b, 0.7), 0.06)
+	spark(p, dir, 4, c, 500.0, 0.35)
+
+func dust(p: Vector2, n: int, vx: float) -> void:
+	for i in n:
+		_add({"k": "smoke", "p": p + Vector2(randf_range(-10, 10), 0), "v": Vector2(vx * randf_range(0.4, 1.0) + randf_range(-90, 90), randf_range(-90, -20)),
+			"life": randf_range(0.3, 0.55), "c": Color(0.75, 0.75, 0.8, 0.5), "s": randf_range(5, 10), "g": -60.0, "drag": 4.0})
+
+func smoke(p: Vector2, n: int) -> void:
+	for i in n:
+		_add({"k": "smoke", "p": p + Vector2(randf_range(-14, 14), randf_range(-14, 14)), "v": Vector2(randf_range(-120, 120), randf_range(-160, -20)),
+			"life": randf_range(0.5, 1.0), "c": Color(0.55, 0.55, 0.6, 0.45), "s": randf_range(10, 20), "g": -80.0, "drag": 2.5})
+
+func shell(p: Vector2, v: Vector2) -> void:
+	_add({"k": "shell", "p": p, "v": v, "life": 2.5, "c": Color(0.95, 0.75, 0.3), "s": 1.0, "g": 2200.0, "drag": 0.3,
+		"rot": randf() * TAU, "av": randf_range(-25, 25), "bounce": 0.45, "clink": true})
+
+func shards(p: Vector2, dir: Vector2, n: int, c: Color) -> void:
+	for i in n:
+		var poly := PackedVector2Array([Vector2(-4, -3), Vector2(5, -1), Vector2(-2, 4)])
+		chunk(poly, p, Vector2.from_angle(dir.angle() + randf_range(-0.9, 0.9)) * randf_range(300, 700) + Vector2(0, -200), randf_range(-20, 20), c, 0.9)
+
+func chunk(poly: PackedVector2Array, p: Vector2, v: Vector2, av: float, c: Color, life: float, glow := Color(0, 0, 0, 0)) -> void:
+	_add({"k": "chunk", "p": p, "v": v, "life": life, "c": c, "s": 1.0, "g": 2000.0, "drag": 0.4, "poly": poly,
+		"rot": randf() * TAU, "av": av, "bounce": 0.35, "glow": glow})
+
+func number(p: Vector2, val: int, c: Color, big: bool) -> void:
+	_add({"k": "num", "p": p + Vector2(randf_range(-12, 12), 0), "v": Vector2(randf_range(-60, 60), -420), "life": 0.85,
+		"c": c.lightened(0.35), "s": 46.0 if big else 36.0, "g": 900.0, "drag": 1.5, "txt": str(val)})
+
+func ghost(pl: Node) -> void:
+	_add({"k": "ghost", "p": Vector2.ZERO, "v": Vector2.ZERO, "life": 0.18, "c": pl.col, "s": 1.0, "g": 0.0, "drag": 0.0, "poly": pl.body_world_poly()})
+
+# ------------------------------------------------------------------ simulazione
+
+func step(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var space := get_world_2d().direct_space_state
+	var i := 0
+	while i < parts.size():
+		var d: Dictionary = parts[i]
+		d.prev = d.p
+		d.t += dt
+		if d.t >= d.life:
+			parts.remove_at(i)
+			continue
+		d.v.y += d.g * dt
+		d.v *= maxf(0.0, 1.0 - d.drag * dt)
+		var np: Vector2 = d.p + d.v * dt
+		if d.has("bounce"):
+			var q := PhysicsRayQueryParameters2D.create(d.p, np + d.v.normalized() * 3.0, 1)
+			var hit := space.intersect_ray(q)
+			if hit:
+				var n: Vector2 = hit.normal
+				d.v = d.v.bounce(n) * d.bounce
+				d.v.x *= 0.8
+				d.av *= 0.6
+				np = hit.position + n * 2.0
+				if d.get("clink", false) and d.v.length() > 120.0:
+					Sfx.play("shell", -14.0, 1.0, 0.15)
+		d.p = np
+		if d.has("av"):
+			d.rot += d.av * dt
+		i += 1
+
+func _process(_d: float) -> void:
+	queue_redraw()
+
+func _draw() -> void:
+	var f := Engine.get_physics_interpolation_fraction()
+	for d in parts:
+		var k: float = d.t / d.life
+		var p: Vector2 = (d.prev as Vector2).lerp(d.p, f)
+		var c: Color = d.c
+		match d.k:
+			"spark":
+				var tail: Vector2 = (d.v as Vector2) * 0.03
+				draw_line(p - tail, p, Color(c.r, c.g, c.b, (1.0 - k)), d.s, true)
+			"flash":
+				var e := 1.0 - k
+				draw_circle(p, d.s * (0.6 + 0.4 * k), Color(c.r, c.g, c.b, c.a * e * e))
+			"ring":
+				var r: float = lerpf(d.s, d.s1, 1.0 - pow(1.0 - k, 3.0))
+				draw_arc(p, r, 0, TAU, 40, Color(c.r, c.g, c.b, c.a * (1.0 - k)), d.w * (1.0 - k * 0.6), true)
+			"muzzle":
+				var dir: Vector2 = d.dir
+				var n := dir.orthogonal()
+				var l := 38.0 * (1.0 - k * 0.5)
+				draw_colored_polygon(PackedVector2Array([p + n * 9.0, p + dir * l, p - n * 9.0, p - dir * 4.0]), Color(c.r, c.g, c.b, 0.9 * (1.0 - k)))
+				draw_colored_polygon(PackedVector2Array([p + n * 4.0, p + dir * l * 0.6, p - n * 4.0]), Color(1, 1, 1, 1.0 - k))
+			"smoke":
+				draw_circle(p, d.s * (1.0 + k * 1.4), Color(c.r, c.g, c.b, c.a * (1.0 - k)))
+			"shell":
+				var a := 1.0 if k < 0.8 else (1.0 - k) / 0.2
+				draw_set_transform(p, d.rot)
+				draw_rect(Rect2(-4, -2, 8, 4), Color(c.r, c.g, c.b, a))
+				draw_set_transform(Vector2.ZERO)
+			"chunk":
+				var a2 := 1.0 if k < 0.75 else (1.0 - k) / 0.25
+				draw_set_transform(p, d.rot)
+				var poly: PackedVector2Array = d.poly
+				draw_colored_polygon(poly, Color(c.r, c.g, c.b, a2))
+				var g: Color = d.glow
+				if g.a > 0.0:
+					draw_circle(Vector2.ZERO, 3.0, Color(g.r, g.g, g.b, a2))
+				var q := poly.duplicate(); q.append(poly[0])
+				draw_polyline(q, Color(0.05, 0.05, 0.07, a2), 1.5, true)
+				draw_set_transform(Vector2.ZERO)
+			"num":
+				var a3 := 1.0 if k < 0.6 else (1.0 - k) / 0.4
+				var sc := 1.0 + maxf(0.0, 0.35 - k) * 2.0
+				var fs := int(d.s * sc)
+				var txt: String = d.txt
+				var font: Font = G.font_title
+				var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
+				var o := p - Vector2(w / 2.0, 0)
+				draw_string_outline(font, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0.05, 0.03, 0.08, a3))
+				draw_string(font, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(c.r, c.g, c.b, a3))
+			"ghost":
+				var poly2: PackedVector2Array = d.poly
+				draw_colored_polygon(poly2, Color(c.r, c.g, c.b, 0.35 * (1.0 - k)))
