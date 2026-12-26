@@ -156,7 +156,7 @@ func think(p: Node, dt: float) -> Dictionary:
 		if tc3 < 0.0 or tc3 > 0.3:
 			continue
 		var closest := (rel - v * tc3).length()
-		if closest < 44.0 + float(b.r):
+		if closest < 30.0 + float(b.r):
 			var key := "ai%d" % p.idx
 			if not b.has(key):
 				b[key] = randf()

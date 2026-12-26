@@ -12,9 +12,10 @@ const CUT := 0.45                # salto variabile
 const MAXFALL := 1500.0
 const COYOTE := 0.10
 const BUFFER := 0.12
-const WALL_SLIDE := 260.0
-const WALLJ := Vector2(640, 1000)
-const WALL_LOCK := 0.13
+const WALL_SLIDE := 120.0         # aggrappato al muro scivoli piano
+const WALLJ := Vector2(560, 1020)
+const WALL_LOCK := 0.10
+const FEET := 19.0               # i piedi stanno 19 px sotto il centro della capsula
 const PERFECT := 0.08
 const PD := 1.0 / 60.0
 const RUN := 560.0
@@ -134,8 +135,8 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	safe_margin = 0.5
 	var cs := CollisionShape2D.new()
 	var cap := CapsuleShape2D.new()
-	cap.radius = 22.0
-	cap.height = 64.0
+	cap.radius = 13.0
+	cap.height = 38.0
 	cs.shape = cap
 	add_child(cs)
 	# contorno del colore del giocatore, disegnato dietro al robot
@@ -186,18 +187,18 @@ func spawn_at(p: Vector2) -> void:
 	sq = Vector2(0.6, 1.5); sqv = Vector2.ZERO
 	scarf.clear(); scarf_prev.clear()
 	for k in 8:
-		scarf.append(p + Vector2(-facing * 6.0 * k, -20))
+		scarf.append(p + Vector2(-facing * 3.5 * k, -12))
 		scarf_prev.append(scarf[k])
 	reset_physics_interpolation()
 
 func center() -> Vector2:
-	return global_position + Vector2(0, -16)
+	return global_position + Vector2(0, -6)
 
 ## Distanza tra un segmento (un colpo che viaggia) e il corpo del robot disegnato: una linea dalla testa ai piedi.
-const BODY_R := 24.0
+const BODY_R := 13.0
 func body_dist(a: Vector2, b: Vector2) -> float:
-	var top := global_position + Vector2(0, -50)
-	var bot := global_position + Vector2(0, 12)
+	var top := global_position + Vector2(0, -26)
+	var bot := global_position + Vector2(0, 10)
 	var cp := Geometry2D.get_closest_points_between_segments(a, b, top, bot)
 	return (cp[0] as Vector2).distance_to(cp[1])
 
@@ -236,12 +237,13 @@ func step(dt: float) -> void:
 
 	wall = 0
 	if not on_floor:
-		if test_move(global_transform, Vector2(-4, 0)): wall = -1
-		elif test_move(global_transform, Vector2(4, 0)): wall = 1
+		if test_move(global_transform, Vector2(-8, 0)): wall = -1
+		elif test_move(global_transform, Vector2(8, 0)): wall = 1
 
-	if on_floor or env.vine:
-		coyote = COYOTE
-		air_jumps = int(S.air_jumps)
+	if on_floor or env.vine or wall != 0:
+		if wall == 0 or on_floor:
+			coyote = COYOTE
+		air_jumps = int(S.air_jumps)    # toccare un muro ridà il doppio salto
 		if on_floor:
 			jet_fuel = minf(S.jetpack, jet_fuel + dt * 1.5)
 	if s.press.get("jump", false):
@@ -279,7 +281,7 @@ func step(dt: float) -> void:
 			G.fx.ghost(self)
 		if S.dash_blade > 0.0:
 			for q in main.players:
-				if q != self and q.alive and not dash_hit.has(q.idx) and q.center().distance_to(center()) < 56.0:
+				if q != self and q.alive and not dash_hit.has(q.idx) and q.center().distance_to(center()) < 40.0:
 					dash_hit[q.idx] = true
 					q.hurt(S.dash_blade, dash_dir, self, col)
 					main.gadgets.slash(center() - dash_dir * 60.0, center() + dash_dir * 60.0, col)
@@ -313,13 +315,15 @@ func step(dt: float) -> void:
 		if env.vine and not on_floor:
 			velocity.y = minf(velocity.y, 140.0)
 		sliding = false
-		if wall != 0 and signf(mv.x) == float(wall) and velocity.y > WALL_SLIDE:
-			velocity.y = move_toward(velocity.y, WALL_SLIDE, 9000.0 * dt)
+		# aggrapparsi: contro il muro si scivola piano (tenendo verso il muro quasi fermi)
+		var grip := WALL_SLIDE if signf(mv.x) == float(wall) else WALL_SLIDE * 2.2
+		if wall != 0 and velocity.y > grip and mv.y < 0.6:
+			velocity.y = move_toward(velocity.y, grip, 12000.0 * dt)
 			sliding = true
 			slide_fx -= dt
 			if slide_fx <= 0.0:
 				slide_fx = 0.05
-				G.fx.dust(global_position + Vector2(wall * 22, -10), 1, 0.0)
+				G.fx.dust(global_position + Vector2(wall * 13, -6), 1, 0.0)
 		velocity += env.push * dt
 		if env.has("lift"):
 			velocity.y = maxf(velocity.y, -700.0)
@@ -330,10 +334,10 @@ func step(dt: float) -> void:
 			jet_fx -= dt
 			if jet_fx <= 0.0:
 				jet_fx = 0.04
-				G.fx_add.spark(global_position + Vector2(-facing * 14, 26), Vector2.DOWN, 2, Color(1.0, 0.7, 0.3), 500.0, 0.3)
-				G.fx.smoke(global_position + Vector2(0, 36), 1)
+				G.fx_add.spark(global_position + Vector2(-facing * 8, 16), Vector2.DOWN, 2, Color(1.0, 0.7, 0.3), 500.0, 0.3)
+				G.fx.smoke(global_position + Vector2(0, 22), 1)
 				if combos.has("razzo") and int(jet_fuel * 20) % 3 == 0:
-					main.gadgets.explosion(global_position + Vector2(0, 50), 55.0, 10.0, self, col, 0.0)
+					main.gadgets.explosion(global_position + Vector2(0, 30), 55.0, 10.0, self, col, 0.0)
 
 	# --- salti (memoria del tasto + coyote time); in acqua si nuota
 	if jump_buf > 0.0 and dash_t <= 0.0:
@@ -342,13 +346,13 @@ func step(dt: float) -> void:
 			jump_buf = 0.0; jumping = true
 			sq = Vector2(0.8, 1.2)
 			Sfx.play("swim", -6.0)
-			G.fx.dust(global_position + Vector2(0, 20), 3, 0.0)
+			G.fx.dust(global_position + Vector2(0, 12), 3, 0.0)
 		elif on_floor or coyote > 0.0:
 			velocity.y = -S.jump_v
 			jumping = true; coyote = 0.0; jump_buf = 0.0
 			sq = Vector2(0.7, 1.35)
 			Sfx.play("jump", -4.0)
-			G.fx.dust(global_position + Vector2(0, 30), 5, 0.0)
+			G.fx.dust(global_position + Vector2(0, FEET), 5, 0.0)
 		elif wall != 0:
 			velocity = Vector2(-wall * WALLJ.x, -WALLJ.y * S.jump_v / 1080.0)
 			wall_lock = WALL_LOCK
@@ -356,14 +360,14 @@ func step(dt: float) -> void:
 			jumping = true; jump_buf = 0.0
 			sq = Vector2(0.75, 1.3)
 			Sfx.play("walljump", -3.0)
-			G.fx.dust(global_position + Vector2(wall * 22, 0), 6, -wall * 250.0)
+			G.fx.dust(global_position + Vector2(wall * 13, 0), 6, -wall * 250.0)
 		elif air_jumps > 0:
 			air_jumps -= 1
 			velocity.y = -S.djump_v
 			jumping = true; jump_buf = 0.0
 			sq = Vector2(0.75, 1.3)
 			Sfx.play("jump2", -4.0)
-			G.fx_add.ring(global_position + Vector2(0, 28), 8.0, 46.0, col, 0.25, 4.0, 0.35)
+			G.fx_add.ring(global_position + Vector2(0, FEET), 6.0, 40.0, col, 0.3, 4.0, 0.5)
 			trigger("jump")
 
 	# --- parata
@@ -424,7 +428,7 @@ func step(dt: float) -> void:
 	if on_floor and not was_floor and vy_before > 250.0:
 		var f := clampf(vy_before / 1500.0, 0.2, 1.0)
 		sq = Vector2(1.0 + 0.45 * f, 1.0 - 0.38 * f)
-		G.fx.dust(global_position + Vector2(0, 30), int(3 + 6 * f), 0.0)
+		G.fx.dust(global_position + Vector2(0, FEET), int(3 + 6 * f), 0.0)
 		Sfx.play("land", -10.0 + f * 6.0)
 	was_floor = on_floor
 	if S.sight > 0.0:
@@ -490,7 +494,7 @@ func _dash(mv: Vector2) -> void:
 	dash_t = S.dash_t
 	velocity = dash_dir * S.dash_v
 	Sfx.play("dash", -2.0)
-	G.fx.dust(global_position + Vector2(0, 30), 6, -dash_dir.x * 200.0)
+	G.fx.dust(global_position + Vector2(0, FEET), 6, -dash_dir.x * 200.0)
 	sq = Vector2(1.35, 0.75)
 
 ## Teletrasporto: cerca un punto libero lungo la direzione, anche oltre i muri.
@@ -523,10 +527,10 @@ func _blink(off: Vector2) -> void:
 	G.fx_add.flash(center(), 60.0, Color(col.r, col.g, col.b, 0.8), 0.08)
 
 func muzzle() -> Vector2:
-	return hand_pos() + aim * (40.0 - recoil * 8.0)
+	return hand_pos() + aim * (24.0 - recoil * 5.0)
 
 func hand_pos() -> Vector2:
-	return center() + Vector2(0, 2) + aim * 22.0
+	return center() + Vector2(0, 1) + aim * 13.0
 
 func _start_reload() -> void:
 	reload_t = S.reload
@@ -758,7 +762,7 @@ func trigger(ev: String, ctx: Dictionary = {}) -> void:
 		"reload":
 			var nm := int(S.mines)
 			for i in nm:
-				G2.add_mine(self, global_position + Vector2((i - (nm - 1) * 0.5) * 34.0, 20), combos.has("campo"))
+				G2.add_mine(self, global_position + Vector2((i - (nm - 1) * 0.5) * 34.0, 12), combos.has("campo"))
 			var ng2 := int(S.grenade)
 			for i in ng2:
 				var spread := (i - (ng2 - 1) * 0.5) * 0.25
@@ -770,7 +774,7 @@ func trigger(ev: String, ctx: Dictionary = {}) -> void:
 		"jump":
 			var nb := int(S.blast_jump)
 			if nb > 0:
-				G2.explosion(global_position + Vector2(0, 46), 100.0 + 20.0 * (nb - 1), 45.0 * nb, self, col, 0.0, true)
+				G2.explosion(global_position + Vector2(0, 28), 100.0 + 20.0 * (nb - 1), 45.0 * nb, self, col, 0.0, true)
 		"hurt":
 			if S.adren > 0.0:
 				adren_t = minf(maxf(adren_t, 0.0) + 3.0 * S.adren, 6.0)
@@ -840,12 +844,12 @@ func explode(dir: Vector2) -> void:
 	var c := center()
 	var am := Robot.armor(col)
 	var up := Vector2(0, -1)
-	G.fx.part(Tex.t(Tex.head(shape)), c + Vector2(0, -24), dir * randf_range(350, 650) + up * randf_range(650, 900), randf_range(-14, 14), Robot.HEAD_W, am, 3.5)
-	G.fx.part(Tex.t("torso"), c, dir * randf_range(250, 500) + up * randf_range(400, 700), randf_range(-10, 10), Robot.TORSO_W, am, 3.5)
+	G.fx.part(Tex.t(Tex.head(shape)), c + Vector2(0, -14), dir * randf_range(350, 650) + up * randf_range(650, 900), randf_range(-14, 14), Robot.HEAD_W * RS, am, 3.5)
+	G.fx.part(Tex.t("torso"), c, dir * randf_range(250, 500) + up * randf_range(400, 700), randf_range(-10, 10), Robot.TORSO_W * RS, am, 3.5)
 	for k in 2:
-		G.fx.part(Tex.t("leg"), c + Vector2(-5 + k * 10, 18), Vector2.from_angle(randf() * TAU) * randf_range(300, 600) + up * 500.0, randf_range(-18, 18), 13.0, am, 3.2)
-	G.fx.part(Tex.t("arm"), c, Vector2.from_angle(randf() * TAU) * randf_range(350, 700) + up * 450.0, randf_range(-18, 18), Robot.ARM_W, am, 3.2)
-	G.fx.part(Tex.t("gun"), c, -dir * 300.0 + up * 650.0, randf_range(-20, 20), Robot.GUN_W, am, 3.5)
+		G.fx.part(Tex.t("leg"), c + Vector2(-3 + k * 6, 11), Vector2.from_angle(randf() * TAU) * randf_range(300, 600) + up * 500.0, randf_range(-18, 18), 13.0 * RS, am, 3.2)
+	G.fx.part(Tex.t("arm"), c, Vector2.from_angle(randf() * TAU) * randf_range(350, 700) + up * 450.0, randf_range(-18, 18), Robot.ARM_W * RS, am, 3.2)
+	G.fx.part(Tex.t("gun"), c, -dir * 300.0 + up * 650.0, randf_range(-20, 20), Robot.GUN_W * RS, am, 3.5)
 	G.fx.shards(c, dir, 10, Color(0.75, 0.76, 0.8))
 	G.fx_add.flash(c, 200.0, Color(1, 1, 1, 1), 0.18)
 	G.fx_add.ring(c, 20.0, 260.0, col, 0.5, 10.0, 1.0)
@@ -952,9 +956,9 @@ func _process(_d: float) -> void:
 	if outline:
 		outline.queue_redraw()
 
-const RS := 1.3                                  # il robot è disegnato un po' più grande della capsula
-const R_AT := Vector2(0, 32.0 - 32.0 * RS)        # i piedi restano a terra
-const OUTLINE_W := 3.6
+const RS := 0.78                                 # il robot è disegnato un po' più grande della capsula
+const R_AT := Vector2(0, FEET - 32.0 * RS)       # i piedi restano a terra
+const OUTLINE_W := 2.6
 const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
 var outline: Node2D
 var robot_opts := {}
@@ -982,7 +986,7 @@ func _draw() -> void:
 		var n := scarf.size()
 		for pass_ in 2:
 			for i in range(n - 1):
-				var w := lerpf(12.0, 4.0, float(i) / (n - 2)) + (4.0 if pass_ == 0 else 0.0)
+				var w := lerpf(7.0, 2.5, float(i) / (n - 2)) + (3.0 if pass_ == 0 else 0.0)
 				var cc := Color(0.05, 0.05, 0.07, a) if pass_ == 0 else sc
 				draw_line(scarf[i] - gp, scarf[i + 1] - gp, cc, w)
 				draw_circle(scarf[i + 1] - gp, w * 0.5, cc)
@@ -1018,27 +1022,27 @@ func _draw() -> void:
 func _status_fx(a: float) -> void:
 	var c := center() - global_position
 	if freeze_t > 0.0:
-		var ir := Rect2(c - Vector2(42, 64), Vector2(84, 114))
+		var ir := Rect2(c - Vector2(25, 38), Vector2(50, 66))
 		draw_rect(ir, Color(0.7, 0.92, 1.0, 0.55))
 		draw_rect(ir, Color(1, 1, 1, 0.9), false, 3.0)
 		draw_line(ir.position + Vector2(8, 10), ir.position + Vector2(26, 10), Color(1, 1, 1, 0.9), 3.0)
 	if poison_t > 0.0:
 		for k in 3:
 			var ph := fmod(G.sim_time * 1.5 + k * 0.33, 1.0)
-			draw_circle(c + Vector2(-18 + k * 18, -34 - ph * 40), 5.0 * (1.0 - ph), Color(0.5, 1.0, 0.3, 0.8 * a))
+			draw_circle(c + Vector2(-11 + k * 11, -22 - ph * 26), 4.0 * (1.0 - ph), Color(0.5, 1.0, 0.3, 0.8 * a))
 	if slow_t > 0.0 and freeze_t <= 0.0:
-		draw_arc(c, 58.0, 0, TAU, 24, Color(0.6, 0.9, 1.0, 0.5 * a), 3.0, true)
+		draw_arc(c, 36.0, 0, TAU, 24, Color(0.6, 0.9, 1.0, 0.5 * a), 3.0, true)
 	if S.rage > 0.0 and hp < max_hp * 0.5:
-		draw_arc(c, 62.0 + sin(G.sim_time * 12.0) * 3.0, 0, TAU, 28, Color(1, 0.2, 0.15, 0.6 * a), 4.0, true)
+		draw_arc(c, 39.0 + sin(G.sim_time * 12.0) * 2.0, 0, TAU, 28, Color(1, 0.2, 0.15, 0.6 * a), 4.0, true)
 	if adren_t > 0.0:
-		draw_arc(c, 56.0, 0, TAU, 24, Color(1, 0.9, 0.3, 0.4 * a), 2.0, true)
+		draw_arc(c, 34.0, 0, TAU, 24, Color(1, 0.9, 0.3, 0.4 * a), 2.0, true)
 	if S.sight > 0.0 and sight_end != Vector2.ZERO:
 		var m := muzzle() - global_position
 		draw_line(m, sight_end - global_position, Color(col.r, col.g, col.b, 0.35 * a), 1.5, true)
 	if S.jetpack > 0.0:
 		var k2 := jet_fuel / maxf(0.01, S.jetpack)
-		draw_rect(Rect2(c + Vector2(-facing * 38 - 4, -14), Vector2(8, 34)), Color(0, 0, 0, 0.6 * a))
-		draw_rect(Rect2(c + Vector2(-facing * 38 - 4, 20 - 34 * k2), Vector2(8, 34 * k2)), Color(1, 0.6, 0.2, a))
+		draw_rect(Rect2(c + Vector2(-facing * 24 - 3, -10), Vector2(6, 24)), Color(0, 0, 0, 0.6 * a))
+		draw_rect(Rect2(c + Vector2(-facing * 24 - 3, 14 - 24 * k2), Vector2(6, 24 * k2)), Color(1, 0.6, 0.2, a))
 
 func _eyes(r: Rect2, a: float) -> void:
 	var ec := col.lightened(0.55); ec.a = a
@@ -1066,18 +1070,18 @@ func _eyes(r: Rect2, a: float) -> void:
 
 func _hud(a: float) -> void:
 	# vita, colpi e parata vicino al personaggio
-	var base := Vector2(0, -92)
-	var w := 72.0 * clampf(max_hp / 100.0, 1.0, 2.0)
-	draw_rect(Rect2(base + Vector2(-w / 2 - 3, -3), Vector2(w + 6, 15)), Color(0, 0, 0, 0.7 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 9)), Color(1, 1, 1, 0.9 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 9)), Color(col.r, col.g, col.b, a))
+	var base := Vector2(0, -56)
+	var w := 52.0 * clampf(max_hp / 100.0, 1.0, 2.0)
+	draw_rect(Rect2(base + Vector2(-w / 2 - 2, -2), Vector2(w + 4, 10)), Color(0, 0, 0, 0.7 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 6)), Color(1, 1, 1, 0.9 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 6)), Color(col.r, col.g, col.b, a))
 	# nome del giocatore sopra la barra
 	var f: Font = G.font_title
 	var nm: String = main.pname_of(self) if main and main.has_method("pname_of") else pname
 	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 	draw_string_outline(f, base + Vector2(-nw / 2, -8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.85 * a))
 	draw_string(f, base + Vector2(-nw / 2, -8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col.r, col.g, col.b, a))
-	var py := base.y + 16.0
+	var py := base.y + 11.0
 	if reload_t > 0.0:
 		var k := 1.0 - reload_t / maxf(0.01, reload_total)
 		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 4)), Color(0, 0, 0, 0.5 * a))

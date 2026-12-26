@@ -279,7 +279,7 @@ func _separate() -> void:
 			if not a.alive or not b.alive:
 				continue
 			var d: Vector2 = b.global_position - a.global_position
-			if d.length() < 44.0 and absf(d.y) < 50.0:
+			if d.length() < 26.0 and absf(d.y) < 30.0:
 				var push := signf(d.x) if absf(d.x) > 0.5 else 1.0
 				a.velocity.x -= push * 60.0
 				b.velocity.x += push * 60.0
@@ -289,8 +289,8 @@ func _unstick() -> void:
 	if _shape_q == null:
 		_shape_q = PhysicsShapeQueryParameters2D.new()
 		var cap := CapsuleShape2D.new()
-		cap.radius = 19.0
-		cap.height = 58.0
+		cap.radius = 10.0
+		cap.height = 32.0
 		_shape_q.shape = cap
 		_shape_q.collision_mask = 1
 	for p in players:

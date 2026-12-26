@@ -701,6 +701,16 @@ class Idle:
 	func think(_p, _dt) -> Dictionary:
 		return {"btn": {}, "press": {}, "move": Vector2.ZERO, "aim": Vector2.RIGHT, "aim_on": false}
 
+## Tasti finti per le prove di movimento: move e salto impostati dalla prova.
+class Pilot:
+	var move := Vector2.ZERO
+	var jump := false
+	var jump_prev := false
+	func think(_p, _dt) -> Dictionary:
+		var st := {"btn": {"jump": jump}, "press": {"jump": jump and not jump_prev}, "move": move, "aim": Vector2.RIGHT, "aim_on": false}
+		jump_prev = jump
+		return st
+
 var fails := 0
 func ck(name: String, ok: bool, info := "") -> void:
 	L(("OK    " if ok else "ERRORE ") + name + ("  (" + info + ")" if info != "" else ""))
@@ -750,9 +760,9 @@ func _mech() -> void:
 	ck("un colpo toglie 55", absf(ab[1].hp - 45.0) < 1.0, "vita %d" % int(ab[1].hp))
 	# 2) colpo in testa (sopra la vecchia capsula)
 	ab = _mech_setup([], [])
-	var head_y: float = ab[1].global_position.y - 52.0
+	var head_y: float = ab[1].global_position.y - 24.0
 	await _fly(10)
-	head_y = ab[1].global_position.y - 52.0
+	head_y = ab[1].global_position.y - 24.0
 	var bb: Dictionary = main.bullets.fire(ab[0], Vector2(1250, head_y), Vector2(1800, 0), 20.0)
 	bb.grav = 0.0
 	await _fly(30)
@@ -768,7 +778,7 @@ func _mech() -> void:
 	# 4) parata perfetta: rimanda e colpisce chi ha sparato
 	ab = _mech_setup([], [])
 	await _fly(10)
-	main.bullets.fire(ab[0], Vector2(1250, ab[1].center().y), Vector2(1200, 0), 55.0).grav = 0.0
+	main.bullets.fire(ab[0], Vector2(1300, ab[1].center().y), Vector2(1200, 0), 55.0).grav = 0.0
 	ab[1].parry_t = ab[1].S.parry_t
 	await _fly(60)
 	ck("parata perfetta rimanda", ab[0].hp < ab[0].max_hp and ab[1].hp == ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
@@ -842,9 +852,9 @@ func _mech() -> void:
 	ab = _mech_setup(["gas", "pallettoni"], []); me = ab[0]
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
-	me.aim = Vector2(-1, 0.25).normalized()
+	me.aim = Vector2(-1, -0.45).normalized()     # sopra la cassa vicina
 	me._shoot_once(false)
-	await _fly(50)
+	await _fly(150)
 	ck("concatena: gas + pallettoni -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())
 	# c) Torretta + Veleno: la torretta spara colpi velenosi
 	ab = _mech_setup(["torretta", "veleno", "mira_fissa"], []); me = ab[0]; en = ab[1]
@@ -927,6 +937,46 @@ func _mech() -> void:
 		ab[0].hurt(3.0, Vector2.RIGHT, ab[1], Color.RED)
 	await _fly(10)
 	ck("pallettoni: spine una volta sola", main.bullets.list.size() == 5, "%d colpi" % main.bullets.list.size())
+	# 18) movimento: doppio salto, aggrapparsi al muro, arrampicarsi saltando sul muro
+	ab = _mech_setup([], [])
+	var pl = ab[0]
+	var pil := Pilot.new()
+	var old_ai = pl.ai
+	pl.ai = pil
+	ab[1].global_position = Vector2(300, 808)
+	await _fly(20)
+	var y0: float = pl.global_position.y
+	pil.jump = true; await _fly(16); pil.jump = false; await _fly(1)
+	var y1: float = pl.global_position.y
+	pil.jump = true; await _fly(16); pil.jump = false; await _fly(1)
+	var y2: float = pl.global_position.y
+	ck("doppio salto: il secondo salto va più in alto", y2 < y1 - 60.0 and y1 < y0 - 120.0, "y %d -> %d -> %d" % [y0, y1, y2])
+	await _fly(60)
+	# un muro di prova alto in mezzo alla stanza
+	var wb := StaticBody2D.new()
+	wb.collision_layer = 1
+	var wcs := CollisionShape2D.new()
+	var wr := RectangleShape2D.new(); wr.size = Vector2(40, 900)
+	wcs.shape = wr; wb.add_child(wcs)
+	wb.position = Vector2(760, 450)
+	main.add_child(wb)
+	await _fly(2)
+	pl.global_position = Vector2(700, 420); pl.velocity = Vector2.ZERO
+	pl.reset_physics_interpolation()
+	pil.move = Vector2(1, 0)
+	for fr in 14:
+		await _fly(1)
+	var wx: float = pl.global_position.x
+	await _fly(12)
+	ck("aggrappato al muro: scivola piano", pl.wall == 1 and pl.velocity.y <= 125.0 and not pl.is_on_floor(), "muro %d vy %d x %d" % [pl.wall, pl.velocity.y, wx])
+	ck("toccare il muro ridà il doppio salto", pl.air_jumps == int(pl.S.air_jumps), "salti %d" % pl.air_jumps)
+	var yw: float = pl.global_position.y
+	for r in 4:
+		pil.jump = true; await _fly(12); pil.jump = false; await _fly(10)
+	ck("si sale saltando sul muro", pl.global_position.y < yw - 120.0, "y %d -> %d" % [yw, pl.global_position.y])
+	pil.move = Vector2.ZERO
+	pl.ai = old_ai
+	wb.queue_free()
 	L("FINE PROVE MECCANICHE: errori %d" % fails)
 	print("MECH ", "OK" if fails == 0 else "FALLITO")
 	get_tree().quit()

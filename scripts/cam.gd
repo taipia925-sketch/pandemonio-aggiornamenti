@@ -36,7 +36,7 @@ func update_cam(real_dt: float, pts: Array, room_size: Vector2, view: Vector2) -
 			r = r.expand(p)
 		r = r.grow_individual(420, 320, 420, 260)
 		target = r.get_center()
-		var zmax := zmin * (1.18 if pts.size() <= 2 else 1.06)
+		var zmax := zmin            # come nel genere: si vede sempre tutta l'arena
 		z = clampf(minf(view.x / r.size.x, (view.y - hud_px) / r.size.y), zmin, zmax)
 	if focus_t > 0.0:
 		focus_t -= real_dt

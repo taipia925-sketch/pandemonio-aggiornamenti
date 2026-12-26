@@ -1,7 +1,7 @@
 extends Node
 ## Stato globale: versione, impostazioni, tempo di gioco (fermo immagine e rallentatore).
 
-const VERSION := "1.5.0"
+const VERSION := "1.6.0"
 
 var font_ui: Font
 var font_title: Font

@@ -358,7 +358,7 @@ func _step_orbs(dt: float) -> void:
 		for k in list.size():
 			var o: Dictionary = list[k]
 			o.cd -= dt
-			o.pos = p.center() + Vector2.from_angle(t * 3.2 + k * TAU / n) * 72.0
+			o.pos = p.center() + Vector2.from_angle(t * 3.2 + k * TAU / n) * 50.0
 			if o.cd > 0.0:
 				continue
 			for b in main.bullets.list:

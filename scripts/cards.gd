@@ -14,11 +14,11 @@ const RARITY_WEIGHTS := [62.0, 27.0, 9.0, 2.0]
 
 ## Statistiche di partenza (valori del documento di progetto).
 const BASE := {
-	"max_hp": 100.0, "run": 560.0, "jump_v": 1080.0, "djump_v": 980.0, "air_jumps": 1.0, "grav": 1.0,
+	"max_hp": 100.0, "run": 520.0, "jump_v": 1080.0, "djump_v": 1040.0, "air_jumps": 1.0, "grav": 1.0,
 	"dash_cd": 1.2, "dash_v": 1500.0, "dash_t": 0.15,
-	"mag": 3.0, "dmg": 55.0, "fire_cd": 0.26, "reload": 1.5, "bullet_v": 1350.0, "bgrav": 720.0, "br": 10.0,
+	"mag": 3.0, "dmg": 55.0, "fire_cd": 0.45, "reload": 1.8, "bullet_v": 980.0, "bgrav": 520.0, "br": 6.5,
 	"spread": 0.0, "pellets": 1.0, "burst": 0.0, "bounces": 0.0, "homing": 0.0, "knock": 1.0, "recoil": 1.0,
-	"life": 3.0, "parry_cd": 3.5, "parry_t": 0.3, "shield_r": 62.0,
+	"life": 3.0, "parry_cd": 3.5, "parry_t": 0.3, "shield_r": 40.0,
 	"armor": 0.0, "lifesteal": 0.0, "regen": 0.0, "crit": 0.0, "kb_resist": 1.0,
 	# effetti speciali (0 = spento)
 	"dash_ghost": 0.0, "wall_split": 0.0, "last_shot": 0.0, "adren": 0.0,
@@ -259,7 +259,7 @@ static func compute(ids: Array) -> Dictionary:
 	s.bounces = clampf(s.bounces, 0, 14)
 	s.armor = clampf(s.armor, 0.0, 0.6)
 	s.air_jumps = clampf(s.air_jumps, 0, 5)
-	s.br = clampf(s.br, 3.0, 22.0)
+	s.br = clampf(s.br, 2.5, 16.0)
 	s.max_hp = maxf(s.max_hp, 30.0)
 	s.dmg = maxf(s.dmg, 2.0)
 	s.life = minf(s.life, 6.0)
