@@ -25,16 +25,19 @@ func snap_to(p: Vector2, z: float) -> void:
 
 func update_cam(real_dt: float, pts: Array, room_size: Vector2, view: Vector2) -> void:
 	t += real_dt
+	# la fascia in alto è occupata dai punteggi: la stanza intera deve stare sotto
+	var hud_px := 125.0 if pts.size() > 0 else 0.0
 	var target := room_size * 0.5
-	var z := minf(view.x / room_size.x, view.y / room_size.y)
+	var z := minf(view.x / room_size.x, (view.y - hud_px) / room_size.y)
 	var zmin := z
 	if pts.size() > 0:
 		var r := Rect2(pts[0], Vector2.ZERO)
 		for p in pts:
 			r = r.expand(p)
-		r = r.grow_individual(380, 300, 380, 240)
+		r = r.grow_individual(420, 320, 420, 260)
 		target = r.get_center()
-		z = clampf(minf(view.x / r.size.x, view.y / r.size.y), zmin, zmin * 1.25)
+		var zmax := zmin * (1.18 if pts.size() <= 2 else 1.06)
+		z = clampf(minf(view.x / r.size.x, (view.y - hud_px) / r.size.y), zmin, zmax)
 	if focus_t > 0.0:
 		focus_t -= real_dt
 		target = target.lerp(focus_pos, 0.6)
@@ -46,10 +49,11 @@ func update_cam(real_dt: float, pts: Array, room_size: Vector2, view: Vector2) -
 		target.x = clampf(target.x, half.x, room_size.x - half.x)
 	else:
 		target.x = room_size.x * 0.5
-	if half.y * 2.0 < room_size.y:
-		target.y = clampf(target.y, half.y, room_size.y - half.y)
+	var top_pad := hud_px / base_zoom
+	if half.y * 2.0 < room_size.y + top_pad:
+		target.y = clampf(target.y, half.y - top_pad, room_size.y - half.y)
 	else:
-		target.y = room_size.y * 0.5
+		target.y = room_size.y * 0.5 - top_pad * 0.5
 	position = position.lerp(target, minf(1.0, real_dt * 6.0))
 	zoom = Vector2(base_zoom, base_zoom)
 	# scossa: soprattutto lungo la direzione del colpo, poi rumore

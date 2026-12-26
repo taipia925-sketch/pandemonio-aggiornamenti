@@ -1,36 +1,23 @@
 extends CharacterBody2D
 ## Personaggio: forma geometrica piena con schermo-faccia, occhi espressivi, manine e piedini staccati,
-## sciarpa fisica e cannone. Movimento e combattimento con i valori di partenza del documento.
+## sciarpa fisica e cannone. Le statistiche vengono dalle carte (vedi cards.gd).
 
-# --- movimento (valori di partenza, da tarare giocando)
-const RUN := 560.0
-const ACC := RUN / 0.08          # velocità piena in 0,08 s
+const Cards := preload("res://scripts/cards.gd")
+# --- movimento (valori fissi del "feel"; quelli che cambiano con le carte sono in S)
+const ACC_T := 0.08              # velocità piena in 0,08 s
 const AIR := 0.8                 # controllo in aria 80%
 const GRAV := 2900.0
-const JUMP_V := 1080.0
-const DJUMP_V := 980.0
-const CUT := 0.45                # salto variabile: rilasciando il tasto la salita si accorcia
+const CUT := 0.45                # salto variabile
 const MAXFALL := 1500.0
 const COYOTE := 0.10
 const BUFFER := 0.12
 const WALL_SLIDE := 260.0
 const WALLJ := Vector2(640, 1000)
 const WALL_LOCK := 0.13
-const DASH_V := 1500.0
-const DASH_T := 0.15
-const DASH_CD := 1.2
-# --- arma base
-const MAG := 6
-const DMG := 20.0
-const FIRE_CD := 0.17
-const RELOAD := 1.4
-const BULLET_V := 1750.0
-# --- parata
-const PARRY_T := 0.25
-const PARRY_CD := 3.0
 const PERFECT := 0.08
-const SHIELD_R := 60.0
 const PD := 1.0 / 60.0
+const RUN := 560.0
+const SHIELD_R := 60.0
 
 var main: Node
 var idx := 0
@@ -38,37 +25,84 @@ var dev := -1
 var col := Color(1, 0.3, 0.6)
 var shape := "tri"
 var pname := "P1"
+var ai: RefCounted = null        # CPU: decide i tasti al posto del joystick
+var locked := false              # conto alla rovescia: si mira ma non ci si muove
+
+var S: Dictionary = Cards.BASE.duplicate()
+var cards: Array = []
+var combos: Array = []
 
 var hp := 100.0
 var max_hp := 100.0
 var hp_shown := 100.0
 var alive := true
 var respawn_t := 0.0
+var revive_t := 0.0
+var revive_hp := 0.0
+var revive_kind := ""
 var invuln := 0.0
 var score := 0
 
-var ammo := MAG
+var ammo := 6
 var fire_cd := 0.0
-var reload_t := 0.0             # > 0 mentre ricarica
+var reload_t := 0.0
+var reload_total := 1.4
 var auto_reload := 0.0
 var parry_t := 0.0
 var parry_cd := 0.0
 var dash_t := 0.0
 var dash_cd := 0.0
 var dash_dir := Vector2.RIGHT
+var dash_hit := {}
 var coyote := 0.0
 var jump_buf := 0.0
 var air_jumps := 1
 var jumping := false
+var jump_hold := 0.0
 var wall := 0
 var wall_lock := 0.0
 var sliding := false
 var was_floor := false
+var on_plat := false
+var drop_t := 0.0
 var aim := Vector2.RIGHT
 var facing := 1.0
+var burst_q := 0
+var burst_t := 0.0
+var shot_n := 0
+var counter_shots := 0
+var jet_fuel := 0.0
+var jet_fx := 0.0
+var sight_end := Vector2.ZERO
+
+# --- stati
+var poison_t := 0.0
+var poison_dps := 0.0
+var poison_src: Node = null
+var poison_tick := 0.0
+var slow_t := 0.0
+var freeze_t := 0.0
+var freeze_cd := 0.0
+var adren_t := 0.0
+var since_hurt := 99.0
+var second_used := false
+var phoenix_used := false
+var env_cd := 0.0
+var env_cd2 := 0.0
+var breath := 3.0
+var portal_cd := 0.0
+var in_water := false
+var last_from: Node = null
+
+# --- statistiche della partita
+var st_dmg := 0.0
+var st_kills := 0
+var st_perfect := 0
+var st_hits := 0
+var st_shots := 0
 
 # --- animazione
-var sq := Vector2.ONE           # schiacciamento/allungamento
+var sq := Vector2.ONE
 var sqv := Vector2.ZERO
 var lean := 0.0
 var walk := 0.0
@@ -76,17 +110,18 @@ var blink := 0.0
 var blink_next := 2.0
 var hurt_t := 0.0
 var recoil := 0.0
-var mood := ""                  # "", "angry", "happy", "hurt", "surprised"
+var mood := ""
 var mood_t := 0.0
 var scarf: Array[Vector2] = []
 var scarf_prev: Array[Vector2] = []
 var slide_fx := 0.0
+var dance := 0.0
 
 func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	main = m; idx = i; dev = d; col = c; shape = sh
 	pname = "P%d" % (i + 1)
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 1 | 4
 	floor_snap_length = 10.0
 	floor_max_angle = deg_to_rad(50)
 	safe_margin = 0.5
@@ -96,13 +131,40 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	cap.height = 64.0
 	cs.shape = cap
 	add_child(cs)
+	apply_cards([])
+
+func apply_cards(ids: Array) -> void:
+	cards = ids.duplicate()
+	S = Cards.compute(cards)
+	combos = Cards.combos_of(cards)
+	max_hp = S.max_hp
+
+func add_card(id: String) -> Array:
+	var before := combos.duplicate()
+	var ids := cards.duplicate()
+	ids.append(id)
+	apply_cards(ids)
+	var fresh := []
+	for c in combos:
+		if not before.has(c):
+			fresh.append(c)
+	return fresh
+
+func reset_round_state() -> void:
+	second_used = false
+	phoenix_used = false
 
 func spawn_at(p: Vector2) -> void:
 	global_position = p
 	velocity = Vector2.ZERO
+	max_hp = S.max_hp
 	hp = max_hp; hp_shown = hp
 	alive = true; visible = true
-	ammo = MAG; reload_t = 0.0; fire_cd = 0.0; parry_t = 0.0; parry_cd = 0.0; dash_t = 0.0; dash_cd = 0.0
+	revive_t = 0.0
+	ammo = int(S.mag); reload_t = 0.0; fire_cd = 0.0; parry_t = 0.0; parry_cd = 0.0; dash_t = 0.0; dash_cd = 0.0
+	poison_t = 0.0; slow_t = 0.0; freeze_t = 0.0; adren_t = 0.0; since_hurt = 99.0; breath = 3.0
+	burst_q = 0; counter_shots = 0; jet_fuel = S.jetpack; drop_t = 0.0
+	collision_mask = 1 | 4
 	invuln = 1.0
 	sq = Vector2(0.6, 1.5); sqv = Vector2.ZERO
 	scarf.clear(); scarf_prev.clear()
@@ -114,71 +176,115 @@ func spawn_at(p: Vector2) -> void:
 func center() -> Vector2:
 	return global_position + Vector2(0, -4)
 
+func is_live() -> bool:
+	return alive or revive_t > 0.0
+
 # =============================================================== simulazione
+
+const EMPTY_STATE := {"btn": {}, "press": {}, "move": Vector2.ZERO, "aim": Vector2.RIGHT, "aim_on": false}
 
 func step(dt: float) -> void:
 	if not alive:
+		if revive_t > 0.0:
+			revive_t -= dt
+			if revive_t <= 0.0:
+				_revive()
 		return
-	var s: Dictionary = Pads.get_state(dev)
+	var s: Dictionary
+	if ai != null:
+		s = ai.think(self, dt)
+	else:
+		s = Pads.get_state(dev)
+	var raw_aim_state := s
+	if locked or freeze_t > 0.0:
+		s = EMPTY_STATE.duplicate()
+		s.aim = raw_aim_state.get("aim", aim)
+		s.aim_on = raw_aim_state.get("aim_on", false) and not freeze_t > 0.0
 	var mv: Vector2 = s.move
 	var on_floor := is_on_floor()
 	_timers(dt)
-	_aim(s, mv)
+	_statuses(dt)
+	if freeze_t <= 0.0:
+		_aim(raw_aim_state if locked else s, mv)
+	var env: Dictionary = main.world.env_for(self, on_floor)
+	in_water = env.water
 
-	# muro vicino (per scivolata e salto a muro)
 	wall = 0
 	if not on_floor:
 		if test_move(global_transform, Vector2(-4, 0)): wall = -1
 		elif test_move(global_transform, Vector2(4, 0)): wall = 1
 
-	if on_floor:
+	if on_floor or env.vine:
 		coyote = COYOTE
-		air_jumps = 1
+		air_jumps = int(S.air_jumps)
+		if on_floor:
+			jet_fuel = minf(S.jetpack, jet_fuel + dt * 1.5)
 	if s.press.get("jump", false):
 		jump_buf = BUFFER
+	if s.btn.get("jump", false):
+		jump_hold += dt
+	else:
+		jump_hold = 0.0
+
+	var run: float = S.run
+	if slow_t > 0.0: run *= 0.6
+	if adren_t > 0.0: run *= 1.3
+	if in_water: run *= 0.72
+
+	# --- attraversare le piattaforme verso il basso (giù + salto)
+	if drop_t > 0.0:
+		drop_t -= dt
+		if drop_t <= 0.0:
+			collision_mask = 1 | 4
+	if on_floor and on_plat and mv.y > 0.6 and s.press.get("jump", false):
+		drop_t = 0.22
+		collision_mask = 1
+		jump_buf = 0.0
+		global_position.y += 2.0
 
 	# --- scatto
 	if s.press.get("dash", false) and dash_cd <= 0.0 and dash_t <= 0.0:
-		dash_dir = mv.normalized() if mv.length() > 0.35 else Vector2(facing, 0)
-		dash_t = DASH_T
-		dash_cd = DASH_CD
-		jumping = false
-		velocity = dash_dir * DASH_V
-		Sfx.play("dash", -2.0)
-		Pads.rumble(dev, 0.3, 0.0, 0.08)
-		G.fx.dust(global_position + Vector2(0, 30), 6, -dash_dir.x * 200.0)
-		sq = Vector2(1.35, 0.75)
-		mood = "angry"; mood_t = 0.3
+		_dash(mv)
 
 	if dash_t > 0.0:
 		dash_t -= dt
-		velocity = dash_dir * DASH_V
+		velocity = dash_dir * S.dash_v
 		G.fx.ghost(self)
+		if S.dash_blade > 0.0:
+			for q in main.players:
+				if q != self and q.alive and not dash_hit.has(q.idx) and q.center().distance_to(center()) < 56.0:
+					dash_hit[q.idx] = true
+					q.hurt(S.dash_blade, dash_dir, self, col)
+					main.gadgets.slash(center() - dash_dir * 60.0, center() + dash_dir * 60.0, col)
 		if dash_t <= 0.0:
 			velocity *= 0.45
 	else:
-		# --- orizzontale: piena velocità in 0,08 s, 80% di controllo in aria
 		var ctrl := 1.0 if on_floor else AIR
 		if wall_lock > 0.0:
 			ctrl *= 0.2
-		var target := mv.x * RUN
-		var a := ACC * ctrl
-		if absf(velocity.x) > RUN and (signf(velocity.x) == signf(target) or (target == 0.0 and not on_floor)):
-			a = 1500.0     # lo slancio di rinculo e spinte non si annulla di colpo
+		if env.ice:
+			ctrl *= 0.22
+		var target := mv.x * run
+		var a := run / ACC_T * ctrl
+		if absf(velocity.x) > run and (signf(velocity.x) == signf(target) or (target == 0.0 and not on_floor)):
+			a = 1500.0
 		velocity.x = move_toward(velocity.x, target, a * dt)
-		# --- verticale
-		var g := GRAV
+		# verticale
+		var g: float = GRAV * S.grav * env.grav
 		if velocity.y > 0.0: g *= 1.15
 		var maxf_ := MAXFALL
 		if mv.y > 0.6 and not on_floor:
 			g *= 1.4; maxf_ = 1900.0
+		if in_water:
+			g *= 0.35; maxf_ = 320.0
 		velocity.y = minf(velocity.y + g * dt, maxf_)
 		if jumping and velocity.y < 0.0 and not s.btn.get("jump", false):
 			velocity.y *= CUT
 			jumping = false
 		if velocity.y >= 0.0:
 			jumping = false
-		# scivolata a muro
+		if env.vine and not on_floor:
+			velocity.y = minf(velocity.y, 140.0)
 		sliding = false
 		if wall != 0 and signf(mv.x) == float(wall) and velocity.y > WALL_SLIDE:
 			velocity.y = move_toward(velocity.y, WALL_SLIDE, 9000.0 * dt)
@@ -187,17 +293,37 @@ func step(dt: float) -> void:
 			if slide_fx <= 0.0:
 				slide_fx = 0.05
 				G.fx.dust(global_position + Vector2(wall * 22, -10), 1, 0.0)
+		velocity += env.push * dt
+		if env.has("lift"):
+			velocity.y = maxf(velocity.y, -700.0)
+		# jetpack: tieni premuto salto in aria
+		if S.jetpack > 0.0 and not on_floor and jump_hold > 0.16 and jet_fuel > 0.0 and air_jumps == 0:
+			velocity.y = move_toward(velocity.y, -500.0, 5200.0 * dt)
+			jet_fuel -= dt
+			jet_fx -= dt
+			if jet_fx <= 0.0:
+				jet_fx = 0.04
+				G.fx_add.spark(global_position + Vector2(-facing * 14, 26), Vector2.DOWN, 2, Color(1.0, 0.7, 0.3), 500.0, 0.3)
+				G.fx.smoke(global_position + Vector2(0, 36), 1)
+				if combos.has("razzo") and int(jet_fuel * 20) % 3 == 0:
+					main.gadgets.explosion(global_position + Vector2(0, 50), 55.0, 10.0, self, col, 0.0)
 
-	# --- salti (memoria del tasto + coyote time)
+	# --- salti (memoria del tasto + coyote time); in acqua si nuota
 	if jump_buf > 0.0 and dash_t <= 0.0:
-		if on_floor or coyote > 0.0:
-			velocity.y = -JUMP_V
+		if in_water and not on_floor:
+			velocity.y = -640.0
+			jump_buf = 0.0; jumping = true
+			sq = Vector2(0.8, 1.2)
+			Sfx.play("swim", -6.0)
+			G.fx.dust(global_position + Vector2(0, 20), 3, 0.0)
+		elif on_floor or coyote > 0.0:
+			velocity.y = -S.jump_v
 			jumping = true; coyote = 0.0; jump_buf = 0.0
 			sq = Vector2(0.7, 1.35)
 			Sfx.play("jump", -4.0)
 			G.fx.dust(global_position + Vector2(0, 30), 5, 0.0)
 		elif wall != 0:
-			velocity = Vector2(-wall * WALLJ.x, -WALLJ.y)
+			velocity = Vector2(-wall * WALLJ.x, -WALLJ.y * S.jump_v / 1080.0)
 			wall_lock = WALL_LOCK
 			facing = -wall
 			jumping = true; jump_buf = 0.0
@@ -206,33 +332,46 @@ func step(dt: float) -> void:
 			G.fx.dust(global_position + Vector2(wall * 22, 0), 6, -wall * 250.0)
 		elif air_jumps > 0:
 			air_jumps -= 1
-			velocity.y = -DJUMP_V
+			velocity.y = -S.djump_v
 			jumping = true; jump_buf = 0.0
 			sq = Vector2(0.75, 1.3)
 			Sfx.play("jump2", -4.0)
 			G.fx_add.ring(global_position + Vector2(0, 28), 8.0, 46.0, col, 0.25, 4.0, 0.35)
+			if S.blast_jump > 0.0:
+				main.gadgets.explosion(global_position + Vector2(0, 46), 95.0, 30.0, self, col, 0.0)
 
 	# --- parata
 	if s.press.get("parry", false) and parry_cd <= 0.0 and parry_t <= 0.0:
-		parry_t = PARRY_T
-		parry_cd = PARRY_CD
+		parry_t = S.parry_t
+		parry_cd = S.parry_cd
 		Sfx.play("parry", -4.0)
 		mood = "angry"; mood_t = 0.35
 		sq = Vector2(1.15, 0.9)
+		if S.turret > 0.0:
+			main.gadgets.add_turret(self)
+		if S.nova > 0.0:
+			main.gadgets.shockwave(self)
 
 	# --- ricarica e sparo
-	if s.press.get("reload", false) and ammo < MAG and reload_t <= 0.0:
+	var mag := int(S.mag)
+	if s.press.get("reload", false) and ammo < mag and reload_t <= 0.0:
 		_start_reload()
 	if reload_t > 0.0:
 		reload_t -= dt
 		if reload_t <= 0.0:
-			ammo = MAG
+			ammo = mag
 			Sfx.play("reload_in", -3.0)
 			Pads.rumble(dev, 0.15, 0.0, 0.05)
-	elif ammo == 0:
+	elif ammo <= 0:
 		auto_reload -= dt
 		if auto_reload <= 0.0:
 			_start_reload()
+	if burst_q > 0:
+		burst_t -= dt
+		if burst_t <= 0.0:
+			burst_q -= 1
+			burst_t = 0.055
+			_shoot_once(true)
 	if parry_t <= 0.0 and dash_t <= 0.0:
 		if s.btn.get("shoot", false) and fire_cd <= 0.0 and reload_t <= 0.0:
 			if ammo > 0:
@@ -241,19 +380,34 @@ func step(dt: float) -> void:
 				Sfx.play("empty", -6.0)
 				fire_cd = 0.15
 
-	# --- integrazione (la velocità è scalata dal rallentatore)
+	# --- integrazione (la velocità è scalata dal rallentatore; nastri e piattaforme mobili trasportano)
 	var vy_before := velocity.y
 	var k := dt / PD
+	var carry: Vector2 = env.carry
+	velocity += carry
 	velocity *= k
 	move_and_slide()
 	velocity /= k
+	velocity -= carry
 	on_floor = is_on_floor()
+	on_plat = false
+	if on_floor:
+		for i in get_slide_collision_count():
+			var c := get_slide_collision(i)
+			if c.get_normal().y < -0.5:
+				var o := c.get_collider()
+				if o is CollisionObject2D and (o as CollisionObject2D).collision_layer == 4:
+					on_plat = true
 	if on_floor and not was_floor and vy_before > 250.0:
 		var f := clampf(vy_before / 1500.0, 0.2, 1.0)
 		sq = Vector2(1.0 + 0.45 * f, 1.0 - 0.38 * f)
 		G.fx.dust(global_position + Vector2(0, 30), int(3 + 6 * f), 0.0)
 		Sfx.play("land", -10.0 + f * 6.0)
 	was_floor = on_floor
+	if S.sight > 0.0:
+		var q := PhysicsRayQueryParameters2D.create(muzzle(), muzzle() + aim * 2000.0, 1)
+		var hit := G.space.intersect_ray(q) if not combos.has("oltre") else {}
+		sight_end = hit.position if hit else muzzle() + aim * 2000.0
 	_animate(dt, on_floor, mv)
 
 func _timers(dt: float) -> void:
@@ -261,10 +415,37 @@ func _timers(dt: float) -> void:
 	fire_cd -= dt; dash_cd -= dt; parry_cd -= dt
 	if parry_t > 0.0: parry_t -= dt
 	invuln -= dt; hurt_t -= dt; mood_t -= dt
+	portal_cd -= dt
 	recoil = maxf(0.0, recoil - dt * 7.0)
 
+func _statuses(dt: float) -> void:
+	since_hurt += dt
+	slow_t -= dt
+	adren_t -= dt
+	freeze_cd -= dt
+	if freeze_t > 0.0:
+		freeze_t -= dt
+		velocity.x = move_toward(velocity.x, 0.0, 3000.0 * dt)
+	if poison_t > 0.0:
+		poison_t -= dt
+		poison_tick -= dt
+		if poison_tick <= 0.0:
+			poison_tick = 0.5
+			var d := poison_dps * 0.5
+			hp -= d
+			G.fx.number(center() + Vector2(0, -40), int(round(d)), Color(0.5, 1.0, 0.4), false)
+			if is_instance_valid(poison_src) and poison_src != self:
+				poison_src.st_dmg += d
+			if randf() < 0.7:
+				G.fx.dust(center(), 1, 0.0)
+			if hp <= 0.0:
+				die(Vector2.UP, poison_src)
+				return
+	if S.regen > 0.0 and since_hurt > 2.0 and hp < max_hp:
+		hp = minf(max_hp, hp + S.regen * dt)
+
 func _aim(s: Dictionary, mv: Vector2) -> void:
-	if dev == Pads.KB:
+	if dev == Pads.KB and ai == null:
 		var d := get_global_mouse_position() - center()
 		if d.length() > 4.0:
 			aim = d.normalized()
@@ -275,6 +456,51 @@ func _aim(s: Dictionary, mv: Vector2) -> void:
 	if absf(aim.x) > 0.15:
 		facing = signf(aim.x)
 
+func _dash(mv: Vector2) -> void:
+	dash_dir = mv.normalized() if mv.length() > 0.35 else Vector2(facing, 0)
+	dash_cd = S.dash_cd
+	jumping = false
+	dash_hit = {}
+	Pads.rumble(dev, 0.3, 0.0, 0.08)
+	mood = "angry"; mood_t = 0.3
+	if S.blink > 0.0:
+		_blink(dash_dir * S.blink)
+		return
+	dash_t = S.dash_t
+	velocity = dash_dir * S.dash_v
+	Sfx.play("dash", -2.0)
+	G.fx.dust(global_position + Vector2(0, 30), 6, -dash_dir.x * 200.0)
+	sq = Vector2(1.35, 0.75)
+
+## Teletrasporto: cerca un punto libero lungo la direzione, anche oltre i muri.
+func _blink(off: Vector2) -> void:
+	var from := global_position
+	var best := from
+	var shape_q := PhysicsShapeQueryParameters2D.new()
+	shape_q.shape = (get_child(0) as CollisionShape2D).shape
+	shape_q.collision_mask = 1
+	for i in range(10, 0, -1):
+		var p := from + off * (float(i) / 10.0)
+		if not Rect2(60, 60, 1480, 800).has_point(p):
+			continue
+		shape_q.transform = Transform2D(0, p)
+		if G.space.intersect_shape(shape_q, 1).is_empty():
+			best = p
+			break
+	G.fx_add.ring(center(), 10.0, 70.0, col, 0.3, 4.0, 0.9)
+	G.fx.ghost(self)
+	if combos.has("quantica"):
+		for q in main.players:
+			if q != self and q.alive and main.bullets._seg_dist(from, best, q.center()) < 50.0:
+				q.hurt(45.0, (best - from).normalized(), self, col)
+		main.gadgets.slash(from + Vector2(0, -4), best + Vector2(0, -4), col)
+	global_position = best
+	reset_physics_interpolation()
+	velocity = off.normalized() * 300.0
+	Sfx.play("portal", -2.0, 1.3)
+	G.fx_add.ring(center(), 10.0, 70.0, col, 0.3, 4.0, 0.9)
+	G.fx_add.flash(center(), 60.0, Color(col.r, col.g, col.b, 0.8), 0.08)
+
 func muzzle() -> Vector2:
 	return hand_pos() + aim * (36.0 - recoil * 8.0)
 
@@ -282,39 +508,114 @@ func hand_pos() -> Vector2:
 	return center() + Vector2(0, 2) + aim * 22.0
 
 func _start_reload() -> void:
-	reload_t = RELOAD
+	reload_t = S.reload
+	reload_total = S.reload
 	Sfx.play("reload_out", -4.0)
+	if S.mines > 0.0:
+		main.gadgets.add_mine(self, global_position + Vector2(0, 20), combos.has("campo"))
+	if S.grenade > 0.0:
+		main.gadgets.add_grenade(self, hand_pos(), aim * 950.0 + velocity * 0.5 + Vector2(0, -250))
+
+func cur_dmg() -> float:
+	var d: float = S.dmg
+	if S.rage > 0.0 and hp < max_hp * 0.4:
+		d *= 1.6
+	if counter_shots > 0:
+		d *= 1.5
+	return d
+
+func cur_fire_cd() -> float:
+	var c: float = S.fire_cd
+	if S.rage > 0.0 and hp < max_hp * 0.4:
+		c *= 0.65
+	if adren_t > 0.0:
+		c *= 0.75
+	return c
 
 func _fire() -> void:
 	ammo -= 1
-	fire_cd = FIRE_CD
-	var m := muzzle()
-	main.bullets.fire(self, m, aim * BULLET_V + velocity * 0.12, DMG)
+	fire_cd = cur_fire_cd()
+	st_shots += 1
+	burst_q = int(S.burst)
+	burst_t = 0.055
+	_shoot_once(false)
 	# rinculo che spinge (più forte in aria)
-	var push := 150.0 if is_on_floor() else 250.0
+	var push: float = (150.0 if is_on_floor() else 250.0) * S.recoil
 	velocity -= aim * push
 	if not is_on_floor() and aim.y > 0.5:
-		velocity.y = minf(velocity.y, -200.0)   # sparare in basso in aria ti tiene su
-	recoil = 1.0
-	G.fx_add.muzzle(m, aim, col)
-	G.fx.shell(hand_pos(), Vector2(-facing * randf_range(120, 220), randf_range(-420, -300)))
-	G.cam.kick(-aim, 0.12)
-	Sfx.play("shot", -3.0)
-	Pads.rumble(dev, 0.35, 0.05, 0.06)
+		velocity.y = minf(velocity.y, -200.0 * minf(2.0, S.recoil))
 	if ammo == 0:
 		auto_reload = 0.3
+	if counter_shots > 0:
+		counter_shots -= 1
+	shot_n += 1
+	if S.rain > 0.0 and shot_n % 3 == 0:
+		main.gadgets.add_rain(self, cur_dmg() * 0.7)
+
+func _shoot_once(extra: bool) -> void:
+	var m := muzzle()
+	var dmg := cur_dmg()
+	var big := false
+	if S.last_shot > 0.0 and ammo == 0 and not extra:
+		dmg *= 2.5; big = true
+	var crit = randf() < S.crit
+	if crit:
+		dmg *= 2.0
+	var n := int(S.pellets)
+	for i in n:
+		var ang := 0.0
+		if n > 1:
+			ang = lerpf(-S.spread, S.spread, float(i) / (n - 1)) + randf_range(-0.03, 0.03)
+		elif S.spread > 0.0:
+			ang = randf_range(-S.spread, S.spread)
+		var dir := aim.rotated(ang)
+		if S.laser > 0.0:
+			var bd: Dictionary = main.bullets.make(self, m, dir * 100.0, dmg)
+			bd.crit = crit
+			bd.w = 7.0 if not big else 12.0
+			main.gadgets.beam(self, m, dir, dmg, 1 + int(S.bounces), bd)
+		else:
+			var b: Dictionary = main.bullets.fire(self, m, dir * S.bullet_v * randf_range(0.96, 1.04) + velocity * 0.12, dmg)
+			b.crit = crit
+			if big:
+				b.r *= 1.6
+	# Pandemonio: colpi in più con effetti a caso
+	if S.chaos > 0.0 and not extra:
+		for k in int(S.chaos):
+			var dir2 := aim.rotated(randf_range(-0.35, 0.35))
+			var b2: Dictionary = main.bullets.fire(self, m, dir2 * S.bullet_v * 0.9, dmg * 0.6)
+			match randi() % 6:
+				0: b2.explode = 70.0
+				1: b2.homing = 3.5
+				2: b2.bounces += 3
+				3: b2.poison = 12.0
+				4: b2.slow = 1.0
+				5: b2.chain = 10.0
+			b2.col = Color.from_hsv(randf(), 0.7, 1.0)
+	recoil = 1.0
+	G.fx_add.muzzle(m, aim, col)
+	if not extra or randf() < 0.5:
+		G.fx.shell(hand_pos(), Vector2(-facing * randf_range(120, 220), randf_range(-420, -300)))
+	G.cam.kick(-aim, 0.12 * (1.5 if S.laser > 0.0 else 1.0))
+	if S.laser > 0.0:
+		Sfx.play("laser", -3.0)
+	else:
+		Sfx.play("shot_big" if dmg > 35.0 else "shot", -3.0, 1.0 if n == 1 else 0.85)
+	Pads.rumble(dev, 0.35, 0.05, 0.06)
 
 ## Un proiettile arriva sullo scudo: true se lo riflette.
 func try_parry(b: Dictionary) -> bool:
 	if parry_t <= 0.0:
 		return false
-	var perfect := (PARRY_T - parry_t) <= PERFECT
+	var perfect = (S.parry_t - parry_t) <= PERFECT
 	var n: Vector2 = (b.pos - center()).normalized()
 	b.owner = self
 	b.col = col
 	b.reflected = true
 	b.life = 2.5
-	b.pos = center() + n * (SHIELD_R + 4.0)
+	b.hits = {}
+	b.pos = center() + n * (S.shield_r + 4.0)
+	b.wbase = b.pos
 	if perfect:
 		# parata perfetta: rimandato dritto al mittente, più veloce, danno x1,5
 		var tgt: Vector2 = main.nearest_enemy_pos(self, b.pos)
@@ -322,6 +623,7 @@ func try_parry(b: Dictionary) -> bool:
 		b.vel = dir * b.vel.length() * 1.35
 		b.dmg *= 1.5
 		b.perfect = true
+		st_perfect += 1
 		G.slowmo(0.22, 0.2)
 		G.fx_add.ring(center(), 30.0, 170.0, Color(1, 1, 1), 0.45, 8.0, 0.9)
 		G.fx_add.ring(center(), 20.0, 110.0, col, 0.35, 5.0, 0.8)
@@ -335,24 +637,54 @@ func try_parry(b: Dictionary) -> bool:
 		Sfx.play("reflect", -2.0)
 		Pads.rumble(dev, 0.3, 0.3, 0.08)
 	G.fx_add.spark(b.pos, n, 10, col, 600.0, 0.9)
+	parry_success(b)
 	return true
 
-func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color) -> void:
+func parry_success(_b) -> void:
+	if S.counter > 0.0:
+		ammo = int(S.mag)
+		reload_t = 0.0
+		counter_shots = 3
+		G.fx_add.ring(center(), 10.0, 60.0, Color(1, 0.9, 0.3), 0.25, 4.0, 0.9)
+
+func heal(x: float) -> void:
+	if not alive or x <= 0.0:
+		return
+	hp = minf(max_hp, hp + x)
+
+func add_poison(total: float, src: Node) -> void:
+	poison_dps = maxf(poison_dps if poison_t > 0.0 else 0.0, total / 3.0)
+	poison_t = 3.0
+	poison_src = src
+
+func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock := 1.0) -> void:
 	if not alive or invuln > 0.0:
 		return
+	dmg *= 1.0 - S.armor
 	hp -= dmg
 	hurt_t = 0.18
+	since_hurt = 0.0
 	mood = "hurt"; mood_t = 0.45
-	velocity += dir * (220.0 + dmg * 12.0) + Vector2(0, -180)
+	if S.adren > 0.0:
+		adren_t = 2.0
+	if from != null and from != self:
+		last_from = from
+		from.st_dmg += dmg
+		from.st_hits += 1
+		if from.S.lifesteal > 0.0:
+			from.heal(dmg * from.S.lifesteal)
+	velocity += (dir * (220.0 + dmg * 12.0) * knock + Vector2(0, -180)) * S.kb_resist
 	sq = Vector2(1.3, 0.75)
 	var pos := center()
 	G.freeze(clampf(0.05 + dmg * 0.0008, 0.05, 0.08))
-	G.cam.kick(dir, 0.35)
+	G.cam.kick(dir, clampf(0.2 + dmg * 0.006, 0.2, 0.55))
 	G.fx_add.flash(pos, 70.0, Color(1, 1, 1, 0.9), 0.08)
 	G.fx_add.spark(pos, dir, 14, bcol, 900.0, 0.7)
 	G.fx.shards(pos, dir, 6, col)
-	G.fx.number(pos + Vector2(0, -50), int(round(dmg)), bcol, dmg > 25.0)
+	G.fx.number(pos + Vector2(0, -50), int(round(dmg)), Color(1, 0.95, 0.35) if kind == "crit" else bcol, dmg > 25.0 or kind == "crit")
 	Sfx.play("hit", 0.0)
+	if kind == "crit":
+		Sfx.play("crit", -3.0)
 	Pads.rumble(dev, 0.5, 0.8, 0.18)
 	if from and from.has_method("hurt"):
 		Pads.rumble(from.dev, 0.2, 0.25, 0.08)
@@ -360,19 +692,49 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color) -> void:
 		die(dir, from)
 
 func die(dir: Vector2, from: Node) -> void:
+	if not alive:
+		return
+	if from == null:
+		from = last_from
 	alive = false
 	visible = false
 	hp = 0.0
 	respawn_t = 2.0
 	explode(dir)
+	Sfx.play("death", 2.0, 1.0, 0.02)
+	Pads.rumble(dev, 1.0, 1.0, 0.45)
+	# Fenice e Seconda vita: si torna in campo
+	if S.phoenix > 0.0 and not phoenix_used:
+		phoenix_used = true
+		revive_t = 1.0; revive_hp = max_hp; revive_kind = "phoenix"
+		main.gadgets.explosion(center(), 220.0, 60.0, self, Color(1.0, 0.6, 0.2), 0.0)
+		main.banner("FENICE!", Color(1, 0.6, 0.2), 1.0)
+		return
+	if S.second_life > 0.0 and not second_used:
+		second_used = true
+		revive_t = 0.8; revive_hp = max_hp * 0.4; revive_kind = "second"
+		main.banner("SECONDA VITA", col, 1.0)
+		return
 	G.slowmo(0.25, 0.75)
 	G.cam.focus(center(), 0.9)
 	G.cam.kick(dir, 0.7)
 	if G.flash_on():
 		G.hud.screen_flash(0.35)
-	Sfx.play("death", 2.0, 1.0, 0.02)
-	Pads.rumble(dev, 1.0, 1.0, 0.45)
 	main.on_death(self, from)
+
+func _revive() -> void:
+	alive = true
+	visible = true
+	hp = revive_hp
+	hp_shown = hp
+	invuln = 1.5
+	velocity = Vector2(0, -600)
+	poison_t = 0.0; freeze_t = 0.0; slow_t = 0.0
+	sq = Vector2(0.6, 1.5)
+	G.fx_add.ring(center(), 10.0, 140.0, Color(1, 0.7, 0.3) if revive_kind == "phoenix" else col, 0.5, 8.0, 1.0)
+	G.fx_add.flash(center(), 160.0, Color(1, 1, 1, 0.9), 0.15)
+	Sfx.play("spawn", 0.0)
+	reset_physics_interpolation()
 
 ## Il personaggio esplode in pezzi: corpo spaccato, schermo, manine, piedini, cannone.
 func explode(dir: Vector2) -> void:
@@ -572,9 +934,10 @@ func _draw() -> void:
 	draw_circle(hp_, 5.0, _c(col.darkened(0.1), a, flash))
 	# scudo di parata
 	if parry_t > 0.0:
-		var perfect := (PARRY_T - parry_t) <= PERFECT
+		var SHIELD_R: float = S.shield_r
+		var perfect = (S.parry_t - parry_t) <= PERFECT
 		var c := center() - gp
-		var k := parry_t / PARRY_T
+		var k = parry_t / S.parry_t
 		var fill := col; fill.a = 0.16 + (0.14 if perfect else 0.0)
 		draw_circle(c, SHIELD_R, fill)
 		var hexp := PackedVector2Array()
@@ -587,7 +950,32 @@ func _draw() -> void:
 		var oc := Color(1, 1, 1, 0.95) if perfect else col.lightened(0.5)
 		draw_arc(c, SHIELD_R, 0, TAU, 48, oc, 4.0 if perfect else 3.0, true)
 		draw_arc(c, SHIELD_R + 6.0, -PI / 2, -PI / 2 + TAU * k, 32, Color(oc.r, oc.g, oc.b, 0.5), 2.0, true)
+	_status_fx(a)
 	_hud(a)
+
+func _status_fx(a: float) -> void:
+	var c := center() - global_position
+	if freeze_t > 0.0:
+		draw_rect(Rect2(c - Vector2(34, 40), Vector2(68, 80)), Color(0.7, 0.92, 1.0, 0.55))
+		draw_rect(Rect2(c - Vector2(34, 40), Vector2(68, 80)), Color(1, 1, 1, 0.9), false, 3.0)
+		draw_line(c + Vector2(-26, -30), c + Vector2(-10, -30), Color(1, 1, 1, 0.9), 3.0)
+	if poison_t > 0.0:
+		for k in 3:
+			var ph := fmod(G.sim_time * 1.5 + k * 0.33, 1.0)
+			draw_circle(c + Vector2(-16 + k * 16, -20 - ph * 40), 4.0 * (1.0 - ph), Color(0.5, 1.0, 0.3, 0.8 * a))
+	if slow_t > 0.0 and freeze_t <= 0.0:
+		draw_arc(c, 40.0, 0, TAU, 24, Color(0.6, 0.9, 1.0, 0.5 * a), 3.0, true)
+	if S.rage > 0.0 and hp < max_hp * 0.4:
+		draw_arc(c, 44.0 + sin(G.sim_time * 12.0) * 3.0, 0, TAU, 28, Color(1, 0.2, 0.15, 0.6 * a), 4.0, true)
+	if adren_t > 0.0:
+		draw_arc(c, 38.0, 0, TAU, 24, Color(1, 0.9, 0.3, 0.4 * a), 2.0, true)
+	if S.sight > 0.0 and sight_end != Vector2.ZERO:
+		var m := muzzle() - global_position
+		draw_line(m, sight_end - global_position, Color(col.r, col.g, col.b, 0.35 * a), 1.5, true)
+	if S.jetpack > 0.0:
+		var k2 := jet_fuel / maxf(0.01, S.jetpack)
+		draw_rect(Rect2(c + Vector2(-facing * 26 - 3, -10), Vector2(6, 26)), Color(0, 0, 0, 0.5 * a))
+		draw_rect(Rect2(c + Vector2(-facing * 26 - 3, 16 - 26 * k2), Vector2(6, 26 * k2)), Color(1, 0.6, 0.2, a))
 
 func _eyes(r: Rect2, a: float) -> void:
 	var ec := col.lightened(0.55); ec.a = a
@@ -616,27 +1004,32 @@ func _eyes(r: Rect2, a: float) -> void:
 func _hud(a: float) -> void:
 	# vita, colpi e parata vicino al personaggio
 	var base := Vector2(0, -74)
-	var w := 60.0
+	var w := 60.0 * clampf(max_hp / 100.0, 1.0, 2.0)
 	draw_rect(Rect2(base + Vector2(-w / 2 - 2, -2), Vector2(w + 4, 10)), Color(0, 0, 0, 0.6 * a))
 	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 6)), Color(1, 1, 1, 0.9 * a))
 	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 6)), Color(col.r, col.g, col.b, a))
 	var py := base.y + 13.0
 	if reload_t > 0.0:
-		var k := 1.0 - reload_t / RELOAD
+		var k := 1.0 - reload_t / maxf(0.01, reload_total)
 		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 4)), Color(0, 0, 0, 0.5 * a))
 		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w * k, 4)), Color(1, 1, 1, 0.8 * a))
 	else:
-		var pw := (w - (MAG - 1) * 3.0) / MAG
-		for i in MAG:
-			var on := i < ammo
-			draw_rect(Rect2(Vector2(-w / 2 + i * (pw + 3.0), py), Vector2(pw, 5)), Color(1, 1, 1, (0.95 if on else 0.18) * a))
+		var MAG := int(S.mag)
+		if MAG > 12:
+			draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 5)), Color(1, 1, 1, 0.18 * a))
+			draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w * float(ammo) / MAG, 5)), Color(1, 1, 1, 0.95 * a))
+		else:
+			var pw := (w - (MAG - 1) * 3.0) / MAG
+			for i in MAG:
+				var on := i < ammo
+				draw_rect(Rect2(Vector2(-w / 2 + i * (pw + 3.0), py), Vector2(pw, 5)), Color(1, 1, 1, (0.95 if on else 0.18) * a))
 	# icona parata: anello che si riempie
 	var pc := base + Vector2(-w / 2 - 14, 3)
-	var pk := 1.0 - clampf(parry_cd / PARRY_CD, 0.0, 1.0)
+	var pk := 1.0 - clampf(parry_cd / S.parry_cd, 0.0, 1.0)
 	draw_arc(pc, 6.0, 0, TAU, 16, Color(0, 0, 0, 0.6 * a), 4.0, true)
 	draw_arc(pc, 6.0, -PI / 2, -PI / 2 + TAU * pk, 16, Color(col.r, col.g, col.b, a) if pk >= 1.0 else Color(1, 1, 1, 0.5 * a), 3.0, true)
 	# scatto: puntino
-	var dk := 1.0 - clampf(dash_cd / DASH_CD, 0.0, 1.0)
+	var dk := 1.0 - clampf(dash_cd / S.dash_cd, 0.0, 1.0)
 	var dc := base + Vector2(w / 2 + 14, 3)
 	draw_circle(dc, 5.0, Color(0, 0, 0, 0.6 * a))
 	draw_circle(dc, 3.5 * dk, Color(1, 1, 1, (1.0 if dk >= 1.0 else 0.5) * a))

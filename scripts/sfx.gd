@@ -1,28 +1,34 @@
 extends Node
 ## Suoni: una piccola orchestra di AudioStreamPlayer riutilizzati, con variazione di intonazione.
+## Tutti i file di assets/sfx vengono caricati da soli; il volume segue il bus "SFX".
 
 var streams := {}
 var pool: Array[AudioStreamPlayer] = []
 var next := 0
+var recent := {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	AudioServer.set_bus_volume_db(0, -5.0)
-	# limitatore sul bus principale: niente distorsione quando succede di tutto
-	var lim := AudioEffectHardLimiter.new()
-	lim.ceiling_db = -0.5
-	AudioServer.add_bus_effect(0, lim)
-	for n in ["shot", "empty", "reload_out", "reload_in", "jump", "jump2", "land", "walljump", "dash", "hit",
-			"wall_hit", "parry", "reflect", "perfect", "death", "shell", "ui_move", "ui_ok", "ui_back", "join", "spawn", "target"]:
-		streams[n] = load("res://assets/sfx/%s.wav" % n)
-	for i in 24:
+	for f in ResourceLoader.list_directory("res://assets/sfx"):
+		if f.ends_with(".wav"):
+			streams[f.get_basename()] = load("res://assets/sfx/" + f)
+	for i in 32:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		pool.append(p)
 
 func play(n: String, db := 0.0, pitch := 1.0, var_ := 0.06) -> void:
 	if not streams.has(n):
 		return
+	# lo stesso suono non si accumula più di 3 volte nello stesso istante
+	var now := Time.get_ticks_msec()
+	var r: Array = recent.get(n, [])
+	r = r.filter(func(t): return now - t < 45)
+	if r.size() >= 3:
+		return
+	r.append(now)
+	recent[n] = r
 	var p := pool[next]
 	next = (next + 1) % pool.size()
 	p.stream = streams[n]

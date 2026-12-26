@@ -1,12 +1,11 @@
 extends Node
 ## Stato globale: versione, impostazioni, tempo di gioco (fermo immagine e rallentatore).
 
-const VERSION := "0.1.0"
-const PHASE := "Fase 1 · Sensazione"
+const VERSION := "1.0.0"
 
 var font_ui: Font
 var font_title: Font
-var settings := {"shake": 1.0, "flash": true, "rumble": true, "deadzone": 0.18, "fullscreen": false}
+var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "shake": 1.0, "flash": true, "rumble": true, "deadzone": 0.18, "fullscreen": false}
 
 # Tempo della simulazione
 var hitstop := 0.0        # secondi reali di fermo immagine rimasti
@@ -21,10 +20,12 @@ var fx: Node2D            # effetti normali (fumo, bossoli, detriti, numeri)
 var fx_add: Node2D        # effetti luminosi (scintille, lampi, anelli)
 var cam: Node             # camera con scosse
 var hud: Control
+var dbg := {"unstuck": 0, "cards_taken": {}, "combos_seen": {}, "errors": 0}
 
 func _ready() -> void:
 	font_ui = load("res://assets/fonts/ChakraPetch-Bold.ttf")
 	font_title = load("res://assets/fonts/Bungee-Regular.ttf")
+	_make_buses()
 	load_settings()
 	print("Pandemonio v", VERSION)
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -35,6 +36,16 @@ func load_settings() -> void:
 		for k in settings.keys():
 			settings[k] = c.get_value("settings", k, settings[k])
 	apply_window()
+	apply_audio()
+
+func apply_audio() -> void:
+	for pair in [["Master", "vol_master"], ["Music", "vol_music"], ["SFX", "vol_sfx"]]:
+		var bi := AudioServer.get_bus_index(pair[0])
+		if bi < 0:
+			continue
+		var v: float = settings[pair[1]]
+		AudioServer.set_bus_mute(bi, v <= 0.001)
+		AudioServer.set_bus_volume_db(bi, linear_to_db(maxf(v, 0.001)) + (-5.0 if pair[0] == "Master" else 0.0))
 
 func save_settings() -> void:
 	if OS.get_cmdline_user_args().size() > 0:
@@ -84,3 +95,15 @@ func advance(real_dt: float) -> float:
 
 func flash_on() -> bool:
 	return settings.flash
+
+func _make_buses() -> void:
+	for n in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(n) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, n)
+			AudioServer.set_bus_send(i, "Master")
+	if AudioServer.get_bus_effect_count(0) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.5
+		AudioServer.add_bus_effect(0, lim)

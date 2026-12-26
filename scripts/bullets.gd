@@ -1,79 +1,272 @@
 extends Node2D
-## Proiettili: fisici (leggera parabola), scia luminosa, urto contro terreno, scudi, personaggi e bersagli.
+## Proiettili con tutti i comportamenti delle carte: rimbalzi, ricerca, boomerang, onda, turbo, schegge,
+## frammenti, esplosioni, veleno, gelo, fulmini, buchi neri, colpi che passano i muri, portali.
 
-const GRAV := 520.0
-const R := 7.0
+const MAX := 420
 var list: Array[Dictionary] = []
 var main: Node
 
 func _ready() -> void:
+	z_index = 3
 	var m := CanvasItemMaterial.new()
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	material = m
 
-func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> void:
-	list.append({"pos": pos, "prev": pos, "vel": vel, "owner": owner_, "dmg": dmg, "col": owner_.col,
-		"life": 2.5, "trail": [pos], "reflected": false, "perfect": false, "age": 0.0})
-
 func clear() -> void:
 	list.clear()
 
+## Crea i dati di un colpo con gli effetti delle carte del tiratore.
+func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
+	var S: Dictionary = owner_.S
+	var cb: Array = owner_.combos
+	var b := {"pos": pos, "prev": pos, "vel": vel, "owner": owner_, "dmg": dmg, "col": owner_.col, "r": S.br,
+		"life": S.life, "trail": [pos], "reflected": false, "perfect": false, "age": 0.0, "rev_age": 0.0,
+		"grav": S.bgrav, "bounces": int(S.bounces), "homing": S.homing, "explode": S.explode, "poison": S.poison,
+		"slow": S.slow, "wall_split": int(S.wall_split), "frag": int(S.frag), "chain": S.chain,
+		"ghost": S.pierce_walls > 0.0, "boomer": (3 if cb.has("yoyo") else 1) if S.boomerang > 0.0 else 0,
+		"accel": S.accel > 0.0, "wave": S.wave > 0.0, "elastic": S.elastic > 0.0, "smart": S.smart_bounce > 0.0,
+		"well": S.well > 0.0, "knock": S.knock, "crit": false, "shard": false, "hits": {}, "portal_cd": 0.0,
+		"pierce": cb.has("poltergeist"), "flipper": cb.has("flipper"), "storm": cb.has("tempesta"), "w": 6.0,
+		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false}
+	if b.accel:
+		b.vel = vel * 0.4
+	if b.boomer > 0 or b.wave:
+		b.grav = 0.0
+	return b
+
+func push(b: Dictionary) -> void:
+	if list.size() >= MAX:
+		list.pop_front()
+	list.append(b)
+
+func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
+	var b := make(owner_, pos, vel, dmg)
+	push(b)
+	return b
+
+## Colpo semplice (torretta, pioggia): niente effetti delle carte.
+func fire_simple(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> void:
+	var b := make(owner_, pos, vel, dmg)
+	b.r = 6.0; b.life = 1.5; b.grav = 0.0; b.bounces = 0; b.homing = 0.0; b.explode = 0.0; b.poison = 0.0
+	b.slow = 0.0; b.wall_split = 0; b.frag = 0; b.chain = 0.0; b.ghost = false; b.boomer = 0; b.accel = false
+	b.wave = false; b.elastic = false; b.smart = false; b.well = false; b.knock = 0.6; b.shard = true
+	b.pierce = false; b.flipper = false; b.storm = false; b.vel = vel
+	push(b)
+
+func shard(src: Dictionary, pos: Vector2, vel: Vector2, dmg: float) -> void:
+	var b := src.duplicate()
+	b.pos = pos; b.prev = pos; b.vel = vel; b.dmg = dmg; b.r = maxf(3.0, src.r * 0.55); b.life = 0.5
+	b.trail = [pos]; b.bounces = 0; b.explode = 0.0; b.frag = 0; b.wall_split = 0; b.chain = 0.0; b.well = false
+	b.shard = true; b.boomer = 0; b.wave = false; b.accel = false; b.homing = 0.0; b.hits = {}; b.grav = 300.0
+	b.speed = vel.length(); b.wbase = pos; b.returning = false; b.ghost = false
+	push(b)
+
 func step(dt: float) -> void:
-	var space := get_world_2d().direct_space_state
+	var space := G.space
+	var W: Node = main.world
 	var i := list.size() - 1
 	while i >= 0:
 		var b: Dictionary = list[i]
 		b.prev = b.pos
 		b.age += dt
+		b.rev_age += dt
 		b.life -= dt
-		b.vel.y += GRAV * dt
+		b.portal_cd -= dt
+		var o: Node = b.owner
+		# --- comportamenti
+		if b.accel and b.vel.length() < b.speed * 1.8:
+			b.vel *= 1.0 + 4.0 * dt
+		if b.homing > 0.0:
+			var tgt: Vector2 = main.nearest_enemy_pos(o, b.pos)
+			if tgt != Vector2.INF:
+				var want: float = (tgt - b.pos).angle()
+				var cur: float = b.vel.angle()
+				var diff := wrapf(want - cur, -PI, PI)
+				var turn: float = clampf(diff, -b.homing * dt, b.homing * dt)
+				b.vel = b.vel.rotated(turn)
+		if b.boomer > 0 and b.rev_age > 0.42 and is_instance_valid(o) and o.alive:
+			b.vel = (o.center() - b.pos).normalized() * maxf(b.vel.length(), 900.0)
+			b.rev_age = -0.2 if b.boomer > 1 else -999.0
+			b.boomer -= 1
+			b.hits = {}
+			b.returning = true
+			b.life = maxf(b.life, 1.2)
+		if b.returning and b.boomer == 0 and is_instance_valid(o) and (b.pos as Vector2).distance_to(o.center()) < 40.0:
+			list.remove_at(i)
+			i -= 1
+			continue
+		b.vel.y += b.grav * W.bullet_grav(b.pos) * dt
+		b.vel += W.bullet_force(b.pos) * dt
+		# acqua: i colpi rallentano
+		var wet: bool = W.in_water(b.pos)
+		if wet and not b.in_water:
+			b.vel *= 0.55
+			G.fx.dust(b.pos, 2, 0.0)
+		if wet:
+			b.vel *= 1.0 - 1.2 * dt
+		b.in_water = wet
+		# repulsore dei nemici
+		for p in main.players:
+			if p != o and p.alive and p.S.repel > 0.0:
+				var d: Vector2 = (b.pos as Vector2) - p.center()
+				var l := d.length()
+				if l < 150.0 and l > 1.0:
+					b.vel += d / l * 4200.0 * (1.0 - l / 150.0) * dt
 		var from: Vector2 = b.pos
-		var to: Vector2 = from + b.vel * dt
+		var to: Vector2
+		if b.wave:
+			b.wbase += b.vel * dt
+			var perp: Vector2 = (b.vel as Vector2).normalized().orthogonal()
+			to = b.wbase + perp * sin(b.age * 16.0) * 30.0
+		else:
+			to = from + b.vel * dt
 		var dead: bool = b.life <= 0.0
-		# 1) scudi di parata e personaggi
+		# --- 1) scudi e personaggi
 		if not dead:
 			for p in main.players:
-				if not p.alive or p == b.owner:
+				if not p.alive or p == o:
+					continue
+				if p.dash_t > 0.0 and p.S.dash_ghost > 0.0:
 					continue
 				var c: Vector2 = p.center()
-				if p.parry_t > 0.0 and _seg_dist(from, to, c) < p.SHIELD_R + R:
+				if p.parry_t > 0.0 and _seg_dist(from, to, c) < p.S.shield_r + b.r:
 					if p.try_parry(b):
 						to = b.pos
+						if p.S.mirror > 0.0:
+							for k in [-0.28, 0.28]:
+								var cp: Dictionary = b.duplicate()
+								cp.vel = (b.vel as Vector2).rotated(k)
+								cp.trail = [b.pos]
+								cp.hits = {}
+								push(cp)
 						break
-				if _seg_dist(from, to, c) < 26.0 + R:
-					p.hurt(b.dmg, b.vel.normalized(), b.owner, b.col)
-					main.on_hit(b.owner, p)
-					dead = true
+				if _seg_dist(from, to, c) < 26.0 + b.r:
+					if b.hits.has(p.idx):
+						continue
+					impact_player(b, p, to, (b.vel as Vector2).normalized())
+					if b.pierce:
+						b.hits[p.idx] = true
+					else:
+						dead = true
 					break
-		# 2) bersagli di allenamento
+		# --- 2) bersagli dell'allenamento
 		if not dead:
 			for t in main.targets_node.list:
 				if t.dead > 0.0:
 					continue
-				if _seg_dist(from, to, t.pos) < t.r + R:
+				if _seg_dist(from, to, t.pos) < t.r + b.r:
 					main.hit_target(t, b)
+					_effects(b, to, -(b.vel as Vector2).normalized(), null)
 					dead = true
 					break
-		# 3) terreno
+		# --- 3) presse, stalattiti, lava
 		if not dead:
+			var bl: String = W.bullet_blocker(to)
+			if bl != "":
+				dead = true
+				G.fx_add.spark(to, -(b.vel as Vector2).normalized(), 6, b.col, 400.0, 0.8)
+				if bl in ["lava", "acid"]:
+					G.fx.smoke(to, 2)
+					Sfx.play("sizzle", -12.0)
+				else:
+					Sfx.play("wall_hit", -10.0)
+		# --- 4) terreno
+		if not dead and not b.ghost:
 			var q := PhysicsRayQueryParameters2D.create(from, to, 1)
 			var hit := space.intersect_ray(q)
 			if hit:
-				dead = true
 				var n: Vector2 = hit.normal
-				G.fx_add.spark(hit.position, n, 9, b.col, 520.0, 0.9)
-				G.fx_add.flash(hit.position, 26.0, Color(b.col.r, b.col.g, b.col.b, 0.8), 0.07)
-				G.fx.smoke(hit.position + n * 6.0, 1)
-				Sfx.play("wall_hit", -10.0)
-				to = hit.position
+				if b.bounces > 0:
+					b.bounces -= 1
+					b.vel = (b.vel as Vector2).bounce(n)
+					to = hit.position + n * 2.0
+					b.wbase = to
+					if b.elastic:
+						b.dmg *= 1.2
+					if b.smart:
+						var tg: Vector2 = main.nearest_enemy_pos(o, to)
+						if tg != Vector2.INF:
+							b.vel = (tg - to).normalized() * (b.vel as Vector2).length()
+					G.fx_add.spark(to, n, 5, b.col, 400.0, 0.7)
+					Sfx.play("bounce", -9.0, 1.0 + (3 - mini(3, b.bounces)) * 0.08)
+					_block_hit(hit.collider, b.dmg * 0.5, to)
+					if b.flipper:
+						main.gadgets.explosion(to, 70.0, b.dmg * 0.4, o, b.col, 0.3)
+					if b.storm:
+						main.gadgets.chain(to, o, 10.0, null, b.col)
+				else:
+					dead = true
+					to = hit.position
+					impact_wall(b, to, n, hit.collider)
+		# --- 5) portali
+		if not dead and b.portal_cd <= 0.0:
+			var ex: Vector2 = W.portal_exit(to, 0.0)
+			if ex != Vector2.INF:
+				to = ex
+				b.wbase = ex
+				b.prev = ex
+				b.trail = [ex]
+				b.portal_cd = 0.3
 		b.pos = to
 		var tr: Array = b.trail
 		tr.append(to)
-		if tr.size() > 9:
+		if tr.size() > (12 if b.wave else 9):
 			tr.pop_front()
-		if dead or not Rect2(-200, -200, 2000, 1300).has_point(to):
+		if dead or not Rect2(-200, -300, 2000, 1400).has_point(to):
 			list.remove_at(i)
 		i -= 1
+
+func _block_hit(col_obj: Object, dmg: float, p: Vector2) -> void:
+	if col_obj == null:
+		return
+	if col_obj.has_meta("block"):
+		main.world.damage_block(col_obj.get_meta("block"), dmg, p)
+	elif col_obj.has_meta("barrel"):
+		main.world.damage_block(col_obj.get_meta("barrel"), dmg, p)
+
+## Impatto contro il terreno: esplosioni, schegge, frammenti, fulmini, buchi neri.
+func impact_wall(b: Dictionary, pos: Vector2, n: Vector2, col_obj: Object) -> void:
+	G.fx_add.spark(pos, n, 9, b.col, 520.0, 0.9)
+	G.fx_add.flash(pos, 26.0, Color(b.col.r, b.col.g, b.col.b, 0.8), 0.07)
+	G.fx.smoke(pos + n * 6.0, 1)
+	Sfx.play("wall_hit", -10.0)
+	_block_hit(col_obj, b.dmg, pos)
+	if b.shard:
+		return
+	_effects(b, pos + n * 4.0, n, null)
+	if b.wall_split > 0:
+		var refl: Vector2 = (b.vel as Vector2).bounce(n).normalized()
+		for k in b.wall_split:
+			shard(b, pos + n * 6.0, refl.rotated((k - 1) * 0.35) * 1100.0, 6.0)
+
+func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
+	var o: Node = b.owner
+	p.hurt(b.dmg, dir, o, b.col, "crit" if b.crit else "", b.knock)
+	if b.poison > 0.0:
+		p.add_poison(b.poison, o)
+	if b.slow > 0.0:
+		p.slow_t = maxf(p.slow_t, b.slow)
+	if is_instance_valid(o) and o.combos.has("zero") and p.poison_t > 0.0 and p.slow_t > 0.0 and p.freeze_cd <= 0.0:
+		p.freeze_t = 0.7
+		p.freeze_cd = 3.0
+		Sfx.play("freeze", -2.0)
+	main.on_hit(o, p)
+	if b.shard:
+		return
+	_effects(b, pos, -dir, p)
+
+func _effects(b: Dictionary, pos: Vector2, n: Vector2, victim: Node) -> void:
+	var o: Node = b.owner
+	if b.explode > 0.0:
+		main.gadgets.explosion(pos, b.explode, b.dmg * 0.5, o, b.col)
+	if b.frag > 0:
+		var base: Vector2 = (b.vel as Vector2).normalized() if victim != null else (b.vel as Vector2).bounce(n).normalized()
+		for k in b.frag:
+			shard(b, pos + base * 30.0, base.rotated((k - (b.frag - 1) * 0.5) * 0.45) * 1200.0, b.dmg * 0.35)
+	if b.chain > 0.0:
+		main.gadgets.chain(pos, o, b.chain, victim, b.col)
+	if b.well:
+		main.gadgets.add_well(o, pos)
 
 static func _seg_dist(a: Vector2, b: Vector2, p: Vector2) -> float:
 	var ab := b - a
@@ -92,14 +285,39 @@ func _draw() -> void:
 		var pos: Vector2 = (b.prev as Vector2).lerp(b.pos, f)
 		var c: Color = b.col
 		var tr: Array = b.trail
+		var R: float = b.r
 		var big := 1.35 if b.perfect else 1.0
-		# scia che si assottiglia
+		var ghost_a := 0.55 if b.ghost else 1.0
+		# colore della scia secondo l'effetto: si capisce subito che carta è
+		var tc := c
+		if b.poison > 0.0: tc = Color(0.45, 1.0, 0.3)
+		elif b.slow > 0.0: tc = Color(0.6, 0.9, 1.0)
+		elif b.explode > 0.0: tc = Color(1.0, 0.55, 0.15)
+		elif b.homing > 0.0: tc = c.lerp(Color(0.8, 0.4, 1.0), 0.5)
 		for k in range(1, tr.size()):
 			var t := float(k) / tr.size()
-			var cc := Color(c.r, c.g, c.b, t * 0.55)
-			draw_line(tr[k - 1], tr[k] if k < tr.size() - 1 else pos, cc, (2.0 + 9.0 * t) * big, true)
-		draw_circle(pos, 16.0 * big, Color(c.r, c.g, c.b, 0.22))
-		draw_circle(pos, R * big, Color(c.r, c.g, c.b, 0.95))
-		draw_circle(pos, R * 0.55 * big, Color(1, 1, 1, 1))
+			var cc := Color(tc.r, tc.g, tc.b, t * 0.55 * ghost_a)
+			draw_line(tr[k - 1], tr[k] if k < tr.size() - 1 else pos, cc, (2.0 + R * 1.3 * t) * big, true)
+		draw_circle(pos, R * 2.3 * big, Color(c.r, c.g, c.b, 0.22 * ghost_a))
+		if b.boomer > 0 or b.returning:
+			var a: float = b.age * 25.0
+			for k in 2:
+				var d := Vector2.from_angle(a + k * PI / 2) * R * 1.6
+				draw_line(pos - d, pos + d, Color(c.r, c.g, c.b, 0.95), 4.0, true)
+		else:
+			draw_circle(pos, R * big, Color(c.r, c.g, c.b, 0.95 * ghost_a))
+		draw_circle(pos, R * 0.55 * big, Color(1, 1, 1, ghost_a))
+		if b.explode > 0.0:
+			draw_arc(pos, R * 1.8 + sin(b.age * 30.0) * 2.0, 0, TAU, 16, Color(1.0, 0.6, 0.2, 0.8), 2.0, true)
+		if b.slow > 0.0:
+			for k in 4:
+				var d2 := Vector2.from_angle(k * PI / 2 + b.age * 4.0) * R * 1.7
+				draw_line(pos, pos + d2, Color(0.8, 0.95, 1.0, 0.9), 2.0, true)
+		if b.poison > 0.0:
+			draw_circle(pos + Vector2(0, R * 1.4), R * 0.45, Color(0.4, 1.0, 0.3, 0.9))
+		if b.chain > 0.0 and int(b.age * 30.0) % 3 == 0:
+			draw_line(pos + Vector2(-R * 2, -R), pos + Vector2(R * 2, R), Color(0.8, 0.95, 1.0, 0.9), 1.5, true)
 		if b.perfect:
 			draw_arc(pos, 20.0, 0, TAU, 20, Color(1, 1, 1, 0.6), 2.0, true)
+		if b.crit:
+			draw_arc(pos, R * 2.2, 0, TAU, 16, Color(1, 0.95, 0.4, 0.8), 2.0, true)

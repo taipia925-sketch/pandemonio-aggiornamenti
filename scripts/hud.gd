@@ -1,8 +1,11 @@
 extends Control
-## Interfaccia disegnata: punteggio, suggerimenti con le icone giuste per il controller,
-## scelta giocatori, pausa, configurazione comandi, lampo a schermo.
+## Interfaccia disegnata: titolo, menu, scelta personaggi, impostazioni, scelta delle carte, punteggi,
+## fine del mondo, riepilogo della partita, pausa, configurazione comandi.
 
 const PlayerS := preload("res://scripts/player.gd")
+const Cards := preload("res://scripts/cards.gd")
+const Art := preload("res://scripts/cardart.gd")
+const Maps := preload("res://scripts/maps.gd")
 var main: Node
 var flash_a := 0.0
 var t := 0.0
@@ -105,27 +108,6 @@ func hint_width(dev: int, acts: Array, sz := 28.0) -> float:
 	# stima per centrare la riga
 	return acts.size() * (sz * 2.6 + 70.0)
 
-# ------------------------------------------------------------------ disegno
-
-func _draw() -> void:
-	var S := size
-	match main.state:
-		"lobby": _lobby(S)
-		"play": _play(S)
-		"pause": _play(S); _pause(S)
-		"wizard": _wizard(S)
-		"lost": _play(S); _lost(S)
-	# avvisi
-	var y := 60.0
-	for to in main.toasts:
-		var a := clampf(to.life * 2.0, 0.0, 1.0)
-		var w: float = G.font_ui.get_string_size(to.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 40
-		panel(Rect2(Vector2(S.x - w - 30, y), Vector2(w, 46)), Color(0.06, 0.05, 0.09, 0.9 * a))
-		txt(to.t, Vector2(S.x - 30 - w / 2, y + 31), 24, Color(1, 1, 1, a))
-		y += 56.0
-	if flash_a > 0.0 and G.flash_on():
-		draw_rect(Rect2(Vector2.ZERO, S), Color(1, 1, 1, flash_a * 0.6))
-	txt("v%s · %s" % [G.VERSION, G.PHASE], Vector2(S.x - 24, S.y - 20), 18, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _title(p: Vector2, size: int) -> void:
 	var s := "PANDEMONIO"
@@ -142,53 +124,6 @@ func _title(p: Vector2, size: int) -> void:
 		draw_string_outline(G.font_title, Vector2(x, yy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 10, Color(0.05, 0.03, 0.08))
 		draw_string(G.font_title, Vector2(x, yy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 		x += cw
-
-func _lobby(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.04, 0.03, 0.06, 0.45))
-	_title(Vector2(S.x / 2, 190), 120)
-	txt("Fase 1 · stanza grigia: movimento, sparo, parata, scatto", Vector2(S.x / 2, 250), 28, Color(1, 1, 1, 0.75))
-	var n := 0
-	for i in 2:
-		var cx := S.x * (0.27 if i == 0 else 0.73)
-		var r := Rect2(Vector2(cx - 270, 330), Vector2(540, 330))
-		var sl = main.slots[i]
-		if sl == null:
-			panel(r, Color(0.06, 0.05, 0.09, 0.7), Color(1, 1, 1, 0.12 + 0.06 * sin(t * 4.0)))
-			txt("P%d" % (i + 1), Vector2(cx, r.position.y + 70), 52, Color(1, 1, 1, 0.3), HORIZONTAL_ALIGNMENT_CENTER, true)
-			txt("Premi un tasto sul joystick", Vector2(cx, r.position.y + 150), 30, Color(1, 1, 1, 0.9))
-			txt("oppure Spazio / clic per tastiera e mouse", Vector2(cx, r.position.y + 192), 24, Color(1, 1, 1, 0.6))
-			txt("Qualsiasi joystick: quelli non riconosciuti", Vector2(cx, r.position.y + 262), 21, Color(1, 1, 1, 0.45))
-			txt("si configurano in pochi secondi", Vector2(cx, r.position.y + 290), 21, Color(1, 1, 1, 0.45))
-			continue
-		n += 1
-		var col: Color = main.COLORS[sl.color]
-		panel(r, Color(0.06, 0.05, 0.09, 0.85), Color(col.r, col.g, col.b, 0.8))
-		txt("P%d" % (i + 1), Vector2(r.position.x + 30, r.position.y + 62), 48, col, HORIZONTAL_ALIGNMENT_LEFT, true)
-		txt(Pads.dev_name(sl.dev), Vector2(r.position.x + 30, r.position.y + 100), 22, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
-		_char_preview(Vector2(r.end.x - 110, r.position.y + 110), main.SHAPES[sl.shape], col, 2.0)
-		txt("Forma: " + main.SHAPE_NAMES[main.SHAPES[sl.shape]], Vector2(r.position.x + 30, r.position.y + 160), 26, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_LEFT)
-		var st := Pads.style(sl.dev)
-		var y0 := r.position.y + 215
-		if sl.dev == Pads.KB:
-			txt("A / D forma · W / S colore · Esc esci", Vector2(r.position.x + 30, y0), 22, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
-		else:
-			txt("Sinistra / destra: forma · su / giù: colore", Vector2(r.position.x + 30, y0), 22, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
-			var x := r.position.x + 30
-			x += glyph(Vector2(x, y0 + 46), "back", st, 28) + 8
-			x += txt("esci", Vector2(x, y0 + 37), 22, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT) + 24
-			x += glyph(Vector2(x, y0 + 46), "alt", st, 28) + 8
-			txt("configura tasti", Vector2(x, y0 + 37), 22, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
-		txt("Prova i comandi qui sotto!", Vector2(r.position.x + 30, r.end.y - 22), 20, Color(col.r, col.g, col.b, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
-	if n > 0:
-		var a := 0.75 + 0.25 * sin(t * 5.0)
-		var m := "ALLENAMENTO con bersagli" if n == 1 else "DUELLO 1 contro 1"
-		txt(m, Vector2(S.x / 2, 720), 34, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, true, 8)
-		txt("Premi START / OPTIONS / + (o Invio) per iniziare", Vector2(S.x / 2, 770), 28, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
-	txt("F11 schermo intero", Vector2(24, S.y - 20), 18, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
-	if Upd.status != "":
-		var w: float = G.font_ui.get_string_size(Upd.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 50
-		panel(Rect2(Vector2(S.x / 2 - w / 2, S.y - 110), Vector2(w, 54)), Color(0.06, 0.05, 0.09, 0.92), Color(0.4, 1.0, 0.5, 0.7))
-		txt(Upd.status, Vector2(S.x / 2, S.y - 74), 26, Color(0.6, 1.0, 0.7))
 
 func _char_preview(c: Vector2, shape: String, col: Color, sc: float) -> void:
 	var body := PlayerS.base_shape(shape)
@@ -218,47 +153,6 @@ func _char_preview(c: Vector2, shape: String, col: Color, sc: float) -> void:
 			draw_line(e + Vector2(-6, 0), e + Vector2(6, 0), ec, 4.0, true)
 		else:
 			draw_rect(Rect2(e - Vector2(6, 9), Vector2(12, 18)), ec)
-
-func _play(S: Vector2) -> void:
-	if main.mode == "duel":
-		var cx := S.x / 2
-		panel(Rect2(Vector2(cx - 190, 18), Vector2(380, 70)), Color(0.05, 0.04, 0.08, 0.8))
-		for i in main.players.size():
-			var p = main.players[i]
-			var x := cx + (-95 if i == 0 else 95)
-			txt(str(p.score), Vector2(x, 74), 52, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 8)
-			txt("P%d" % (i + 1), Vector2(x + (-80 if i == 0 else 80), 64), 24, Color(p.col.r, p.col.g, p.col.b, 0.8))
-		txt("–", Vector2(cx, 70), 40, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, true)
-	else:
-		panel(Rect2(Vector2(S.x / 2 - 230, 18), Vector2(460, 70)), Color(0.05, 0.04, 0.08, 0.8))
-		txt("ALLENAMENTO · bersagli: %d" % main.targets_hit, Vector2(S.x / 2, 64), 30, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, true)
-	# suggerimenti comandi in alto a sinistra (sempre in allenamento, i primi secondi in duello)
-	var show: bool = main.mode == "training" or main.play_time < 10.0
-	if show:
-		var a := 1.0 if main.mode == "training" else clampf((10.0 - main.play_time) / 2.0, 0.0, 1.0)
-		var y0 := 24.0
-		for p in main.players:
-			panel(Rect2(Vector2(16, y0), Vector2(470, 96)), Color(0.05, 0.04, 0.08, 0.72 * a), Color(p.col.r, p.col.g, p.col.b, 0.35 * a), 10)
-			txt("P%d" % (p.idx + 1), Vector2(34, y0 + 58), 26, Color(p.col.r, p.col.g, p.col.b, a), HORIZONTAL_ALIGNMENT_LEFT, true)
-			hint_row(Vector2(88, y0 + 40), p.dev, ["jump", "shoot", "parry"], 25.0, a)
-			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "reload", "start"], 25.0, a)
-			y0 += 106.0
-
-func _pause(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.6))
-	var items: Array = main.menu_items()
-	var h := 90.0 + items.size() * 58.0 + 60.0
-	var r := Rect2(Vector2(S.x / 2 - 420, S.y / 2 - h / 2), Vector2(840, h))
-	panel(r)
-	txt("PAUSA", Vector2(S.x / 2, r.position.y + 68), 52, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true)
-	for i in items.size():
-		var y := r.position.y + 120 + i * 58.0
-		var sel: bool = i == main.menu_i
-		if sel:
-			panel(Rect2(Vector2(r.position.x + 30, y - 4), Vector2(r.size.x - 60, 50)), Color(1, 0.27, 0.66, 0.25), Color(1, 0.27, 0.66, 0.9), 10)
-		txt(items[i][1], Vector2(S.x / 2, y + 32), 28, Color(1, 1, 1, 1.0 if sel else 0.7))
-	var st := Pads.style(main.pause_dev)
-	txt("Su / giù: scegli · sinistra / destra: cambia · Salto: conferma · Pausa: riprendi", Vector2(S.x / 2, r.end.y - 22), 20, Color(1, 1, 1, 0.5))
 
 func _wizard(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.82))
@@ -291,3 +185,486 @@ func _lost(S: Vector2) -> void:
 		return
 	txt("JOYSTICK DI P%d SCOLLEGATO" % (p.idx + 1), Vector2(S.x / 2, S.y / 2 - 30), 52, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	txt("Ricollegalo, oppure premi un tasto su un altro joystick per continuare con quello", Vector2(S.x / 2, S.y / 2 + 40), 28, Color(1, 1, 1, 0.85))
+
+# ------------------------------------------------------------------ disegno
+
+func _draw() -> void:
+	var S := size
+	match main.state:
+		"title": _title_screen(S)
+		"menu": _menu(S)
+		"options": _options(S)
+		"lobby": _lobby(S)
+		"setup": _lobby(S, true); _setup(S)
+		"cards": _cards(S)
+		"countdown", "play", "round_end": _play(S)
+		"pause": _play(S); _pause(S)
+		"wizard": _wizard(S)
+		"lost": _play(S); _lost(S)
+		"match_end": _match_end(S)
+	_banners(S)
+	var y := 60.0
+	for to in main.toasts:
+		var a := clampf(to.life * 2.0, 0.0, 1.0)
+		var w: float = G.font_ui.get_string_size(to.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 40
+		panel(Rect2(Vector2(S.x - w - 30, y), Vector2(w, 46)), Color(0.06, 0.05, 0.09, 0.9 * a))
+		txt(to.t, Vector2(S.x - 30 - w / 2, y + 31), 24, Color(1, 1, 1, a))
+		y += 56.0
+	if flash_a > 0.0 and G.flash_on():
+		draw_rect(Rect2(Vector2.ZERO, S), Color(1, 1, 1, flash_a * 0.6))
+	if main.state in ["title", "menu", "options", "lobby"]:
+		txt("v%s" % G.VERSION, Vector2(S.x - 24, S.y - 20), 18, Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_RIGHT)
+		txt("F11 schermo intero", Vector2(24, S.y - 20), 18, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+		if Upd.status != "":
+			var w2: float = G.font_ui.get_string_size(Upd.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 50
+			panel(Rect2(Vector2(S.x / 2 - w2 / 2, S.y - 110), Vector2(w2, 54)), Color(0.06, 0.05, 0.09, 0.92), Color(0.4, 1.0, 0.5, 0.7))
+			txt(Upd.status, Vector2(S.x / 2, S.y - 74), 26, Color(0.6, 1.0, 0.7))
+
+func _banners(S: Vector2) -> void:
+	var y := S.y * 0.36
+	for b in main.banners:
+		var k: float = b.life / b.max
+		var age: float = b.max - b.life
+		var pop := 1.0 + maxf(0.0, 0.25 - age) * 2.0
+		var a := clampf(b.life * 3.0, 0.0, 1.0)
+		var c: Color = b.c
+		c.a = a
+		var fs := int(84 * pop)
+		var w: float = G.font_title.get_string_size(b.t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if w > S.x - 120:
+			fs = int(fs * (S.x - 120) / w)
+		draw_rect(Rect2(Vector2(0, y - fs * 0.95), Vector2(S.x, fs * 1.25 + (44 if b.sub != "" else 0))), Color(0.02, 0.01, 0.04, 0.45 * a))
+		txt(b.t, Vector2(S.x / 2, y), fs, c, HORIZONTAL_ALIGNMENT_CENTER, true, 12)
+		if b.sub != "":
+			txt(b.sub, Vector2(S.x / 2, y + 48), 30, Color(1, 1, 1, 0.9 * a), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
+		y += fs * 1.3 + 60
+		var _u := k
+
+# ------------------------------------------------------------------ titolo e menu
+
+func _title_screen(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.35))
+	_title(Vector2(S.x / 2, S.y * 0.42), 190)
+	txt("un caos di carte, colpi e mondi che crollano", Vector2(S.x / 2, S.y * 0.42 + 80), 34, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
+	var a := 0.55 + 0.45 * sin(t * 4.0)
+	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.72), 44, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	txt("qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.72 + 48), 24, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+
+func _list(S: Vector2, top: float, items: Array, sel: int, w := 720.0, h := 62.0) -> void:
+	for i in items.size():
+		var y := top + i * h
+		var on := i == sel
+		var r := Rect2(Vector2(S.x / 2 - w / 2, y), Vector2(w, h - 10))
+		if on:
+			panel(r, Color(1, 0.27, 0.66, 0.28), Color(1, 0.27, 0.66, 0.95), 12)
+			var ax := r.position.x + 22 + sin(t * 8.0) * 4.0
+			draw_colored_polygon(PackedVector2Array([Vector2(ax, y + 14), Vector2(ax + 16, y + 26), Vector2(ax, y + 38)]), Color(1, 1, 1))
+		else:
+			panel(r, Color(0.05, 0.04, 0.08, 0.72), Color(1, 1, 1, 0.08), 12)
+		txt(items[i], Vector2(S.x / 2, y + 36), 30, Color(1, 1, 1, 1.0 if on else 0.72))
+
+func _menu(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.45))
+	_title(Vector2(S.x / 2, 230), 130)
+	var labels := []
+	for m in main.MENU: labels.append(m[1])
+	_list(S, 380, labels, main.menu_i)
+	var desc := {
+		"duel": "Da 2 a 4 giocatori sullo stesso schermo, con o senza CPU",
+		"cpu": "Tu contro uno, due o tre avversari del computer",
+		"training": "Bersagli, tutte le carte da provare, nessuna fretta",
+		"options": "Volumi, vibrazione, scosse, comandi",
+		"quit": "Torna a Windows",
+	}
+	txt(desc[main.MENU[main.menu_i][0]], Vector2(S.x / 2, 380 + labels.size() * 62 + 40), 26, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	_nav_hint(S, main.menu_dev)
+
+func _nav_hint(S: Vector2, dev: int) -> void:
+	var st := Pads.style(dev)
+	var x := S.x / 2 - 220
+	var y := S.y - 50
+	x += glyph(Vector2(x, y), "ok", st, 30) + 10
+	x += txt("Conferma", Vector2(x, y - 10), 24, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_LEFT) + 40
+	x += glyph(Vector2(x, y), "back", st, 30) + 10
+	txt("Indietro", Vector2(x, y - 10), 24, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_LEFT)
+
+func _options(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.6))
+	txt("OPZIONI", Vector2(S.x / 2, 150), 72, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	var labels := []
+	for it in main.option_items(false): labels.append(it[1])
+	_list(S, 210, labels, main.menu_i, 760, 60)
+	txt("Sinistra / destra per cambiare i valori", Vector2(S.x / 2, 210 + labels.size() * 60 + 30), 22, Color(1, 1, 1, 0.55))
+	_nav_hint(S, main.menu_dev)
+
+# ------------------------------------------------------------------ scelta personaggi
+
+func _lobby(S: Vector2, dim := false) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.04, 0.03, 0.06, 0.45))
+	var mode_name := {"duel": "DUELLO LOCALE", "cpu": "CONTRO LA CPU", "training": "ALLENAMENTO"}
+	txt(mode_name[main.mode], Vector2(S.x / 2, 110), 64, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	var sub := "Scegli forma e colore, poi premi START"
+	if main.mode == "duel":
+		sub = "Ogni giocatore preme un tasto sul suo joystick per entrare (fino a 4)"
+	txt(sub, Vector2(S.x / 2, 160), 26, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	var n_slots := 4 if main.mode != "cpu" else 1
+	var cw := 420.0
+	var gap := 26.0
+	var total := n_slots * cw + (n_slots - 1) * gap
+	var shown := 0
+	for i in 4:
+		if main.mode == "cpu" and i > 0 and main.slots[i] == null:
+			continue
+		if shown >= n_slots:
+			break
+		var x0 := S.x / 2 - total / 2 + shown * (cw + gap)
+		shown += 1
+		var r := Rect2(Vector2(x0, 200), Vector2(cw, 300))
+		var sl = main.slots[i]
+		if sl == null:
+			panel(r, Color(0.06, 0.05, 0.09, 0.7), Color(1, 1, 1, 0.12 + 0.06 * sin(t * 4.0 + i)))
+			txt("P%d" % (i + 1), Vector2(r.get_center().x, r.position.y + 80), 56, Color(1, 1, 1, 0.25), HORIZONTAL_ALIGNMENT_CENTER, true)
+			txt("Premi un tasto", Vector2(r.get_center().x, r.position.y + 150), 30, Color(1, 1, 1, 0.9))
+			txt("joystick, oppure Spazio", Vector2(r.get_center().x, r.position.y + 188), 22, Color(1, 1, 1, 0.55))
+			txt("con tastiera e mouse", Vector2(r.get_center().x, r.position.y + 214), 22, Color(1, 1, 1, 0.55))
+			continue
+		var col: Color = main.COLORS[sl.color]
+		panel(r, Color(0.06, 0.05, 0.09, 0.86), Color(col.r, col.g, col.b, 0.85))
+		txt("P%d" % (i + 1), Vector2(r.position.x + 24, r.position.y + 58), 46, col, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var dn: String = Pads.dev_name(sl.dev)
+		if dn.length() > 22: dn = dn.substr(0, 21) + "…"
+		txt(dn, Vector2(r.position.x + 24, r.position.y + 92), 19, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
+		_char_preview(Vector2(r.end.x - 70, r.position.y + 95), main.SHAPES[sl.shape], col, 1.35)
+		txt("◀  " + main.SHAPE_NAMES[main.SHAPES[sl.shape]] + "  ▶", Vector2(r.get_center().x, r.position.y + 190), 30, Color(1, 1, 1, 0.95))
+		txt("sinistra / destra: forma · su / giù: colore", Vector2(r.get_center().x, r.position.y + 228), 19, Color(1, 1, 1, 0.55))
+		var st := Pads.style(sl.dev)
+		var x := r.position.x + 24
+		var y0 := r.end.y - 22
+		x += glyph(Vector2(x, y0 + 6), "back", st, 26) + 6
+		x += txt("esci", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 18
+		if sl.dev != Pads.KB:
+			x += glyph(Vector2(x, y0 + 6), "alt", st, 26) + 6
+			txt("tasti", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
+	if main.humans() > 0 and not dim:
+		var a := 0.75 + 0.25 * sin(t * 5.0)
+		var m := "Premi START (o Invio) per continuare"
+		if main.mode == "training":
+			m = "Premi START (o Invio) per entrare nel poligono"
+		txt(m, Vector2(S.x / 2, 560), 32, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 8)
+		txt("Intanto prova i comandi qui sotto!", Vector2(S.x / 2, 600), 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+
+func _setup(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.72))
+	var items: Array = main.setup_items()
+	var h := 120.0 + items.size() * 64.0 + 70
+	var r := Rect2(Vector2(S.x / 2 - 460, S.y / 2 - h / 2), Vector2(920, h))
+	panel(r)
+	txt("LA PARTITA", Vector2(S.x / 2, r.position.y + 72), 52, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var labels := []
+	for it in items: labels.append(it[1])
+	_list(S, r.position.y + 110, labels, main.setup_i, 800, 64)
+	txt("Sinistra / destra: cambia · START: inizia · Indietro: personaggi", Vector2(S.x / 2, r.end.y - 26), 21, Color(1, 1, 1, 0.55))
+	if main.conf.world >= 0:
+		var W: Dictionary = Maps.WORLDS[main.conf.world]
+		txt("Fine del mondo: " + W.end + " — " + W.end_desc, Vector2(S.x / 2, r.end.y + 40), 24, Color(1, 0.6, 0.5, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+
+# ------------------------------------------------------------------ carte
+
+## Disegna una carta. r = rettangolo, k = 0..1 (per l'animazione di uscita), sel = evidenziata.
+func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false) -> void:
+	var c: Array = Cards.by_id(id)
+	if c.is_empty():
+		return
+	var rar: int = c[2]
+	var rc: Color = Cards.RARITY_COLORS[rar]
+	var bgc := Color(0.08, 0.07, 0.12, 0.97 * a).lerp(Color(rc.r, rc.g, rc.b, a), 0.12)
+	if sel:
+		var glow := rc; glow.a = 0.35 * a
+		panel(r.grow(10 + 3 * sin(t * 6.0)), glow, Color(0, 0, 0, 0), 22)
+	panel(r, bgc, Color(rc.r, rc.g, rc.b, (0.95 if sel else 0.55) * a), 18)
+	# fascia della rarità
+	var band := Rect2(r.position + Vector2(10, 10), Vector2(r.size.x - 20, r.size.y * 0.46))
+	panel(band, Color(rc.r * 0.25, rc.g * 0.25, rc.b * 0.3, a), Color(rc.r, rc.g, rc.b, 0.3 * a), 12)
+	if rar >= 2:
+		for k in 6:
+			var ang := t * 0.6 + k * TAU / 6.0
+			var p := band.get_center() + Vector2.from_angle(ang) * band.size.x * 0.36
+			draw_circle(p, 3.0, Color(rc.r, rc.g, rc.b, 0.5 * a))
+	var icol := rc.lerp(Color(1, 1, 1), 0.25)
+	icol.a = a
+	Art.draw_icon(self, c[3], band.get_center(), band.size.y * (0.3 if small else 0.33), icol)
+	var fs := 22 if small else 28
+	var name_y := band.end.y + (34 if not small else 28)
+	var nm: String = c[1]
+	var f: Font = G.font_title
+	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if nw > r.size.x - 24:
+		fs = int(fs * (r.size.x - 24) / nw)
+	txt(nm, Vector2(r.get_center().x, name_y), fs, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if small:
+		return
+	txt(Cards.RARITY_NAMES[rar], Vector2(r.get_center().x, name_y + 28), 18, Color(rc.r, rc.g, rc.b, 0.9 * a))
+	var y := name_y + 66
+	for ln in Cards.lines(c):
+		txt(ln[0], Vector2(r.get_center().x, y), 22, (Color(0.55, 1.0, 0.6, a) if ln[1] else Color(1.0, 0.5, 0.45, a)))
+		y += 28
+	if c[5] != "":
+		y += 6
+		for part in _wrap(c[5], 22, r.size.x - 30):
+			txt(part, Vector2(r.get_center().x, y), 22, Color(1, 0.9, 0.6, a))
+			y += 27
+
+func _wrap(s: String, fs: int, w: float) -> Array:
+	var out := []
+	var cur := ""
+	for word in s.split(" "):
+		var test := word if cur == "" else cur + " " + word
+		if G.font_ui.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w and cur != "":
+			out.append(cur); cur = word
+		else:
+			cur = test
+	if cur != "": out.append(cur)
+	return out
+
+func _cards(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.8))
+	var p = main.pick_p
+	if p == null:
+		return
+	var who: String = main.pname_of(p)
+	var head := "%s SCEGLIE UNA CARTA" % who
+	txt(head, Vector2(S.x / 2, 120), 60, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	var sub := "Tutti scelgono una carta prima di iniziare" if main.round_n == 0 else "Chi ha perso il round sceglie una carta"
+	if main.training_pick: sub = "Allenamento: prova tutte le carte che vuoi"
+	txt(sub, Vector2(S.x / 2, 168), 26, Color(1, 1, 1, 0.7))
+	var n: int = main.offer.size()
+	var cw := 300.0
+	var ch := 470.0
+	var gap := 34.0
+	var total := n * cw + (n - 1) * gap
+	for i in n:
+		var appear := clampf((main.pick_t - i * 0.07) / 0.3, 0.0, 1.0)
+		var e := 1.0 - pow(1.0 - appear, 3.0)
+		var sel: bool = i == main.pick_sel
+		var x0 := S.x / 2 - total / 2 + i * (cw + gap)
+		var y0 := 230.0 + (1.0 - e) * 300.0 - (22.0 if sel else 0.0)
+		var a := e
+		if main.pick_done >= 0.0:
+			var k := clampf(main.pick_done / 0.5, 0.0, 1.0)
+			if sel:
+				y0 -= k * 40.0
+			else:
+				a *= 1.0 - k
+				y0 += k * 120.0
+		var r := Rect2(Vector2(x0, y0), Vector2(cw, ch))
+		if sel and main.pick_done < 0.0:
+			r = r.grow(6)
+		card(r, main.offer[i], sel, a)
+	# carte già prese e combo vicine
+	var owned: Array = p.cards
+	if owned.size() > 0:
+		txt("Le tue carte:", Vector2(S.x / 2 - 40 - owned.size() * 34, S.y - 120), 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT)
+		for k in owned.size():
+			var c: Array = Cards.by_id(owned[k])
+			var cx := S.x / 2 - owned.size() * 34 + k * 68 + 34
+			panel(Rect2(Vector2(cx - 28, S.y - 160), Vector2(56, 56)), Color(0.08, 0.07, 0.12), Cards.RARITY_COLORS[c[2]], 10)
+			Art.draw_icon(self, c[3], Vector2(cx, S.y - 132), 18, Cards.RARITY_COLORS[c[2]])
+	# suggerimento combo: se la carta evidenziata completa una combo, una scintilla
+	if main.pick_done < 0.0 and main.offer.size() > 0:
+		var id: String = main.offer[main.pick_sel]
+		for cb in Cards.COMBOS:
+			if (owned.has(cb[2]) and cb[3] == id) or (owned.has(cb[3]) and cb[2] == id):
+				var a2 := 0.7 + 0.3 * sin(t * 8.0)
+				txt("✦ questa carta sblocca una COMBO SEGRETA ✦", Vector2(S.x / 2, 228), 26, Color(1, 0.85, 0.3, a2), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
+				break
+	if p.ai == null:
+		var st := Pads.style(p.dev)
+		var x := S.x / 2 - 170
+		txt("◀ ▶ scegli", Vector2(x, S.y - 40), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+		x += 160
+		x += glyph(Vector2(x, S.y - 32), "ok", st, 30) + 10
+		txt("prendi", Vector2(x, S.y - 40), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+	else:
+		txt("la CPU sta scegliendo…", Vector2(S.x / 2, S.y - 40), 24, Color(1, 1, 1, 0.6))
+
+# ------------------------------------------------------------------ in partita
+
+func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
+	panel(r, Color(0.05, 0.04, 0.08, 0.78), Color(p.col.r, p.col.g, p.col.b, 0.6), 12)
+	txt(main.pname_of(p), Vector2(r.position.x + 16, r.position.y + 34), 24, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var need: int = main.conf.rounds
+	if need > 9:
+		txt("%d / %d" % [p.score, need], Vector2(r.position.x + 16, r.position.y + 62), 22, p.col, HORIZONTAL_ALIGNMENT_LEFT)
+		need = 0
+	for k in need:
+		var c := Vector2(r.position.x + 18 + k * 24, r.position.y + 54)
+		if k < p.score:
+			draw_circle(c, 8, p.col)
+			draw_circle(c, 4, p.col.lightened(0.6))
+		else:
+			draw_arc(c, 8, 0, TAU, 16, Color(p.col.r, p.col.g, p.col.b, 0.45), 2.0, true)
+	if not show_cards:
+		return
+	var x := r.position.x + 16
+	var y := r.position.y + 72
+	var n: int = p.cards.size()
+	var max_n := int((r.size.x - 20) / 26)
+	for k in mini(n, max_n):
+		var c2: Array = Cards.by_id(p.cards[k])
+		Art.draw_icon(self, c2[3], Vector2(x + 10, y + 10), 9, Cards.RARITY_COLORS[c2[2]])
+		x += 26
+	if n > max_n:
+		txt("+%d" % (n - max_n), Vector2(x + 4, y + 18), 18, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+
+func _play(S: Vector2) -> void:
+	if main.mode == "training":
+		panel(Rect2(Vector2(S.x / 2 - 260, 18), Vector2(520, 70)), Color(0.05, 0.04, 0.08, 0.8))
+		txt("ALLENAMENTO · bersagli: %d" % main.targets_hit, Vector2(S.x / 2, 64), 30, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, true)
+		txt("Pausa → Prendi una carta, per provarle tutte", Vector2(S.x / 2, 112), 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+		var y0 := 24.0
+		for p in main.players:
+			panel(Rect2(Vector2(16, y0), Vector2(470, 96)), Color(0.05, 0.04, 0.08, 0.72), Color(p.col.r, p.col.g, p.col.b, 0.35), 10)
+			txt("P%d" % (p.idx + 1), Vector2(34, y0 + 58), 26, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
+			hint_row(Vector2(88, y0 + 40), p.dev, ["jump", "shoot", "parry"], 25.0)
+			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "reload", "start"], 25.0)
+			y0 += 106.0
+		return
+	var ps: Array = main.players
+	var n := ps.size()
+	var bw := 250.0
+	var gap := 18.0
+	var mid := 200.0
+	for i in n:
+		var p = ps[i]
+		var left := i < (n + 1) / 2
+		var x: float
+		if left:
+			x = S.x / 2 - mid / 2 - (i + 1) * (bw + gap) + gap
+		else:
+			x = S.x / 2 + mid / 2 + (i - (n + 1) / 2) * (bw + gap)
+		_score_box(p, Rect2(Vector2(x, 16), Vector2(bw, 100)))
+	# centro: round e tempo prima della fine del mondo
+	var W: Node = main.world
+	var cr := Rect2(Vector2(S.x / 2 - mid / 2, 16), Vector2(mid, 100))
+	panel(cr, Color(0.05, 0.04, 0.08, 0.82), Color(1, 1, 1, 0.1), 12)
+	txt("ROUND %d" % maxi(1, main.round_n), Vector2(cr.get_center().x, cr.position.y + 34), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if main.end_enabled:
+		var left_t: float = W.end_t - W.t
+		if W.end_on:
+			var a := 0.6 + 0.4 * sin(t * 10.0)
+			txt("FINE DEL MONDO", Vector2(cr.get_center().x, cr.position.y + 74), 20, Color(1, 0.35, 0.3, a), HORIZONTAL_ALIGNMENT_CENTER, true)
+		else:
+			var c := Color(1, 1, 1) if left_t > 10.0 else Color(1, 0.55, 0.3)
+			txt("%d" % ceili(maxf(0.0, left_t)), Vector2(cr.get_center().x, cr.position.y + 84), 46, c, HORIZONTAL_ALIGNMENT_CENTER, true)
+	else:
+		txt("∞", Vector2(cr.get_center().x, cr.position.y + 84), 46, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, true)
+	# suggerimenti per i primi secondi del primo round
+	if main.round_n <= 1 and main.play_time < 8.0 and main.state != "round_end":
+		var a2 := clampf((8.0 - main.play_time) / 2.0, 0.0, 1.0)
+		var y0 := S.y - 70.0
+		var k := 0
+		for p in ps:
+			if p.ai != null:
+				continue
+			var x0 := 20.0 + k * 700.0
+			panel(Rect2(Vector2(x0, y0 - 46), Vector2(680, 60)), Color(0.05, 0.04, 0.08, 0.7 * a2), Color(p.col.r, p.col.g, p.col.b, 0.35 * a2), 10)
+			hint_row(Vector2(x0 + 16, y0), p.dev, ["jump", "shoot", "parry", "dash", "reload"], 22.0, a2)
+			k += 1
+	if main.state == "countdown":
+		var n2 := ceili(main.timer / 0.5)
+		var s := str(clampi(n2, 1, 3)) if main.timer < 1.5 else ""
+		if s != "":
+			var ph := fmod(main.timer, 0.5) / 0.5
+			txt(s, Vector2(S.x / 2, S.y * 0.62), int(120 + ph * 60), Color(1, 1, 1, ph), HORIZONTAL_ALIGNMENT_CENTER, true, 12)
+
+func _pause(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.6))
+	var items: Array = main.menu_items()
+	var h := 90.0 + items.size() * 56.0 + 60.0
+	var r := Rect2(Vector2(S.x / 2 - 420, S.y / 2 - h / 2), Vector2(840, h))
+	panel(r)
+	txt("PAUSA", Vector2(S.x / 2, r.position.y + 68), 52, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var labels := []
+	for it in items: labels.append(it[1])
+	_list(S, r.position.y + 100, labels, main.menu_i, 760, 56)
+	txt("Su / giù: scegli · sinistra / destra: cambia · Salto: conferma · Pausa: riprendi", Vector2(S.x / 2, r.end.y - 22), 20, Color(1, 1, 1, 0.5))
+	# carte del giocatore in pausa
+	var me = main._player_of_dev(main.pause_dev)
+	if me != null and me.cards.size() > 0:
+		var n: int = me.cards.size()
+		var cw := 130.0
+		var maxn := int((S.x - 80) / (cw + 10))
+		var shown := mini(n, maxn)
+		var x0 := S.x / 2 - shown * (cw + 10) / 2
+		for k in shown:
+			card(Rect2(Vector2(x0 + k * (cw + 10), r.end.y + 20), Vector2(cw, 180)), me.cards[k], false, 0.95, true)
+
+# ------------------------------------------------------------------ fine partita
+
+func _match_end(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.78))
+	var w = main.match_winner
+	if w == null:
+		return
+	var k := clampf(main.state_t / 0.6, 0.0, 1.0)
+	var e := 1.0 - pow(1.0 - k, 3.0)
+	txt("%s VINCE!" % main.pname_of(w), Vector2(S.x / 2, 170 - (1.0 - e) * 80), 110, w.col, HORIZONTAL_ALIGNMENT_CENTER, true, 14)
+	_char_preview(Vector2(S.x / 2, 290), w.shape, w.col, 2.2)
+	# coriandoli
+	for i in 40:
+		var ph := fmod(t * 0.25 + i * 0.137, 1.0)
+		var x := fmod(i * 197.3, S.x)
+		var y := ph * S.y
+		var c: Color = main.COLORS[i % main.COLORS.size()]
+		draw_rect(Rect2(Vector2(x + sin(t * 2.0 + i) * 30, y), Vector2(10, 16)), Color(c.r, c.g, c.b, 0.7))
+	# tabella
+	var ps: Array = main.players.duplicate()
+	ps.sort_custom(func(a, b): return a.score > b.score)
+	var cols := ["", "Round", "Uccisioni", "Danni", "Mira", "Parate perfette", "Carte"]
+	var cx := [0.0, 330.0, 470.0, 620.0, 760.0, 920.0, 1100.0]
+	var tw := 1240.0
+	var x0 := S.x / 2 - tw / 2
+	var y0 := 400.0
+	panel(Rect2(Vector2(x0 - 20, y0 - 50), Vector2(tw + 40, 70 + ps.size() * 64)), Color(0.05, 0.04, 0.08, 0.85))
+	for j in cols.size():
+		txt(cols[j], Vector2(x0 + cx[j], y0 - 12), 22, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
+	for i in ps.size():
+		var p = ps[i]
+		var y := y0 + 40 + i * 64
+		if p == w:
+			panel(Rect2(Vector2(x0 - 10, y - 38), Vector2(tw + 20, 56)), Color(p.col.r, p.col.g, p.col.b, 0.15), Color(p.col.r, p.col.g, p.col.b, 0.6), 10)
+		txt(main.pname_of(p), Vector2(x0 + 10, y), 30, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
+		var acc := 0
+		if p.st_shots > 0: acc = int(round(100.0 * p.st_hits / p.st_shots))
+		var vals := [str(p.score), str(p.st_kills), str(int(p.st_dmg)), "%d%%" % acc, str(p.st_perfect), str(p.cards.size())]
+		for j in vals.size():
+			txt(vals[j], Vector2(x0 + cx[j + 1], y), 28, Color(1, 1, 1, 0.92), HORIZONTAL_ALIGNMENT_LEFT)
+	# premi speciali
+	var awards := []
+	var best_dmg = ps[0]; var best_par = ps[0]; var best_acc = ps[0]
+	for p in ps:
+		if p.st_dmg > best_dmg.st_dmg: best_dmg = p
+		if p.st_perfect > best_par.st_perfect: best_par = p
+		if p.st_shots > 0 and (best_acc.st_shots == 0 or float(p.st_hits) / p.st_shots > float(best_acc.st_hits) / maxf(1.0, best_acc.st_shots)): best_acc = p
+	awards.append(["Più danni", best_dmg])
+	if best_par.st_perfect > 0: awards.append(["Muro vivente", best_par])
+	awards.append(["Occhio di falco", best_acc])
+	var ay := y0 + 70 + ps.size() * 64 + 20
+	var ax := S.x / 2 - awards.size() * 200
+	for aw in awards:
+		panel(Rect2(Vector2(ax + 10, ay), Vector2(380, 56)), Color(0.05, 0.04, 0.08, 0.8), Color(aw[1].col.r, aw[1].col.g, aw[1].col.b, 0.5), 10)
+		txt("%s: %s" % [aw[0], main.pname_of(aw[1])], Vector2(ax + 200, ay + 37), 24, Color(1, 0.9, 0.6))
+		ax += 400
+	if main.state_t > 1.2:
+		var labels := ["Rivincita", "Cambia personaggi", "Menu principale"]
+		var bw := 360.0
+		var bx := S.x / 2 - (bw * 3 + 40) / 2
+		for i in 3:
+			var r := Rect2(Vector2(bx + i * (bw + 20), S.y - 120), Vector2(bw, 64))
+			var on: bool = i == main.menu_i
+			if on:
+				panel(r, Color(1, 0.27, 0.66, 0.3), Color(1, 0.27, 0.66, 0.95), 12)
+			else:
+				panel(r, Color(0.05, 0.04, 0.08, 0.8), Color(1, 1, 1, 0.12), 12)
+			txt(labels[i], r.get_center() + Vector2(0, 11), 30, Color(1, 1, 1, 1.0 if on else 0.7), HORIZONTAL_ALIGNMENT_CENTER, true)
+		txt("sinistra / destra per scegliere", Vector2(S.x / 2, S.y - 28), 20, Color(1, 1, 1, 0.45))

@@ -1,36 +1,73 @@
 extends Node2D
-## Pandemonio — fase 1 (stanza grigia). Ingresso giocatori, allenamento o duello, pausa e configurazione comandi.
+## Pandemonio: titolo → menu → scelta personaggi → impostazioni partita → carte → round → riepilogo → rivincita.
+## Duello locale da 2 a 4 giocatori (anche con la CPU), contro la CPU, allenamento con bersagli.
 
 const PlayerS := preload("res://scripts/player.gd")
+const Cards := preload("res://scripts/cards.gd")
+const Maps := preload("res://scripts/maps.gd")
+const AIS := preload("res://scripts/ai.gd")
 const COLORS := [Color(1.0, 0.27, 0.66), Color(0.2, 0.82, 1.0), Color(1.0, 0.8, 0.22), Color(0.4, 1.0, 0.5), Color(0.72, 0.47, 1.0), Color(1.0, 0.5, 0.18)]
 const SHAPES := ["tri", "cube", "capsule", "hex"]
 const SHAPE_NAMES := {"tri": "Triangolo", "cube": "Cubo", "capsule": "Capsula", "hex": "Esagono"}
+const MAXP := 4
 
-var state := "lobby"
-var mode := "training"
-var slots: Array = [null, null]      # {"dev": int, "shape": int, "color": int}
+var state := "title"
+var mode := "duel"                 # duel, cpu, training
+var slots: Array = [null, null, null, null]   # {dev, shape, color, cpu, lvl}
 var players: Array = []
-var room: Node2D
+var world: Node2D
+var bg: Node2D
 var bullets: Node2D
+var gadgets: Node2D
 var targets_node: Node2D
 var players_node: Node2D
 var cam: Camera2D
 var hud: Control
+var rng := RandomNumberGenerator.new()
+
+var conf := {"world": -1, "cpu": 1, "lvl": 1, "rounds": 5, "end": true}
+var end_enabled := true
+var round_n := 0
 var play_time := 0.0
 var targets_hit := 0
+var timer := 0.0
+var winner: Node = null
+var match_winner: Node = null
+var banners: Array = []
+var toasts: Array = []
+var used_maps: Array = []
+var cur_map: Dictionary = {}
+var demo := false
+var demo_t := 0.0
+var demo_end := -1.0
 
+# menu
+var menu_i := 0
+var menu_dev := Pads.KB
+var options_return := "menu"
+var setup_i := 0
+# carte
+var pick_queue: Array = []
+var pick_p: Node = null
+var offer: Array = []
+var pick_sel := 0
+var pick_t := 0.0
+var pick_done := -1.0
+var training_pick := false
 # pausa
 var pause_dev := -1
-var menu_i := 0
 # configurazione comandi
 var wiz := {}
 var wiz_return := "lobby"
 # controller scollegato
 var lost_player: Node = null
-var toasts: Array = []
+var lost_return := "play"
+var upd_wait := 0.0
+var state_t := 0.0
+var _shape_q: PhysicsShapeQueryParameters2D
 
 func _ready() -> void:
-	randomize()
+	rng.randomize()
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CANVAS
@@ -46,22 +83,29 @@ func _ready() -> void:
 	e.set_glow_level(3, 0.5)
 	env.environment = e
 	add_child(env)
-
-	room = preload("res://scripts/room.gd").new()
-	add_child(room)
+	bg = preload("res://scripts/bg.gd").new()
+	add_child(bg)
+	world = preload("res://scripts/world.gd").new()
+	world.main = self
+	add_child(world)
 	targets_node = preload("res://scripts/targets.gd").new()
 	add_child(targets_node)
 	var fx := preload("res://scripts/fx.gd").new()
 	fx.setup(false)
+	fx.z_index = 4
 	add_child(fx)
 	G.fx = fx
 	players_node = Node2D.new()
 	add_child(players_node)
+	gadgets = preload("res://scripts/gadgets.gd").new()
+	gadgets.main = self
+	add_child(gadgets)
 	bullets = preload("res://scripts/bullets.gd").new()
 	bullets.main = self
 	add_child(bullets)
 	var fxa := preload("res://scripts/fx.gd").new()
 	fxa.setup(true)
+	fxa.z_index = 6
 	add_child(fxa)
 	G.fx_add = fxa
 	cam = preload("res://scripts/cam.gd").new()
@@ -77,13 +121,16 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
 	G.hud = hud
-	cam.snap_to(room.SIZE * 0.5, 1.2)
+	cam.snap_to(Maps.SIZE * 0.5, 1.2)
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
-	if OS.get_cmdline_user_args().size() > 0 and OS.get_cmdline_user_args()[0].begins_with("--autotest"):
-		var t := preload("res://scripts/autotest.gd").new()
-		t.main = self
-		add_child(t)
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--video")):
+		var tt := preload("res://scripts/autotest.gd").new()
+		tt.main = self
+		add_child(tt)
+	_start_demo()
+	Music.play("menu")
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F11:
@@ -94,89 +141,181 @@ func _unhandled_input(e: InputEvent) -> void:
 func toast(t: String) -> void:
 	toasts.append({"t": t, "life": 3.0})
 
+func banner(t: String, c: Color, life := 1.6, sub := "") -> void:
+	if demo:
+		return
+	banners.append({"t": t, "c": c, "life": life, "max": life, "sub": sub})
+
 func _on_dev_connected(dev: int) -> void:
 	toast("Joystick collegato: " + Pads.dev_name(dev))
 
 func _on_dev_lost(dev: int) -> void:
 	toast("Joystick scollegato")
 	if state == "lobby":
-		for i in 2:
-			if slots[i] != null and slots[i].dev == dev:
+		for i in MAXP:
+			if slots[i] != null and not slots[i].cpu and slots[i].dev == dev:
 				slots[i] = null
 				_sync_lobby_players()
-	elif state == "play" or state == "pause":
+	elif state in ["play", "pause", "countdown", "cards", "round_end"]:
 		for p in players:
-			if p.dev == dev:
+			if p.ai == null and p.dev == dev:
 				lost_player = p
+				lost_return = "play" if state == "pause" else state
 				state = "lost"
 				return
 	elif state == "wizard" and wiz.get("dev", -99) == dev:
 		_wizard_end(false)
+
+func devices() -> Array:
+	var d: Array = Pads.connected()
+	d.append(Pads.KB)
+	return d
+
+## Un tasto premuto da qualsiasi dispositivo (per i menu).
+func any_pressed(act: String) -> int:
+	for d in devices():
+		if Pads.pressed(d, act):
+			return d
+	return -999
+
+func ok_pressed(d: int) -> bool:
+	return Pads.pressed(d, "ok") or (d == Pads.KB and Pads.pressed(d, "shoot"))
 
 # =================================================================== ciclo
 
 func _physics_process(delta: float) -> void:
 	G.space = get_world_2d().direct_space_state
 	Pads.poll()
-	for t in toasts:
-		t.life -= delta
-	toasts = toasts.filter(func(t): return t.life > 0.0)
+	for to in toasts:
+		to.life -= delta
+	toasts = toasts.filter(func(x): return x.life > 0.0)
+	for b in banners:
+		b.life -= delta
+	banners = banners.filter(func(x): return x.life > 0.0)
+	state_t += delta
 	var st0 := state
+	if state in ["title", "menu", "lobby", "options"] and Upd.ready_ver != "":
+		upd_wait += delta
+		if upd_wait > 2.5:
+			upd_wait = -999.0
+			Upd.apply()
 	match state:
+		"title": _title()
+		"menu": _menu()
+		"options": _options()
 		"lobby": _lobby()
+		"setup": _setup()
+		"cards": _cards(delta)
 		"pause": _pause_menu()
 		"wizard": _wizard()
 		"lost": _lost()
+		"match_end": _match_end()
+	var running := state in ["play", "countdown", "round_end", "lobby", "title", "menu", "options", "setup"]
 	var dt := 0.0
-	if state == "play" or state == "lobby":
+	if running:
 		dt = G.advance(delta)
+	if state == "countdown":
+		var before := timer
+		timer -= delta
+		for p in players:
+			p.locked = true
+		if timer <= 0.0:
+			state = "play"
+			for p in players:
+				p.locked = false
+			banner("VIA!", Color(1, 1, 1), 0.7)
+			Sfx.play("go", 0.0)
+		elif ceilf(before / 0.5) != ceilf(timer / 0.5) and timer < 1.5:
+			Sfx.play("beep", -2.0)
 	if state == "play" and st0 == "play":
 		for p in players:
-			if Pads.pressed(p.dev, "start"):
+			if p.ai == null and Pads.pressed(p.dev, "start"):
 				_open_pause(p.dev)
 				return
 		play_time += dt
-		if dt > 0.0:
-			for p in players:
-				p.step(dt)
-			_separate()
-			_respawns(dt)
-			bullets.step(dt)
-			targets_node.step(dt)
-	elif state == "lobby" and dt > 0.0:
-		for p in players:
-			p.step(dt)
-	G.fx.step(dt)
-	G.fx_add.step(dt)
+	if running and dt > 0.0:
+		_sim(dt)
+	if state == "round_end":
+		timer -= delta
+		if timer <= 0.0:
+			_after_round()
+	if demo and state in ["title", "menu", "options"]:
+		_demo_tick(delta)
+	G.fx.step(dt if running else 0.0)
+	G.fx_add.step(dt if running else 0.0)
 	var pts := []
 	for p in players:
 		if p.alive:
 			pts.append(p.center())
 	var view := get_viewport_rect().size
-	cam.update_cam(delta, pts if state != "lobby" else [], room.SIZE, view)
+	cam.update_cam(delta, pts if state in ["play", "countdown", "round_end", "pause"] else [], Maps.SIZE, view)
+	bg.update_parallax(cam.position)
+
+func _sim(dt: float) -> void:
+	for p in players:
+		p.step(dt)
+	_separate()
+	_unstick()
+	if mode == "training" or state == "lobby":
+		_respawns(dt)
+	world.step(dt, state == "play" and not demo and mode != "training")
+	bullets.step(dt)
+	gadgets.step(dt)
+	targets_node.step(dt)
 
 func _separate() -> void:
-	if players.size() < 2:
-		return
-	var a: Node = players[0]
-	var b: Node = players[1]
-	if not a.alive or not b.alive:
-		return
-	var d: Vector2 = b.global_position - a.global_position
-	if d.length() < 44.0 and absf(d.y) < 50.0:
-		var push := signf(d.x) if absf(d.x) > 0.5 else 1.0
-		a.velocity.x -= push * 60.0
-		b.velocity.x += push * 60.0
+	for i in players.size():
+		for j in range(i + 1, players.size()):
+			var a: Node = players[i]
+			var b: Node = players[j]
+			if not a.alive or not b.alive:
+				continue
+			var d: Vector2 = b.global_position - a.global_position
+			if d.length() < 44.0 and absf(d.y) < 50.0:
+				var push := signf(d.x) if absf(d.x) > 0.5 else 1.0
+				a.velocity.x -= push * 60.0
+				b.velocity.x += push * 60.0
+
+## Nessuno resta incastrato nel terreno: se un personaggio è dentro un solido lo si sposta nel punto libero più vicino.
+func _unstick() -> void:
+	if _shape_q == null:
+		_shape_q = PhysicsShapeQueryParameters2D.new()
+		var cap := CapsuleShape2D.new()
+		cap.radius = 19.0
+		cap.height = 58.0
+		_shape_q.shape = cap
+		_shape_q.collision_mask = 1
+	for p in players:
+		if not p.alive:
+			continue
+		_shape_q.transform = Transform2D(0, p.global_position)
+		if G.space.intersect_shape(_shape_q, 1).is_empty():
+			continue
+		var found := false
+		for r in [8, 16, 28, 44, 64, 90, 120, 160]:
+			for k in 12:
+				var off: Vector2 = Vector2.from_angle(-PI / 2 + k * TAU / 12.0) * r
+				_shape_q.transform = Transform2D(0, p.global_position + off)
+				if G.space.intersect_shape(_shape_q, 1).is_empty():
+					p.global_position += off
+					found = true
+					break
+			if found:
+				break
+		if not found:
+			p.global_position = world.data.spawns[p.idx % world.data.spawns.size()]
+		p.reset_physics_interpolation()
+		G.dbg.unstuck += 1
 
 func _respawns(dt: float) -> void:
 	for p in players:
-		if p.alive:
+		if p.alive or p.revive_t > 0.0:
 			continue
 		p.respawn_t -= dt
 		if p.respawn_t <= 0.0:
-			var best: Vector2 = room.spawns[0]
+			var best: Vector2 = world.data.spawns[0]
 			var bd := -1.0
-			for s in room.spawns:
+			for s in world.data.spawns:
 				var md := 99999.0
 				for q in players:
 					if q != p and q.alive:
@@ -186,6 +325,16 @@ func _respawns(dt: float) -> void:
 			p.spawn_at(best)
 			Sfx.play("spawn", -4.0)
 			G.fx_add.ring(p.center(), 10.0, 90.0, p.col, 0.4, 5.0, 0.9)
+
+func nearest_enemy(me: Node) -> Node:
+	var best: Node = null
+	var bd := INF
+	for p in players:
+		if p != me and p.alive:
+			var d: float = me.center().distance_to(p.center())
+			if d < bd:
+				bd = d; best = p
+	return best
 
 func nearest_enemy_pos(me: Node, from: Vector2) -> Vector2:
 	var best := Vector2.INF
@@ -203,14 +352,42 @@ func nearest_enemy_pos(me: Node, from: Vector2) -> Vector2:
 					bd = d2; best = t.pos
 	return best
 
+func player_by_idx(i: int) -> Node:
+	for p in players:
+		if p.idx == i:
+			return p
+	return null
+
 func on_hit(_from: Node, _victim: Node) -> void:
 	pass
 
 func on_death(victim: Node, from: Node) -> void:
 	if from != null and from != victim:
-		from.score += 1
+		from.st_kills += 1
 		from.mood = "happy"
 		from.mood_t = 1.2
+	if demo or mode == "training" or state != "play":
+		return
+	var live := players.filter(func(p): return p.is_live())
+	if live.size() <= 1:
+		winner = live[0] if live.size() == 1 else null
+		if winner != null:
+			winner.score += 1
+			winner.mood = "happy"; winner.mood_t = 3.0
+		state = "round_end"
+		timer = 2.6
+		Music.stop_for(1.6)
+		var tw := create_tween()
+		tw.tween_interval(0.9)
+		tw.tween_callback(func():
+			if winner != null:
+				banner("%s VINCE IL ROUND" % pname_of(winner), winner.col, 1.6)
+				Sfx.play("round_win", -2.0)
+			else:
+				banner("PAREGGIO!", Color(1, 1, 1), 1.6))
+
+func pname_of(p: Node) -> String:
+	return ("CPU %d" % (p.idx + 1)) if p.ai != null else ("P%d" % (p.idx + 1))
 
 func hit_target(t: Dictionary, b: Dictionary) -> void:
 	t.hp -= b.dmg
@@ -236,45 +413,158 @@ func hit_target(t: Dictionary, b: Dictionary) -> void:
 		G.fx_add.flash(t.pos, 90.0, Color(1, 1, 1, 0.8), 0.1)
 		Sfx.play("death", -8.0, 1.5)
 
-# =================================================================== lobby
+func on_end_of_world() -> void:
+	var W: Dictionary = world.world_def()
+	banner(W.end, Color(1, 0.4, 0.3), 2.2, W.end_desc)
+	Sfx.play("alarm", -2.0)
+	Music.set_intensity(1.0)
+
+# =================================================================== demo dietro al titolo
+
+func _clear_players() -> void:
+	for p in players:
+		p.queue_free()
+	players.clear()
+
+func _start_demo() -> void:
+	demo = true
+	_clear_players()
+	bullets.clear(); gadgets.clear()
+	G.reset_time()
+	_load_map(Maps.build(rng.randi() % 5, rng.randi() % 14))
+	var c0 := rng.randi() % 6
+	var cols := [c0, (c0 + 1 + rng.randi() % 5) % 6]
+	for i in 2:
+		var p := PlayerS.new()
+		p.setup(self, i, -10 - i, COLORS[cols[i]], SHAPES[rng.randi() % 4])
+		p.ai = AIS.new(self, 2)
+		var ids := []
+		for k in 3:
+			ids.append(Cards.offer(rng, ids, 1)[0])
+		p.apply_cards(ids)
+		players_node.add_child(p)
+		players.append(p)
+		p.spawn_at(world.data.spawns[i])
+		p.invuln = 0.0
+	demo_t = 0.0
+	demo_end = -1.0
+
+func _demo_tick(delta: float) -> void:
+	demo_t += delta
+	var live := players.filter(func(p): return p.is_live())
+	if live.size() <= 1 and demo_end < 0.0:
+		demo_end = demo_t
+	if (demo_end >= 0.0 and demo_t - demo_end > 2.5) or demo_t > 45.0:
+		_start_demo()
+
+func _stop_demo() -> void:
+	demo = false
+	_clear_players()
+	bullets.clear(); gadgets.clear()
+	G.fx.clear(); G.fx_add.clear()
+	G.reset_time()
+
+func _load_map(m: Dictionary) -> void:
+	cur_map = m
+	world.build(m)
+	bg.set_world(m.world, hash(m.name))
+	targets_node.setup(m.get("targets", []))
+	G.fx.clear(); G.fx_add.clear()
+
+# =================================================================== titolo e menu
+
+func _title() -> void:
+	for d in devices():
+		if Pads.any_raw_press(d) and state_t > 0.5:
+			menu_dev = d
+			state = "menu"; state_t = 0.0; menu_i = 0
+			Sfx.play("ui_ok", -2.0)
+			Pads.swallow[d] = true
+			if d != Pads.KB and not Pads.is_ready(d):
+				_wizard_begin(d, "menu")
+			return
+
+const MENU := [["duel", "Duello locale"], ["cpu", "Contro la CPU"], ["training", "Allenamento"], ["options", "Opzioni"], ["quit", "Esci"]]
+
+func _nav(n: int, i: int) -> int:
+	if any_pressed("up") != -999:
+		i = (i - 1 + n) % n; Sfx.play("ui_move", -4.0)
+	if any_pressed("down") != -999:
+		i = (i + 1) % n; Sfx.play("ui_move", -4.0)
+	return i
+
+func _menu() -> void:
+	menu_i = _nav(MENU.size(), menu_i)
+	var d := -999
+	for dv in devices():
+		if ok_pressed(dv):
+			d = dv
+	if any_pressed("back") != -999 and state_t > 0.3:
+		state = "title"; state_t = 0.0; Sfx.play("ui_back", -4.0); return
+	if d == -999 or state_t < 0.25:
+		return
+	menu_dev = d
+	Sfx.play("ui_ok", -2.0)
+	match MENU[menu_i][0]:
+		"duel", "cpu", "training":
+			mode = MENU[menu_i][0]
+			_stop_demo()
+			slots = [null, null, null, null]
+			_load_map(Maps.training())
+			state = "lobby"; state_t = 0.0
+			Pads.swallow[d] = true
+			_join(d)
+		"options":
+			options_return = "menu"
+			state = "options"; menu_i = 0; state_t = 0.0
+		"quit":
+			get_tree().quit()
+
+# =================================================================== scelta personaggi
 
 func _slot_of(dev: int) -> int:
-	for i in 2:
-		if slots[i] != null and slots[i].dev == dev:
+	for i in MAXP:
+		if slots[i] != null and not slots[i].cpu and slots[i].dev == dev:
 			return i
 	return -1
 
-var upd_wait := 0.0
+func max_humans() -> int:
+	return 1 if mode == "cpu" else 4
+
+func humans() -> int:
+	var n := 0
+	for s in slots:
+		if s != null and not s.cpu: n += 1
+	return n
+
+func _join(dev: int) -> void:
+	if _slot_of(dev) >= 0 or humans() >= max_humans():
+		return
+	var free := slots.find(null)
+	if free < 0:
+		return
+	if dev != Pads.KB and not Pads.is_ready(dev):
+		_wizard_begin(dev, "lobby")
+		return
+	var used := []
+	for s in slots:
+		if s != null: used.append(s.color)
+	var c := free
+	while used.has(c): c = (c + 1) % COLORS.size()
+	slots[free] = {"dev": dev, "shape": free % 4, "color": c, "cpu": false, "lvl": 1}
+	Sfx.play("join", -2.0)
+	Pads.rumble(dev, 0.4, 0.2, 0.15)
+	_sync_lobby_players()
 
 func _lobby() -> void:
-	# aggiornamento pronto: si installa solo qui, mai durante una partita
-	if Upd.ready_ver != "":
-		upd_wait += 1.0 / 60.0
-		if upd_wait > 2.5:
-			upd_wait = -999.0
-			Upd.apply()
-	var devs: Array = Pads.connected()
-	devs.append(Pads.KB)
-	for dev in devs:
+	for dev in devices():
 		var si := _slot_of(dev)
 		if si < 0:
 			var wants := Pads.any_raw_press(dev) if dev != Pads.KB else (Pads.pressed(dev, "jump") or Pads.pressed(dev, "shoot") or Pads.pressed(dev, "ok"))
-			if wants:
-				var free := slots.find(null)
-				if free < 0:
-					continue
-				if not Pads.is_ready(dev):
-					_wizard_begin(dev, "lobby")
+			if wants and state_t > 0.2:
+				_join(dev)
+				if state != "lobby":
 					return
-				var used := []
-				for s in slots:
-					if s != null: used.append(s.color)
-				var c := free
-				while used.has(c): c = (c + 1) % COLORS.size()
-				slots[free] = {"dev": dev, "shape": free, "color": c}
-				Sfx.play("join", -2.0)
-				Pads.rumble(dev, 0.4, 0.2, 0.15)
-				_sync_lobby_players()
 			continue
 		var sl: Dictionary = slots[si]
 		if Pads.pressed(dev, "left") or Pads.pressed(dev, "right"):
@@ -282,13 +572,14 @@ func _lobby() -> void:
 			Sfx.play("ui_move", -4.0)
 			_sync_lobby_players()
 		if Pads.pressed(dev, "up") or Pads.pressed(dev, "down"):
-			var other := -1
-			for s in slots:
-				if s != null and s != sl: other = s.color
 			var d := 1 if Pads.pressed(dev, "down") else -1
+			var used := []
+			for s in slots:
+				if s != null and s != sl: used.append(s.color)
 			sl.color = (sl.color + d + COLORS.size()) % COLORS.size()
-			if sl.color == other:
-				sl.color = (sl.color + d + COLORS.size()) % COLORS.size()
+			var g := 0
+			while used.has(sl.color) and g < 6:
+				sl.color = (sl.color + d + COLORS.size()) % COLORS.size(); g += 1
 			Sfx.play("ui_move", -4.0)
 			_sync_lobby_players()
 		if Pads.pressed(dev, "alt") and dev != Pads.KB:
@@ -298,79 +589,336 @@ func _lobby() -> void:
 			slots[si] = null
 			Sfx.play("ui_back", -3.0)
 			_sync_lobby_players()
-			continue
-		if Pads.pressed(dev, "start" if dev != Pads.KB else "enter"):
-			start_match()
+			if humans() == 0:
+				_to_menu()
 			return
+		if Pads.pressed(dev, "start" if dev != Pads.KB else "enter"):
+			menu_dev = dev
+			if mode == "training":
+				start_match()
+			else:
+				if mode == "cpu" or humans() == 1:
+					conf.cpu = clampi(conf.cpu, 1, MAXP - humans())
+				else:
+					conf.cpu = clampi(conf.cpu, 0, MAXP - humans())
+				state = "setup"; setup_i = 0; state_t = 0.0
+				Sfx.play("ui_ok", -2.0)
+			return
+
+func _to_menu() -> void:
+	state = "menu"; state_t = 0.0; menu_i = 0
+	slots = [null, null, null, null]
+	_start_demo()
+	Music.play("menu")
+
+func _to_lobby() -> void:
+	_stop_demo()
+	for i in MAXP:
+		if slots[i] != null and slots[i].cpu:
+			slots[i] = null
+	_load_map(Maps.training())
+	state = "lobby"; state_t = 0.0
+	_sync_lobby_players()
+	Music.play("menu")
+	Music.set_intensity(0.0)
 
 ## In lobby i personaggi scelti stanno già nella stanza e si possono provare.
 func _sync_lobby_players() -> void:
-	for p in players:
-		p.queue_free()
-	players.clear()
-	for i in 2:
-		if slots[i] == null:
+	_clear_players()
+	for i in MAXP:
+		if slots[i] == null or slots[i].cpu:
 			continue
 		var p := _make_player(i)
-		p.spawn_at(room.spawns[i])
+		p.spawn_at(world.data.spawns[i % world.data.spawns.size()])
 
 func _make_player(i: int) -> Node:
 	var sl: Dictionary = slots[i]
 	var p := PlayerS.new()
-	p.setup(self, i, sl.dev, COLORS[sl.color], SHAPES[sl.shape])
-	p.facing = 1.0 if i == 0 else -1.0
+	p.setup(self, i, sl.dev if not sl.cpu else -10 - i, COLORS[sl.color], SHAPES[sl.shape])
+	if sl.cpu:
+		p.ai = AIS.new(self, sl.lvl)
+	p.facing = 1.0 if i % 2 == 0 else -1.0
 	p.aim = Vector2(p.facing, 0)
 	players_node.add_child(p)
 	players.append(p)
 	return p
 
-func start_match() -> void:
-	var n := 0
-	for s in slots:
-		if s != null: n += 1
-	if n == 0:
+# =================================================================== impostazioni della partita
+
+func setup_items() -> Array:
+	var wn: String = "Casuale (tutti i mondi)" if conf.world < 0 else Maps.WORLDS[conf.world].name
+	var items := [["world", "Mondo: " + wn]]
+	if MAXP - humans() > 0:
+		items.append(["cpu", "Avversari CPU: %d" % conf.cpu])
+		if conf.cpu > 0:
+			items.append(["lvl", "Difficoltà CPU: " + AIS.LEVELS[conf.lvl].name])
+	items.append(["rounds", "Round per vincere: %d" % conf.rounds])
+	items.append(["end", "Fine del mondo dopo 35 s: " + ("sì" if conf.end else "no")])
+	items.append(["go", "INIZIA LA PARTITA"])
+	return items
+
+func _setup() -> void:
+	var d := menu_dev
+	var items := setup_items()
+	if Pads.pressed(d, "up"):
+		setup_i = (setup_i - 1 + items.size()) % items.size(); Sfx.play("ui_move", -4.0)
+	if Pads.pressed(d, "down"):
+		setup_i = (setup_i + 1) % items.size(); Sfx.play("ui_move", -4.0)
+	setup_i = clampi(setup_i, 0, items.size() - 1)
+	var dir := 0
+	if Pads.pressed(d, "left"): dir = -1
+	if Pads.pressed(d, "right"): dir = 1
+	var ok := ok_pressed(d)
+	if Pads.pressed(d, "back") and state_t > 0.2:
+		state = "lobby"; state_t = 0.0; Sfx.play("ui_back", -4.0); return
+	if Pads.pressed(d, "start" if d != Pads.KB else "enter") and state_t > 0.2:
+		start_match(); return
+	var id: String = items[setup_i][0]
+	var stp := dir if dir != 0 else (1 if ok else 0)
+	if stp == 0 or state_t < 0.15:
 		return
-	mode = "duel" if n == 2 else "training"
-	_sync_lobby_players()
+	var min_cpu := 1 if (mode == "cpu" or humans() == 1) else 0
+	var max_cpu := MAXP - humans()
+	match id:
+		"world": conf.world = posmod(conf.world + 1 + stp, 6) - 1
+		"cpu":
+			conf.cpu += stp
+			if conf.cpu > max_cpu: conf.cpu = min_cpu
+			if conf.cpu < min_cpu: conf.cpu = max_cpu
+		"lvl": conf.lvl = posmod(conf.lvl + stp, 3)
+		"rounds": conf.rounds = [3, 5, 7][posmod([3, 5, 7].find(conf.rounds) + stp, 3)]
+		"end": conf.end = not conf.end
+		"go":
+			if ok:
+				start_match()
+			return
+	Sfx.play("ui_move", -4.0)
+
+# =================================================================== partita
+
+func start_match() -> void:
+	Sfx.play("ui_ok", -2.0)
+	for i in MAXP:
+		if slots[i] != null and slots[i].cpu:
+			slots[i] = null
+	if mode != "training":
+		var need: int = conf.cpu
+		for i in MAXP:
+			if need <= 0:
+				break
+			if slots[i] == null:
+				var used := []
+				for s in slots:
+					if s != null: used.append(s.color)
+				var c := (i * 2 + 1) % COLORS.size()
+				while used.has(c): c = (c + 1) % COLORS.size()
+				slots[i] = {"dev": -10 - i, "shape": rng.randi() % 4, "color": c, "cpu": true, "lvl": conf.lvl}
+				need -= 1
+	_clear_players()
+	for i in MAXP:
+		if slots[i] != null:
+			_make_player(i)
 	for p in players:
 		p.score = 0
-	bullets.clear()
-	G.fx.clear(); G.fx_add.clear()
+		p.apply_cards([])
+		p.st_dmg = 0.0; p.st_kills = 0; p.st_perfect = 0; p.st_hits = 0; p.st_shots = 0
+	end_enabled = conf.end
+	round_n = 0
+	used_maps.clear()
+	match_winner = null
+	winner = null
+	bullets.clear(); gadgets.clear()
 	G.reset_time()
-	targets_node.setup(room.target_spots if mode == "training" else [])
-	targets_hit = 0
+	if mode == "training":
+		_load_map(Maps.training())
+		for i in players.size():
+			players[i].spawn_at(world.data.spawns[i % 4])
+		targets_hit = 0
+		play_time = 0.0
+		state = "play"
+		Music.play("menu")
+		Music.set_intensity(0.0)
+		return
+	# all'inizio tutti scelgono una carta
+	pick_queue = players.duplicate()
+	_next_pick()
+
+func _pick_map() -> Dictionary:
+	var w: int = conf.world if conf.world >= 0 else rng.randi() % 5
+	var cands := []
+	for i in 14:
+		if not used_maps.has(w * 100 + i):
+			cands.append(i)
+	if cands.is_empty():
+		for i in 14:
+			used_maps.erase(w * 100 + i)
+			cands.append(i)
+	var idx: int = cands[rng.randi() % cands.size()]
+	used_maps.append(w * 100 + idx)
+	return Maps.build(w, idx)
+
+func next_round(force_map: Dictionary = {}) -> void:
+	round_n += 1
+	bullets.clear(); gadgets.clear()
+	G.reset_time()
+	_load_map(force_map if not force_map.is_empty() else _pick_map())
+	var sp: Array = world.data.spawns.duplicate()
+	var order := range(players.size())
+	if players.size() == 2 and rng.randf() < 0.5:
+		order = [1, 0]
+	for i in players.size():
+		var p: Node = players[order[i]]
+		p.reset_round_state()
+		p.spawn_at(sp[i % sp.size()])
+		p.facing = 1.0 if p.global_position.x < 800 else -1.0
+		p.aim = Vector2(p.facing, 0)
+		p.invuln = 0.0
+		p.locked = true
 	play_time = 0.0
-	state = "play"
-	Sfx.play("ui_ok", -2.0)
+	state = "countdown"
+	timer = 2.0
+	banner("ROUND %d" % round_n, Color(1, 1, 1), 1.4, "%s · %s" % [Maps.WORLDS[cur_map.world].name, cur_map.name])
+	Music.play(Maps.WORLDS[cur_map.world].id)
+	Music.set_intensity(0.0)
 	for p in players:
 		G.fx_add.ring(p.center(), 10.0, 90.0, p.col, 0.4, 5.0, 0.9)
 
-func to_lobby() -> void:
-	state = "lobby"
-	bullets.clear()
-	targets_node.setup([])
-	G.fx.clear(); G.fx_add.clear()
-	G.reset_time()
-	_sync_lobby_players()
+func _after_round() -> void:
+	if winner != null and winner.score >= conf.rounds:
+		match_winner = winner
+		state = "match_end"; state_t = 0.0; menu_i = 0
+		Music.play("menu")
+		Music.set_intensity(1.0)
+		Sfx.play("match_win", 0.0)
+		bullets.clear(); gadgets.clear()
+		return
+	pick_queue = []
+	for p in players:
+		if p != winner:
+			pick_queue.append(p)
+	_next_pick()
 
-# =================================================================== pausa
+func _next_pick() -> void:
+	if pick_queue.is_empty():
+		if training_pick:
+			training_pick = false
+			state = "play"
+			return
+		next_round()
+		return
+	pick_p = pick_queue.pop_front()
+	var lead := 0
+	for p in players: lead = maxi(lead, p.score)
+	var comeback := clampf(float(lead - pick_p.score) / maxf(1.0, conf.rounds), 0.0, 1.0)
+	offer = Cards.offer(rng, pick_p.cards, 5, comeback)
+	pick_sel = 2
+	pick_t = 0.0
+	pick_done = -1.0
+	state = "cards"
+	Sfx.play("card_flip", -3.0)
 
-func menu_items() -> Array:
+func _cards(delta: float) -> void:
+	pick_t += delta
+	if pick_done >= 0.0:
+		pick_done += delta
+		if pick_done > 0.75:
+			_next_pick()
+		return
+	if pick_t < 0.45:
+		return
+	if pick_p.ai != null:
+		if pick_t > 1.2:
+			var want: int = pick_p.get_meta("want", -1)
+			if want < 0:
+				want = AIS.pick(offer, Cards)
+				pick_p.set_meta("want", want)
+			if pick_sel != want and fmod(pick_t, 0.18) < delta:
+				pick_sel += signi(want - pick_sel)
+				Sfx.play("ui_move", -6.0)
+			elif pick_sel == want and pick_t > 2.0:
+				pick_p.remove_meta("want")
+				_choose()
+		return
+	var d: int = pick_p.dev
+	if Pads.pressed(d, "left"):
+		pick_sel = (pick_sel - 1 + offer.size()) % offer.size(); Sfx.play("ui_move", -4.0)
+	if Pads.pressed(d, "right"):
+		pick_sel = (pick_sel + 1) % offer.size(); Sfx.play("ui_move", -4.0)
+	if ok_pressed(d) or Pads.pressed(d, "jump"):
+		_choose()
+
+func _choose() -> void:
+	var id: String = offer[pick_sel]
+	var fresh: Array = pick_p.add_card(id)
+	pick_done = 0.0
+	G.dbg.cards_taken[id] = G.dbg.cards_taken.get(id, 0) + 1
+	Sfx.play("card_pick", -1.0)
+	Pads.rumble(pick_p.dev, 0.4, 0.3, 0.12)
+	if Cards.by_id(id)[2] == 3:
+		Sfx.play("perfect", -4.0)
+	for cb in fresh:
+		var info: Array = Cards.combo_info(cb)
+		banner("COMBO SEGRETA: " + String(info[1]).to_upper(), Color(1, 0.85, 0.3), 2.4, info[4])
+		Sfx.play("combo", 0.0)
+		G.dbg.combos_seen[cb] = true
+
+func _match_end() -> void:
+	if state_t < 1.2:
+		return
+	menu_i = _nav(3, menu_i)
+	if any_pressed("left") != -999:
+		menu_i = (menu_i + 2) % 3; Sfx.play("ui_move", -4.0)
+	if any_pressed("right") != -999:
+		menu_i = (menu_i + 1) % 3; Sfx.play("ui_move", -4.0)
+	var d := -999
+	for dv in devices():
+		if ok_pressed(dv):
+			d = dv
+	if d == -999:
+		return
+	Sfx.play("ui_ok", -2.0)
+	match menu_i:
+		0: start_match()          # rivincita: stessi giocatori, carte azzerate
+		1: _to_lobby()
+		2: _to_menu()
+
+# =================================================================== opzioni e pausa
+
+func option_items(in_game: bool) -> Array:
 	var s := G.settings
-	var items := [
-		["resume", "Riprendi"],
+	var items := []
+	if in_game:
+		items.append(["resume", "Riprendi"])
+		if mode == "training":
+			var me: Node = _player_of_dev(pause_dev)
+			items.append(["card", "Prendi una carta (ne hai %d)" % (me.cards.size() if me != null else 0)])
+			items.append(["nocards", "Togli tutte le carte"])
+	items += [
+		["vol_master", "Volume generale: %d%%" % int(round(s.vol_master * 100))],
+		["vol_music", "Musica: %d%%" % int(round(s.vol_music * 100))],
+		["vol_sfx", "Effetti: %d%%" % int(round(s.vol_sfx * 100))],
 		["shake", "Scosse dello schermo: %d%%" % int(round(s.shake * 100))],
 		["flash", "Lampi: " + ("sì" if s.flash else "ridotti")],
 		["rumble", "Vibrazione: " + ("sì" if s.rumble else "no")],
 		["deadzone", "Zona morta levette: %.2f" % s.deadzone],
 		["fullscreen", "Schermo intero: " + ("sì" if s.fullscreen else "no")],
 	]
-	if pause_dev != Pads.KB:
+	var d := pause_dev if in_game else menu_dev
+	if d != Pads.KB and d >= 0:
 		items.append(["remap", "Configura i tasti di questo joystick"])
-		if Pads.custom.has(Pads.guid(pause_dev)) and Pads.is_known(pause_dev):
+		if Pads.custom.has(Pads.guid(d)) and Pads.is_known(d):
 			items.append(["reset", "Ripristina i tasti predefiniti"])
-	items.append(["lobby", "Torna alla scelta giocatori"])
+	items.append(["lobby", "Abbandona la partita"] if in_game else ["back", "Indietro"])
 	return items
+
+func menu_items() -> Array:
+	return option_items(state == "pause")
+
+func _player_of_dev(d: int) -> Node:
+	for q in players:
+		if q.ai == null and q.dev == d:
+			return q
+	return players[0] if players.size() > 0 else null
 
 func _open_pause(dev: int) -> void:
 	state = "pause"
@@ -378,9 +926,18 @@ func _open_pause(dev: int) -> void:
 	menu_i = 0
 	Sfx.play("ui_ok", -4.0)
 
+func _options() -> void:
+	_settings_menu(menu_dev, false)
+
 func _pause_menu() -> void:
-	var d := pause_dev
-	var items := menu_items()
+	_settings_menu(pause_dev, true)
+
+func _settings_menu(d: int, in_game: bool) -> void:
+	var items := option_items(in_game)
+	if not in_game:
+		for dv in devices():
+			if Pads.pressed(dv, "up") or Pads.pressed(dv, "down") or ok_pressed(dv) or Pads.pressed(dv, "left") or Pads.pressed(dv, "right"):
+				d = dv; menu_dev = dv
 	if Pads.pressed(d, "up"):
 		menu_i = (menu_i - 1 + items.size()) % items.size(); Sfx.play("ui_move", -4.0)
 	if Pads.pressed(d, "down"):
@@ -390,17 +947,27 @@ func _pause_menu() -> void:
 	var dir := 0
 	if Pads.pressed(d, "left"): dir = -1
 	if Pads.pressed(d, "right"): dir = 1
-	var ok := Pads.pressed(d, "ok") or (d == Pads.KB and Pads.pressed(d, "shoot"))
-	if Pads.pressed(d, "start") or (Pads.pressed(d, "back") and d != Pads.KB):
+	var ok := ok_pressed(d)
+	if in_game and (Pads.pressed(d, "start") or (Pads.pressed(d, "back") and d != Pads.KB)):
 		state = "play"; Sfx.play("ui_back", -4.0); return
+	if not in_game and any_pressed("back") != -999 and state_t > 0.2:
+		state = options_return; state_t = 0.0; menu_i = 0; Sfx.play("ui_back", -4.0); return
 	var s := G.settings
 	var changed := false
+	var stp := dir if dir != 0 else 1
 	match id:
+		"vol_master", "vol_music", "vol_sfx":
+			if dir != 0 or ok:
+				var v: float = s[id] + 0.1 * stp
+				if v > 1.001: v = 0.0
+				if v < -0.001: v = 1.0
+				s[id] = snappedf(v, 0.1); changed = true
+				G.apply_audio()
 		"shake":
 			if dir != 0 or ok:
 				var opts := [0.0, 0.25, 0.5, 0.75, 1.0]
 				var k := opts.find(snappedf(s.shake, 0.25))
-				s.shake = opts[(k + (dir if dir != 0 else 1) + opts.size()) % opts.size()]
+				s.shake = opts[posmod(k + stp, opts.size())]
 				changed = true
 		"flash":
 			if dir != 0 or ok: s.flash = not s.flash; changed = true
@@ -410,32 +977,48 @@ func _pause_menu() -> void:
 				Pads.rumble(d, 0.5, 0.5, 0.2)
 		"deadzone":
 			if dir != 0 or ok:
-				var v: float = s.deadzone + 0.02 * (dir if dir != 0 else 1)
-				if v > 0.36: v = 0.06
-				if v < 0.06: v = 0.36
-				s.deadzone = snappedf(v, 0.01); changed = true
+				var v2: float = s.deadzone + 0.02 * stp
+				if v2 > 0.36: v2 = 0.06
+				if v2 < 0.06: v2 = 0.36
+				s.deadzone = snappedf(v2, 0.01); changed = true
 		"fullscreen":
 			if dir != 0 or ok:
 				s.fullscreen = not s.fullscreen; changed = true
 				G.apply_window()
 		"resume":
 			if ok: state = "play"; Pads.swallow[d] = true; Sfx.play("ui_ok", -4.0)
+		"card":
+			if ok:
+				pick_queue = [_player_of_dev(d)]
+				training_pick = true
+				Pads.swallow[d] = true
+				_next_pick()
+		"nocards":
+			if ok:
+				for q in players:
+					q.apply_cards([]); q.hp = q.max_hp; q.ammo = int(q.S.mag)
+				toast("Carte tolte"); Sfx.play("ui_back", -4.0)
 		"remap":
-			if ok: _wizard_begin(d, "pause")
+			if ok: _wizard_begin(d, "pause" if in_game else "options")
 		"reset":
 			if ok:
 				Pads.clear_custom(d); toast("Tasti predefiniti ripristinati"); Sfx.play("ui_ok", -4.0)
 		"lobby":
-			if ok: Sfx.play("ui_back", -4.0); Pads.swallow[d] = true; to_lobby()
+			if ok:
+				Sfx.play("ui_back", -4.0); Pads.swallow[d] = true
+				_to_lobby()
+		"back":
+			if ok:
+				state = options_return; state_t = 0.0; menu_i = 0; Sfx.play("ui_back", -4.0)
 	if changed:
 		Sfx.play("ui_move", -4.0)
 		G.save_settings()
 
 func _lost() -> void:
 	if lost_player == null:
-		state = "play"; return
+		state = lost_return; return
 	if Pads.is_connected_dev(lost_player.dev):
-		state = "play"; lost_player = null; return
+		state = lost_return; lost_player = null; return
 	for dev in Pads.connected():
 		var used := false
 		for p in players:
@@ -443,9 +1026,9 @@ func _lost() -> void:
 		if not used and Pads.any_raw_press(dev) and Pads.is_ready(dev):
 			lost_player.dev = dev
 			slots[lost_player.idx].dev = dev
-			toast("P%d ora usa: %s" % [lost_player.idx + 1, Pads.dev_name(dev)])
+			toast("%s ora usa: %s" % [pname_of(lost_player), Pads.dev_name(dev)])
 			lost_player = null
-			state = "play"
+			state = lost_return
 			return
 
 # =================================================================== configurazione comandi
@@ -506,7 +1089,7 @@ func _wizard() -> void:
 				wiz.used_axes.append(ax[0])
 				done = true
 		elif not btns.is_empty() or skip:
-			done = true    # niente levetta: si salta (resta la croce direzionale)
+			done = true
 	else:
 		if not btns.is_empty():
 			wiz.map[stp[1]] = [["b", btns[0]]]
@@ -538,7 +1121,7 @@ func _wizard_end(ok: bool) -> void:
 		if m.has("aim_x") and m.has("aim_y"):
 			out.aim = [m.aim_x[0], m.aim_x[1], m.aim_y[0], m.aim_y[1]]
 		else:
-			out.aim = [JOY_AXIS_MAX - 1, 0, JOY_AXIS_MAX - 1, 0]   # nessuna levetta destra: si mira con la sinistra
+			out.aim = [JOY_AXIS_MAX - 1, 0, JOY_AXIS_MAX - 1, 0]
 		for a in ["jump", "shoot", "parry", "dash", "reload", "start"]:
 			out[a] = m.get(a, [])
 		out.ok = out.jump.duplicate()
@@ -551,15 +1134,11 @@ func _wizard_end(ok: bool) -> void:
 	else:
 		Sfx.play("ui_back", -2.0)
 	wiz = {}
-	if wiz_return == "pause":
-		state = "pause"
-	else:
-		state = "lobby"
-		if ok and _slot_of(dev) < 0 and slots.find(null) >= 0:
-			var free := slots.find(null)
-			var c := free
-			for s in slots:
-				if s != null and s.color == c: c = (c + 1) % COLORS.size()
-			slots[free] = {"dev": dev, "shape": free, "color": c}
-			Sfx.play("join", -2.0)
-			_sync_lobby_players()
+	match wiz_return:
+		"pause": state = "pause"
+		"options": state = "options"
+		"menu": state = "menu"; state_t = 0.0
+		_:
+			state = "lobby"
+			if ok and _slot_of(dev) < 0:
+				_join(dev)

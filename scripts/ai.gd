@@ -1,0 +1,209 @@
+extends RefCounted
+## Avversario CPU con 3 difficoltà. Decide gli stessi "tasti" di un giocatore vero: muoversi, saltare,
+## mirare in anticipo (compensando la caduta del colpo), sparare, ricaricare, parare e schivare.
+
+const LEVELS := {
+	0: {"name": "Facile", "react": 0.34, "err": 0.2, "gap": 0.45, "parry": 0.12, "dodge": 0.05, "lead": 0.45, "turn": 6.0, "hop": 0.004},
+	1: {"name": "Normale", "react": 0.2, "err": 0.09, "gap": 0.18, "parry": 0.42, "dodge": 0.22, "lead": 0.8, "turn": 11.0, "hop": 0.008},
+	2: {"name": "Difficile", "react": 0.1, "err": 0.035, "gap": 0.0, "parry": 0.78, "dodge": 0.45, "lead": 1.0, "turn": 20.0, "hop": 0.012},
+}
+
+var level := 1
+var L: Dictionary
+var main: Node
+var prev := {}
+var aimv := Vector2.RIGHT
+var t := 0.0
+var fire_hold := 0.0
+var fire_wait := 0.0
+var parry_at := -1.0
+var react_q: Array = []      # [tempo, azione]
+var stuck := 0.0
+var strafe := 0.0
+var strafe_t := 0.0
+var jump_hold := 0.0
+var down_t := 0.0
+var noise_ph := 0.0
+var want_dist := 420.0
+
+func _init(m: Node, lvl: int) -> void:
+	main = m
+	level = lvl
+	L = LEVELS[lvl]
+	noise_ph = randf() * 100.0
+
+func think(p: Node, dt: float) -> Dictionary:
+	t += dt
+	var btn := {}
+	var mv := Vector2.ZERO
+	var me: Vector2 = p.center()
+	var on_floor: bool = p.is_on_floor()
+	var tgt: Node = main.nearest_enemy(p)
+	var W: Node = main.world
+	var goal := me
+	var los := false
+	var dist := 9999.0
+	if tgt != null:
+		dist = me.distance_to(tgt.center())
+		var q := PhysicsRayQueryParameters2D.create(p.muzzle(), tgt.center(), 1)
+		los = G.space.intersect_ray(q).is_empty()
+		if p.S.pierce_walls > 0.0 or p.S.laser > 0.0 and p.S.bounces > 0.0:
+			los = los or dist < 700.0
+	# distanza preferita secondo l'arma
+	want_dist = 420.0
+	if p.S.pellets > 2: want_dist = 260.0
+	if p.S.dmg > 40.0 and p.S.mag <= 3: want_dist = 650.0
+	if p.S.dash_blade > 0.0 and p.dash_cd <= 0.0: want_dist = 150.0
+	strafe_t -= dt
+	if strafe_t <= 0.0:
+		strafe_t = randf_range(0.6, 1.6)
+		strafe = randf_range(-1.0, 1.0) * 160.0
+	# --- dove andare
+	var danger: bool = W.danger_at(me + Vector2(0, 40)) or (W.end_on and W.world in [0, 4] and me.y > W.safe_point().y + 160)
+	if danger or (W.end_on and W.world in [1, 2] and W.danger_at(me)):
+		goal = W.safe_point()
+	elif tgt != null:
+		var tc: Vector2 = tgt.center()
+		if los:
+			var side := signf(me.x - tc.x) if absf(me.x - tc.x) > 1.0 else 1.0
+			goal = Vector2(tc.x + side * want_dist + strafe, me.y)
+			if tc.y < me.y - 200.0:
+				goal.y = tc.y
+		else:
+			goal = tc
+	goal.x = clampf(goal.x, 80.0, 1520.0)
+	var dx := goal.x - me.x
+	if absf(dx) > 36.0:
+		mv.x = signf(dx)
+	# --- salti
+	var want_jump := false
+	if goal.y < me.y - 110.0:
+		if on_floor and randf() < 0.25:
+			want_jump = true
+		elif not on_floor and p.velocity.y > -150.0 and p.air_jumps > 0 and randf() < 0.2:
+			want_jump = true
+	if on_floor and mv.x != 0.0 and p.test_move(p.global_transform, Vector2(mv.x * 18.0, 0)):
+		want_jump = true
+	if on_floor and mv.x != 0.0:
+		# buco o pericolo davanti
+		var ahead: Vector2 = p.global_position + Vector2(mv.x * 70.0, 0)
+		var q2 := PhysicsRayQueryParameters2D.create(ahead, ahead + Vector2(0, 260), 1 | 4)
+		var hit := G.space.intersect_ray(q2)
+		if not hit or W.danger_at(hit.position + Vector2(0, -10)):
+			if W.danger_at(ahead + Vector2(0, 200)) or not hit:
+				want_jump = true
+	# bloccato?
+	if mv.x != 0.0 and absf(p.velocity.x) < 30.0:
+		stuck += dt
+		if stuck > 0.4:
+			want_jump = true
+			stuck = 0.0
+	else:
+		stuck = 0.0
+	if randf() < L.hop:
+		want_jump = true
+	# scendere da una piattaforma
+	if goal.y > me.y + 160.0 and p.on_plat and on_floor and randf() < 0.05:
+		mv.y = 1.0
+		want_jump = true
+	if want_jump:
+		jump_hold = randf_range(0.12, 0.3)
+	if jump_hold > 0.0:
+		jump_hold -= dt
+		btn.jump = true
+	# jetpack e volo verso l'alto
+	if p.S.jetpack > 0.0 and goal.y < me.y - 80.0 and not on_floor:
+		btn.jump = true
+	# in acqua: nuota se sotto
+	if p.in_water and (goal.y < me.y or p.breath < 2.0) and randf() < 0.3:
+		btn.jump = not prev.get("jump", false)
+	# --- mira con anticipo e compensazione della caduta
+	if tgt != null:
+		var tc2: Vector2 = tgt.center()
+		var sp: float = maxf(400.0, p.S.bullet_v)
+		var tt := clampf(dist / sp, 0.0, 1.2)
+		var pred: Vector2 = tc2 + tgt.velocity * tt * L.lead
+		if p.S.bgrav > 0.0 and p.S.laser <= 0.0:
+			pred.y -= 0.5 * p.S.bgrav * tt * tt * W.grav_mul
+		var desired: Vector2 = (pred - p.muzzle()).normalized()
+		var err: float = L.err * (sin(t * 1.7 + noise_ph) + 0.5 * sin(t * 4.3 + noise_ph * 2.0))
+		desired = desired.rotated(err)
+		var ang := wrapf(desired.angle() - aimv.angle(), -PI, PI)
+		aimv = aimv.rotated(clampf(ang, -L.turn * dt, L.turn * dt))
+		# --- sparo
+		var aligned := absf(wrapf(desired.angle() - aimv.angle(), -PI, PI)) < 0.22
+		fire_wait -= dt
+		if los and aligned and dist < 1300.0 and p.ammo > 0 and fire_wait <= 0.0:
+			btn.shoot = true
+			fire_hold += dt
+			if L.gap > 0.0 and fire_hold > 0.12:
+				fire_wait = L.gap * randf_range(0.6, 1.4)
+				fire_hold = 0.0
+	# --- ricarica
+	if p.ammo == 0 or (not los and p.ammo < p.S.mag * 0.5 and randf() < 0.05):
+		btn.reload = true
+	# --- parata e schivata
+	var threat_t := INF
+	for b in main.bullets.list:
+		if b.owner == p:
+			continue
+		var rel: Vector2 = me - (b.pos as Vector2)
+		var v: Vector2 = b.vel
+		var v2 := v.length_squared()
+		if v2 < 1.0:
+			continue
+		var tc3 := rel.dot(v) / v2
+		if tc3 < 0.0 or tc3 > 0.3:
+			continue
+		var closest := (rel - v * tc3).length()
+		if closest < 44.0 + float(b.r):
+			var key := "ai%d" % p.idx
+			if not b.has(key):
+				b[key] = randf()
+			if b[key] < L.parry and p.parry_cd <= 0.0:
+				threat_t = minf(threat_t, tc3)
+			elif b[key] < L.parry + L.dodge and p.dash_cd <= 0.0 and tc3 < 0.2:
+				var perp := v.normalized().orthogonal()
+				if perp.y > 0.0: perp = -perp
+				react_q.append([t + L.react * 0.5, "dash", perp])
+				b[key] = 9.0
+	if threat_t < INF:
+		var when := t + maxf(0.0, threat_t - (0.05 if level == 2 else 0.12))
+		if parry_at < 0.0 or when < parry_at:
+			parry_at = maxf(t + L.react * 0.4, when) if level < 2 else when
+	if parry_at > 0.0 and t >= parry_at:
+		btn.parry = true
+		parry_at = -1.0
+	# azioni ritardate (tempo di reazione)
+	var i := react_q.size() - 1
+	while i >= 0:
+		if t >= react_q[i][0]:
+			if react_q[i][1] == "dash":
+				btn.dash = true
+				mv = react_q[i][2]
+			react_q.remove_at(i)
+		i -= 1
+	# scatto per avvicinarsi con la lama, o per scappare dal pericolo
+	if danger and p.dash_cd <= 0.0 and randf() < 0.05:
+		btn.dash = true
+		mv = (goal - me).normalized()
+	if p.S.dash_blade > 0.0 and tgt != null and dist < 300.0 and p.dash_cd <= 0.0 and randf() < 0.08:
+		btn.dash = true
+		mv = (tgt.center() - me).normalized()
+	# --- tasti appena premuti
+	var press := {}
+	for k in ["jump", "shoot", "parry", "dash", "reload"]:
+		press[k] = btn.get(k, false) and not prev.get(k, false)
+	prev = btn
+	return {"btn": btn, "press": press, "move": mv, "aim": aimv, "aim_on": true}
+
+## La CPU sceglie una carta: preferisce le più rare, con un po' di gusto personale.
+static func pick(offer: Array, Cards) -> int:
+	var best := 0
+	var bs := -1.0
+	for i in offer.size():
+		var c: Array = Cards.by_id(offer[i])
+		var sc: float = c[2] * 10.0 + randf() * 6.0
+		if sc > bs:
+			bs = sc; best = i
+	return best
