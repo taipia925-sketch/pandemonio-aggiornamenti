@@ -49,6 +49,7 @@ const PALS := {
 
 func _ready() -> void:
 	z_index = -5
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	back = Node2D.new()
 	back.z_index = 1
 	add_child(back)
@@ -159,7 +160,9 @@ func _plat_body(r: Rect2) -> StaticBody2D:
 	add_child(b)
 	return b
 
-func _set_body_on(b: StaticBody2D, on: bool) -> void:
+func _set_body_on(b: Variant, on: bool) -> void:
+	if not is_instance_valid(b):
+		return
 	b.collision_layer = 0 if not on else (L_PLAT if b.get_child(0) is CollisionShape2D else L_SOLID)
 
 # =================================================================== domande dei personaggi e dei colpi
@@ -514,6 +517,8 @@ func _collapse_one() -> void:
 	var tw := create_tween()
 	tw.tween_interval(1.3)
 	tw.tween_callback(func():
+		if not o.alive or not is_instance_valid(o.body):
+			return
 		o.fall = 0.0
 		o.alive = false
 		_set_body_on(o.body, false)
@@ -689,259 +694,67 @@ func _edges(poly: PackedVector2Array) -> Array:
 		out.append([a, b, n])
 	return out
 
+const BS := 0.42   # scala dei blocchi dipinti (pixel della texture → mondo)
+
+func _wi() -> int:
+	return world if world >= 0 else 3
+
+func _is_rect(poly: PackedVector2Array) -> bool:
+	return poly.size() == 4 and is_equal_approx(poly[0].y, poly[1].y) and is_equal_approx(poly[1].x, poly[2].x)
+
 func _draw_piece(poly: PackedVector2Array, r: Rect2, kind: String) -> void:
-	var fill: Color = pal.fill
-	var dark: Color = pal.dark
-	var top: Color = pal.top
-	var is_wall := kind == "wall"
+	var wi := _wi()
+	var tx: Texture2D = Tex.t("block_%d" % wi)
+	var mt: Dictionary = Tex.m("block_%d" % wi)
+	var surf: float = mt.get("surf", 0)
 	# ombra
-	var sh := PackedVector2Array()
-	for p in poly: sh.append(p + Vector2(8, 12))
-	if not is_wall:
-		_safe_poly(self, sh, Color(0, 0, 0, 0.28))
-	var y0 := r.position.y
-	var y1 := minf(r.end.y, y0 + 300.0)
-	match world:
-		0:  # ferro scuro rivettato, bordo rovente
-			_grad_poly(poly, fill.lightened(0.12), fill.darkened(0.45), y0, y1)
-			if not is_wall:
-				_plate_lines(r, Color(0, 0, 0, 0.35), 64.0)
-				_rivets(r, Color(0.35, 0.3, 0.3), 9.0)
-		1:  # ghiaccio con crepe e neve sopra
-			_grad_poly(poly, fill.lightened(0.15), fill.darkened(0.35), y0, y1)
-			_cracks(r, Color(1, 1, 1, 0.22))
-		2:  # terra viola scura, venature al neon
-			_grad_poly(poly, fill.lightened(0.08), fill.darkened(0.5), y0, y1)
-			_veins(r, Color(0.9, 0.3, 0.85, 0.35))
-		3:  # pannelli metallici con luci
-			_grad_poly(poly, fill.lightened(0.1), fill.darkened(0.35), y0, y1)
-			if not is_wall:
-				_plate_lines(r, Color(0, 0, 0, 0.3), 80.0)
-				_panel_lights(r)
-		4:  # pietra a mattoni con alghe
-			_grad_poly(poly, fill.lightened(0.08), fill.darkened(0.45), y0, y1)
-			_bricks(r, Color(0, 0, 0, 0.28))
-		_:
-			_safe_poly(self, poly, fill)
-	# bordi: in alto chiaro (si capisce dove si appoggia), il resto scuro
+	if kind != "wall":
+		var sh := PackedVector2Array()
+		for p in poly: sh.append(p + Vector2(10, 14))
+		_safe_poly(self, sh, Color(0, 0, 0, 0.3))
+	if _is_rect(poly):
+		var dr := Rect2(r.position.x, r.position.y - surf * BS, r.size.x, r.size.y + surf * BS)
+		Tex.nine(self, tx, dr, [46, surf + 46, 46, 34], BS)
+		return
+	# collina: riempimento ripetuto + striscia del bordo sopra le facce in salita
+	var fill: Texture2D = Tex.t("fill_%d" % wi)
+	var fs := fill.get_size() * BS
+	var uvs := PackedVector2Array()
+	for p in poly: uvs.append(p / fs)
+	draw_polygon(poly, PackedColorArray([Color.WHITE]), uvs, fill)
+	var cap: Texture2D = Tex.t("cap_%d" % wi)
+	var cm: Dictionary = Tex.m("cap_%d" % wi)
+	var csurf: float = cm.get("surf", 0) * BS
+	var ch: float = cap.get_height() * BS
+	var cw: float = cap.get_width() * BS
 	for e in _edges(poly):
-		var up: bool = e[2].y < -0.5
-		if up:
-			_top_edge(e[0], e[1], is_wall)
-		else:
-			draw_line(e[0], e[1], dark, 3.0, true)
-	if world == 0 and not is_wall:
-		# strisce di pericolo sul bordo dei pavimenti
-		if kind == "floor" and r.size.y >= 50:
-			_hazard_stripes(Rect2(r.position + Vector2(0, 10), Vector2(r.size.x, 8)))
-	if world == 2 and not is_wall:
-		_mushrooms(r)
-	if world == 1 and not is_wall and r.size.x > 60:
-		_hanging_icicles(r)
-
-func _top_edge(a: Vector2, b: Vector2, wall: bool) -> void:
-	var top: Color = pal.top
-	match world:
-		0:
-			draw_line(a, b, Color(0.1, 0.06, 0.05), 6.0, true)
-			draw_line(a + Vector2(0, 1), b + Vector2(0, 1), top, 3.0, true)
-		1:
-			# cappello di neve a bolle
+		var a: Vector2 = e[0]
+		var b: Vector2 = e[1]
+		if e[2].y < -0.3:
 			var l := a.distance_to(b)
-			var n := maxi(2, int(l / 26.0))
-			var pts := PackedVector2Array()
-			pts.append(a + Vector2(0, 6))
-			for i in n + 1:
-				var p := a.lerp(b, float(i) / n)
-				pts.append(p + Vector2(0, -5.0 - absf(sin(i * 1.7 + a.x)) * 5.0))
-			pts.append(b + Vector2(0, 6))
-			_safe_poly(self, pts, Color(0.96, 0.99, 1.0))
-			draw_polyline(pts, Color(0.75, 0.88, 1.0), 2.0, true)
-		2:
-			draw_line(a, b, Color(0.02, 0.0, 0.04), 6.0, true)
-			draw_line(a + Vector2(0, -1), b + Vector2(0, -1), top, 3.0, true)
-			# muschio luminoso a ciuffi
-			var l2 := a.distance_to(b)
-			for i in int(l2 / 22.0):
-				var p := a.lerp(b, (i + 0.5) / maxf(1.0, l2 / 22.0))
-				draw_circle(p + Vector2(0, -2), 4.0 + fmod(p.x * 0.37, 3.0), Color(0.3, 0.95, 0.55, 0.9))
-		3:
-			draw_line(a, b, Color(0.04, 0.05, 0.08), 6.0, true)
-			draw_line(a + Vector2(0, 1), b + Vector2(0, 1), Color(0.7, 0.75, 0.85), 2.0, true)
-			draw_line(a + Vector2(0, 5), b + Vector2(0, 5), top, 2.0, true)
-		4:
-			draw_line(a, b, Color(0.02, 0.05, 0.05), 6.0, true)
-			var l3 := a.distance_to(b)
-			var pts2 := PackedVector2Array()
-			var n2 := maxi(2, int(l3 / 18.0))
-			for i in n2 + 1:
-				var p := a.lerp(b, float(i) / n2)
-				pts2.append(p + Vector2(0, -2.0 + absf(sin(i * 2.3 + a.x)) * 7.0))
-			draw_polyline(pts2, top, 5.0, true)
-		_:
-			draw_line(a, b, top, 4.0, true)
-
-func _plate_lines(r: Rect2, c: Color, step: float) -> void:
-	var x := r.position.x + step
-	while x < r.end.x - 10:
-		draw_line(Vector2(x, r.position.y + 6), Vector2(x, minf(r.end.y, r.position.y + 300)), c, 2.0)
-		x += step
-
-func _rivets(r: Rect2, c: Color, inset: float) -> void:
-	var x := r.position.x + inset + 6
-	while x < r.end.x - inset:
-		draw_circle(Vector2(x, r.position.y + inset + 6), 2.5, c)
-		if r.size.y > 40:
-			draw_circle(Vector2(x, minf(r.end.y, r.position.y + 300) - inset), 2.5, c)
-		x += 32.0
-
-func _cracks(r: Rect2, c: Color) -> void:
-	var n := int(r.size.x * minf(r.size.y, 200) / 5000.0) + 1
-	for i in n:
-		var p := r.position + Vector2(fmod(i * 97.3 + r.position.x, r.size.x), 10 + fmod(i * 53.1, maxf(10, minf(r.size.y, 200) - 20)))
-		var q := p + Vector2(18, 12)
-		draw_line(p, q, c, 1.5, true)
-		draw_line(q, q + Vector2(-6, 14), c, 1.2, true)
-		draw_line(q, q + Vector2(14, 4), c, 1.0, true)
-
-func _veins(r: Rect2, c: Color) -> void:
-	var n := int(r.size.x / 70.0) + 1
-	for i in n:
-		var x := r.position.x + 20 + i * 70.0 + fmod(r.position.y, 17)
-		if x > r.end.x - 10: break
-		var pts := PackedVector2Array()
-		for k in 5:
-			pts.append(Vector2(x + sin(k * 1.3 + i) * 10.0, r.position.y + 14 + k * minf(r.size.y, 160) / 5.0))
-		draw_polyline(pts, c, 2.0, true)
-
-func _panel_lights(r: Rect2) -> void:
-	if r.size.y < 30:
-		return
-	var x := r.position.x + 40.0
-	while x < r.end.x - 30:
-		draw_rect(Rect2(x - 10, r.position.y + 16, 20, 4), Color(0.35, 0.95, 1.0, 0.9))
-		x += 80.0
-
-func _bricks(r: Rect2, c: Color) -> void:
-	var y := r.position.y + 22.0
-	var row := 0
-	var yb := minf(r.end.y, r.position.y + 300)
-	while y < yb:
-		draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), c, 2.0)
-		var x := r.position.x + (20.0 if row % 2 == 0 else 50.0)
-		while x < r.end.x:
-			draw_line(Vector2(x, y - 22), Vector2(x, y), c, 2.0)
-			x += 60.0
-		y += 22.0; row += 1
-	# cirripedi e alghe
-	var k := 0
-	var x2 := r.position.x + 14
-	while x2 < r.end.x - 10:
-		if k % 3 == 0:
-			draw_circle(Vector2(x2, r.position.y + 10 + fmod(x2, 9)), 3.0, Color(0.75, 0.75, 0.65, 0.6))
-		x2 += 23.0; k += 1
-
-func _hazard_stripes(r: Rect2) -> void:
-	var x := r.position.x
-	var i := 0
-	while x < r.end.x:
-		var w := minf(16.0, r.end.x - x)
-		var c := Color(1.0, 0.75, 0.1, 0.85) if i % 2 == 0 else Color(0.08, 0.06, 0.05, 0.85)
-		_safe_poly(self, PackedVector2Array([Vector2(x, r.end.y), Vector2(x + 8, r.position.y), Vector2(minf(x + 8 + w, r.end.x), r.position.y), Vector2(minf(x + w, r.end.x), r.end.y)]), c)
-		x += w; i += 1
-
-func _mushrooms(r: Rect2) -> void:
-	var x := r.position.x + 26.0 + fmod(r.position.y * 1.3, 40.0)
-	var i := 0
-	while x < r.end.x - 20:
-		if i % 2 == 0:
-			var h := 10.0 + fmod(x * 0.7, 10.0)
-			var c := Color(1.0, 0.35, 0.85) if i % 4 == 0 else Color(0.3, 0.9, 1.0)
-			draw_line(Vector2(x, r.position.y), Vector2(x, r.position.y - h), Color(0.75, 0.85, 0.8), 2.0)
-			draw_circle(Vector2(x, r.position.y - h), 6.0, c)
-			draw_circle(Vector2(x - 1.5, r.position.y - h - 1.5), 2.0, Color(1, 1, 1, 0.8))
-		x += 45.0 + fmod(x, 30.0); i += 1
-
-func _hanging_icicles(r: Rect2) -> void:
-	if r.end.y > 880:
-		return
-	var x := r.position.x + 12.0
-	var i := 0
-	while x < r.end.x - 8:
-		var h := 8.0 + fmod(x * 1.37, 14.0)
-		_safe_poly(self, PackedVector2Array([Vector2(x - 5, r.end.y), Vector2(x + 5, r.end.y), Vector2(x, r.end.y + h)]), Color(0.8, 0.93, 1.0, 0.85))
-		x += 18.0 + fmod(x, 11.0); i += 1
-
-func _block_style() -> Dictionary:
-	match world:
-		0: return {"c": Color(0.42, 0.3, 0.2), "e": Color(0.2, 0.12, 0.08), "x": true}
-		1: return {"c": Color(0.7, 0.9, 1.0, 0.8), "e": Color(0.95, 1, 1), "x": false}
-		2: return {"c": Color(0.75, 0.2, 0.75, 0.85), "e": Color(1.0, 0.6, 1.0), "x": false}
-		3: return {"c": Color(0.4, 0.8, 1.0, 0.45), "e": Color(0.7, 0.95, 1.0), "x": false}
-		4: return {"c": Color(0.34, 0.38, 0.36), "e": Color(0.15, 0.18, 0.17), "x": true}
-	return {"c": Color(0.45, 0.42, 0.38), "e": Color(0.2, 0.18, 0.16), "x": true}
+			var q := PackedVector2Array([a + Vector2(0, -csurf), b + Vector2(0, -csurf), b + Vector2(0, ch - csurf), a + Vector2(0, ch - csurf)])
+			var u := l / cw
+			draw_polygon(q, PackedColorArray([Color.WHITE]), PackedVector2Array([Vector2(0, 0), Vector2(u, 0), Vector2(u, 1), Vector2(0, 1)]), cap)
+		else:
+			draw_line(a, b, Color(0.03, 0.02, 0.03, 0.9), 3.0, true)
 
 func _draw_block(r: Rect2) -> void:
-	var s := _block_style()
-	draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.25))
-	draw_rect(r, s.c)
-	draw_rect(r, s.e, false, 3.0)
-	if s.x:
-		draw_line(r.position + Vector2(5, 5), r.end - Vector2(5, 5), s.e, 3.0)
-		draw_line(Vector2(r.end.x - 5, r.position.y + 5), Vector2(r.position.x + 5, r.end.y - 5), s.e, 3.0)
-	else:
-		draw_line(r.position + Vector2(8, 10), r.position + Vector2(r.size.x * 0.45, 10), Color(1, 1, 1, 0.6), 3.0)
-		draw_line(r.position + Vector2(8, 10), r.position + Vector2(8, r.size.y * 0.45), Color(1, 1, 1, 0.4), 3.0)
+	var tx: Texture2D = Tex.t("crate_%d" % _wi())
+	draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.28))
+	draw_texture_rect(tx, r.grow(2), false)
 
 func _draw_plat(r: Rect2, a: float, ci: CanvasItem = null) -> void:
 	var c := ci if ci != null else self
-	var pc: Color = pal.plat
-	pc.a *= a
-	match world:
-		0:  # grata metallica
-			c.draw_rect(Rect2(r.position + Vector2(5, 8), r.size), Color(0, 0, 0, 0.25 * a))
-			c.draw_rect(r, Color(0.2, 0.17, 0.16, a))
-			var x := r.position.x + 6
-			while x < r.end.x - 4:
-				c.draw_line(Vector2(x, r.position.y + 3), Vector2(x + 6, r.end.y - 3), Color(0.08, 0.05, 0.05, a), 2.0)
-				x += 10.0
-			c.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(1.0, 0.75, 0.15, a), 3.0)
-			c.draw_rect(r, Color(0.05, 0.03, 0.03, a), false, 2.0)
-		1:  # lastra di ghiaccio
-			c.draw_rect(r, Color(0.72, 0.9, 1.0, 0.85 * a))
-			c.draw_line(r.position + Vector2(0, 2), Vector2(r.end.x, r.position.y + 2), Color(1, 1, 1, a), 3.0)
-			c.draw_line(Vector2(r.position.x, r.end.y), r.end, Color(0.35, 0.55, 0.8, a), 2.0)
-		2:  # foglia/fungo al neon
-			var pts := PackedVector2Array()
-			for i in 13:
-				var k := float(i) / 12.0
-				pts.append(Vector2(lerpf(r.position.x, r.end.x, k), r.position.y + 4 - sin(k * PI) * 8.0))
-			for i in 13:
-				var k := 1.0 - float(i) / 12.0
-				pts.append(Vector2(lerpf(r.position.x, r.end.x, k), r.end.y - sin(k * PI) * 3.0))
-			_safe_poly(c, pts, Color(0.18, 0.08, 0.25, a))
-			var top := pts.slice(0, 13)
-			c.draw_polyline(top, Color(1.0, 0.35, 0.9, a), 3.0, true)
-			c.draw_line(Vector2(r.position.x + 6, r.get_center().y), Vector2(r.end.x - 6, r.get_center().y), Color(0.4, 1.0, 0.6, 0.6 * a), 1.5)
-		3:  # piattaforma olografica
-			c.draw_rect(r, Color(0.2, 0.7, 1.0, 0.25 * a))
-			c.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(0.5, 1.0, 1.0, a), 3.0)
-			var x := r.position.x + 10
-			while x < r.end.x:
-				c.draw_line(Vector2(x, r.position.y + 3), Vector2(x, r.end.y), Color(0.4, 0.9, 1.0, 0.35 * a), 1.0)
-				x += 16.0
-			c.draw_rect(Rect2(r.position.x - 4, r.position.y - 2, 8, r.size.y + 4), Color(0.3, 0.35, 0.45, a))
-			c.draw_rect(Rect2(r.end.x - 4, r.position.y - 2, 8, r.size.y + 4), Color(0.3, 0.35, 0.45, a))
-		4:  # trave di legno marcio
-			c.draw_rect(Rect2(r.position + Vector2(5, 8), r.size), Color(0, 0, 0, 0.25 * a))
-			c.draw_rect(r, Color(0.36, 0.28, 0.2, a))
-			c.draw_line(r.position + Vector2(0, 6), Vector2(r.end.x, r.position.y + 6), Color(0.25, 0.18, 0.12, a), 2.0)
-			c.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(0.35, 0.8, 0.6, a), 3.0)
-			c.draw_rect(r, Color(0.1, 0.07, 0.05, a), false, 2.0)
-		_:
-			c.draw_rect(r, Color(0.36, 0.36, 0.42, a))
-			c.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(0.7, 0.7, 0.76, a), 4.0)
-			c.draw_rect(r, Color(0.08, 0.08, 0.1, a), false, 2.0)
+	var wi := _wi()
+	var tx: Texture2D = Tex.t("plat_%d" % wi)
+	var mt: Dictionary = Tex.m("plat_%d" % wi)
+	var surf: float = mt.get("surf", 0)
+	var sp := 26.0 / maxf(10.0, mt.get("bottom", 100) - surf)
+	c.draw_rect(Rect2(r.position + Vector2(6, 12), Vector2(r.size.x, 14)), Color(0, 0, 0, 0.22 * a))
+	var dr := Rect2(r.position.x - 4, r.position.y - surf * sp, r.size.x + 8, tx.get_height() * sp)
+	var ml: float = mt.get("left", 0) + 80
+	var mr: float = mt.get("w", 1400) - mt.get("right", 1400) + 80
+	Tex.nine(c, tx, dr, [ml, 0, mr, 0], sp, Color(1, 1, 1, a))
 
 # =================================================================== disegno animato (dietro ai personaggi)
 
@@ -976,90 +789,91 @@ func _draw_back() -> void:
 	for f in feats:
 		match f.k:
 			"mover":
-				_draw_plat(Rect2(f.cur, f.rect.size), 1.0, ci)
 				ci.draw_line(f.base + Vector2(f.rect.size.x / 2, 10) - f.off, f.base + Vector2(f.rect.size.x / 2, 10) + f.off, Color(pal.accent.r, pal.accent.g, pal.accent.b, 0.15), 2.0)
+				_draw_plat(Rect2(f.cur, f.rect.size), 1.0, ci)
 			"crumble":
 				if f.state != "broken":
 					var sh := Vector2(sin(t * 70.0) * 3.0, 0) if f.get("state", "") == "shaking" else Vector2.ZERO
 					_draw_plat(Rect2(f.rect.position + sh, f.rect.size), 1.0, ci)
 					for k in 3:
 						var x: float = f.rect.position.x + f.rect.size.x * (0.25 + k * 0.25)
-						ci.draw_line(Vector2(x, f.rect.position.y + 2) + sh, Vector2(x + 6, f.rect.end.y - 2) + sh, Color(1, 1, 1, 0.5), 1.5)
+						var cc := Color(0.15, 0.25, 0.35, 0.9)
+						ci.draw_polyline(PackedVector2Array([Vector2(x, f.rect.position.y + 1) + sh, Vector2(x + 5, f.rect.position.y + 9) + sh, Vector2(x - 2, f.rect.position.y + 15) + sh, Vector2(x + 4, f.rect.end.y + 2) + sh]), cc, 2.0, true)
 			"conveyor":
 				var r: Rect2 = f.rect
-				ci.draw_rect(r, Color(0.1, 0.08, 0.08))
+				var ctx: Texture2D = Tex.t("conveyor")
+				var cs := (r.size.y + 22.0) / ctx.get_height()
+				Tex.nine(ci, ctx, Rect2(r.position.x - 6, r.position.y - 4, r.size.x + 12, ctx.get_height() * cs), [110, 0, 110, 0], cs)
 				var off := fmod(t * f.speed, 40.0)
 				var x := r.position.x - 40.0 + off
 				while x < r.end.x:
-					if x > r.position.x and x < r.end.x - 12:
+					if x > r.position.x + 8 and x < r.end.x - 16:
 						var d := signf(f.speed)
-						ci.draw_polyline(PackedVector2Array([Vector2(x, r.position.y + 2), Vector2(x + 8 * d, r.position.y + 7), Vector2(x, r.position.y + 12)]), Color(1.0, 0.7, 0.2, 0.9), 2.5)
+						ci.draw_polyline(PackedVector2Array([Vector2(x, r.position.y - 1), Vector2(x + 7 * d, r.position.y + 3), Vector2(x, r.position.y + 7)]), Color(1.0, 0.7, 0.2, 0.9), 2.5)
 					x += 40.0
-				ci.draw_line(r.position, Vector2(r.end.x, r.position.y), Color(0.45, 0.4, 0.38), 2.0)
 			"crusher":
 				var cr := _crusher_rect(f)
-				ci.draw_rect(Rect2(f.x - 14, f.top, 28, cr.size.y), Color(0.32, 0.3, 0.3))
-				var head := Rect2(cr.position.x, cr.end.y - 50, cr.size.x, 50)
-				ci.draw_rect(Rect2(head.position + Vector2(6, 8), head.size), Color(0, 0, 0, 0.3))
-				ci.draw_rect(head, Color(0.3, 0.27, 0.27))
-				_hazard_stripes_on(ci, Rect2(head.position.x, head.end.y - 14, head.size.x, 12))
-				ci.draw_rect(head, Color(0.06, 0.04, 0.04), false, 3.0)
+				var rod: Texture2D = Tex.t("press_rod")
+				var rs := 30.0 / rod.get_width()
+				var rod_h := maxf(10.0, cr.end.y - 40.0 - f.top)
+				Tex.nine(ci, rod, Rect2(f.x - 15, f.top, 30, rod_h), [0, 70, 0, 70], rs)
+				var ph: Texture2D = Tex.t("press_head")
+				var hw: float = cr.size.x + 16.0
+				var hh := hw * ph.get_height() / ph.get_width()
+				var hr := Rect2(f.x - hw / 2, cr.end.y - hh, hw, hh)
+				ci.draw_texture_rect(ph, hr, false)
 				if f.get("st", "") == "warn":
 					var a := 0.5 + 0.5 * sin(t * 30.0)
 					ci.draw_rect(Rect2(f.x - f.w / 2, cr.end.y, f.w, f.bottom - cr.end.y), Color(1, 0.3, 0.1, 0.18 * a))
-					ci.draw_circle(Vector2(f.x, head.position.y + 16), 7.0, Color(1, 0.3, 0.1, a))
+					ci.draw_circle(Vector2(f.x, hr.position.y + hh * 0.55), 7.0, Color(1, 0.3, 0.1, a))
 			"vent":
 				var p: Vector2 = f.pos
-				ci.draw_rect(Rect2(p.x - 30, p.y - 10, 60, 10), Color(0.15, 0.12, 0.12))
-				for k in 4:
-					ci.draw_line(Vector2(p.x - 22 + k * 15, p.y - 9), Vector2(p.x - 22 + k * 15, p.y - 1), Color(0.05, 0.03, 0.03), 3.0)
-				var hot := 0.3 if f.get("st", "") == "idle" else (0.7 + 0.3 * sin(t * 40.0) if f.get("st", "") == "warn" else 1.0)
-				ci.draw_rect(Rect2(p.x - 28, p.y - 12, 56, 3), Color(1.0, 0.5, 0.15, hot))
+				var vt: Texture2D = Tex.t("vent")
+				var hot := 0.0 if f.get("st", "") == "idle" else (0.5 + 0.5 * sin(t * 40.0) if f.get("st", "") == "warn" else 1.0)
+				var vw := 70.0
+				var vh := vw * vt.get_height() / vt.get_width()
+				ci.draw_texture_rect(vt, Rect2(p.x - vw / 2, p.y - vh + 4, vw, vh), false, Color(1, 1, 1).lerp(Color(1.8, 1.4, 1.0), hot))
 			"icicle":
 				if f.get("state", "") in ["hang", "shake"]:
 					var sh2 := Vector2(sin(t * 60.0) * 2.5, 0) if f.get("state", "") == "shake" else Vector2.ZERO
 					var b: Vector2 = f.pos + sh2
-					_safe_poly(ci, PackedVector2Array([b + Vector2(-16, 0), b + Vector2(16, 0), b + Vector2(0, 64)]), Color(0.8, 0.94, 1.0, 0.95))
-					ci.draw_line(b + Vector2(-6, 2), b + Vector2(-1, 48), Color(1, 1, 1, 0.8), 2.0)
+					var it: Texture2D = Tex.t("icicle")
+					var iw := 34.0
+					ci.draw_texture_rect(it, Rect2(b.x - iw / 2, b.y - 6, iw, iw * it.get_height() / it.get_width()), false)
 			"pad":
 				var p2: Vector2 = f.pos
 				var sq: float = f.squash
-				var h := 18.0 - sq * 8.0
-				var w := 44.0 + sq * 10.0
-				ci.draw_line(p2 + Vector2(0, 0), p2 + Vector2(0, -h + 4), Color(0.75, 0.85, 0.8), 6.0)
-				var cap := PackedVector2Array()
-				for i in 15:
-					var a2 := PI + i * PI / 14.0
-					cap.append(p2 + Vector2(0, -h) + Vector2(cos(a2) * w, sin(a2) * 22.0 * (1.0 - sq * 0.4)))
-				var pc: Color = pal.accent if world == 2 else Color(0.5, 0.9, 1.0)
-				_safe_poly(ci, cap, pc.darkened(0.2))
-				ci.draw_polyline(cap, pc.lightened(0.4), 3.0, true)
-				for k in 3:
-					ci.draw_circle(p2 + Vector2(-20 + k * 20, -h - 10), 4.0, Color(1, 1, 1, 0.7))
+				if world == 2:
+					var mt2: Texture2D = Tex.t("mushroom")
+					var mw := 104.0 + sq * 14.0
+					var mh := mw * mt2.get_height() / mt2.get_width() * (1.0 - sq * 0.35)
+					ci.draw_texture_rect(mt2, Rect2(p2.x - mw / 2, p2.y - mh + 4, mw, mh), false)
+				else:
+					var pt: Texture2D = Tex.t("ice_pad")
+					var pw := 54.0 + sq * 8.0
+					var ph2 := pw * pt.get_height() / pt.get_width() * (1.0 - sq * 0.4)
+					ci.draw_texture_rect(pt, Rect2(p2.x - pw / 2, p2.y - ph2 + 2, pw, ph2), false)
 			"portal":
+				var ring: Texture2D = Tex.t("portal_metal") if world == 3 else Tex.t("portal_stone")
 				for e in [[f.a, f.c], [f.b, f.c]]:
 					var pp: Vector2 = e[0]
 					var pc2: Color = e[1]
-					ci.draw_circle(pp, 44.0, Color(0.02, 0.0, 0.05, 0.85))
+					ci.draw_circle(pp, 40.0, Color(0.02, 0.0, 0.05, 0.85))
 					for k in 3:
-						var rr := 44.0 - k * 10.0
-						ci.draw_arc(pp, rr, t * (3.0 + k) , t * (3.0 + k) + TAU * 0.7, 24, Color(pc2.r, pc2.g, pc2.b, 0.9 - k * 0.25), 4.0 - k, true)
-					ci.draw_arc(pp, 46.0, 0, TAU, 40, pc2.lightened(0.3), 3.0, true)
+						var rr := 38.0 - k * 10.0
+						ci.draw_arc(pp, rr, t * (3.0 + k), t * (3.0 + k) + TAU * 0.7, 24, Color(pc2.r, pc2.g, pc2.b, 0.9 - k * 0.25), 5.0 - k, true)
+					ci.draw_circle(pp, 12.0 + 3.0 * sin(t * 5.0), Color(pc2.r, pc2.g, pc2.b, 0.5))
+					var rw := 118.0
+					var rh := rw * ring.get_height() / ring.get_width()
+					ci.draw_texture_rect(ring, Rect2(pp.x - rw / 2, pp.y - rh * 0.5, rw, rh), false)
 			"vine":
-				var pts := PackedVector2Array()
-				var n := 14
-				for i in n + 1:
-					var k3 := float(i) / n
-					var y: float = lerpf(f.top, f.bottom, k3)
-					pts.append(Vector2(f.x + sin(t * 1.5 + k3 * 3.0) * 10.0 * k3, y))
-				ci.draw_polyline(pts, Color(0.1, 0.35, 0.2), 7.0, true)
-				ci.draw_polyline(pts, Color(0.25, 0.75, 0.4), 3.0, true)
-				for i in range(1, n, 2):
-					var q := pts[i]
-					var sgn := 1.0 if i % 4 == 1 else -1.0
-					_safe_poly(ci, PackedVector2Array([q, q + Vector2(14 * sgn, -6), q + Vector2(20 * sgn, 2), q + Vector2(8 * sgn, 6)]), Color(0.2, 0.7, 0.4))
-					if i % 4 == 3:
-						ci.draw_circle(q + Vector2(0, 6), 4.0, Color(1.0, 0.4, 0.9))
+				var vt2: Texture2D = Tex.t("vine")
+				var L: float = f.bottom - f.top
+				var vw2 := 34.0
+				var sway := sin(t * 1.5) * 0.05
+				ci.draw_set_transform(Vector2(f.x, f.top), sway, Vector2.ONE)
+				ci.draw_texture_rect(vt2, Rect2(-vw2 / 2, 0, vw2, L), false)
+				ci.draw_set_transform(Vector2.ZERO)
 			"lowg":
 				var r2: Rect2 = f.rect
 				ci.draw_rect(r2, Color(0.5, 0.4, 1.0, 0.05))
@@ -1070,18 +884,23 @@ func _draw_back() -> void:
 				ci.draw_line(r2.position, Vector2(r2.position.x, r2.end.y), Color(0.6, 0.5, 1.0, 0.25), 2.0)
 				ci.draw_line(Vector2(r2.end.x, r2.position.y), r2.end, Color(0.6, 0.5, 1.0, 0.25), 2.0)
 			"laser":
+				var lt: Texture2D = Tex.t("laser")
 				var a3: Vector2 = f.a
 				var b3: Vector2 = f.b
-				for e2 in [a3, b3]:
-					ci.draw_rect(Rect2(e2.x - 16, e2.y - 8 if e2 == b3 else e2.y, 32, 8), Color(0.3, 0.32, 0.4))
-					ci.draw_circle(e2 + Vector2(0, 4 if e2 == a3 else -4), 5.0, Color(1, 0.25, 0.3, 1.0 if f.get("on", false) else 0.4))
+				var dirv: Vector2 = (b3 - a3).normalized()
+				for e2 in [[a3, dirv], [b3, -dirv]]:
+					Tex.draw_centered(ci, lt, e2[0] - e2[1] * 14.0, 44.0, (e2[1] as Vector2).angle())
+					ci.draw_circle(e2[0], 6.0, Color(1, 0.25, 0.3, 1.0 if f.get("on", false) else 0.35))
 			"bubbles":
 				var r3: Rect2 = f.rect
 				for k in 12:
 					var y3 := r3.end.y - fmod(t * 260.0 + k * 47.0, r3.size.y)
 					var x3 := r3.position.x + r3.size.x * 0.5 + sin(t * 3.0 + k) * 22.0
 					ci.draw_arc(Vector2(x3, y3), 4.0 + (k % 3) * 2.0, 0, TAU, 12, Color(0.7, 0.95, 1.0, 0.7), 1.5, true)
-				ci.draw_rect(Rect2(r3.position.x + 10, r3.end.y - 10, r3.size.x - 20, 10), Color(0.25, 0.3, 0.32))
+				var bt: Texture2D = Tex.t("bubble_vent")
+				var bw := minf(90.0, r3.size.x + 20.0)
+				var bh := bw * bt.get_height() / bt.get_width()
+				ci.draw_texture_rect(bt, Rect2(r3.get_center().x - bw / 2, r3.end.y - bh + 6, bw, bh), false)
 	# rocce che cadono e avvisi
 	for r4 in rocks:
 		if r4.warn > 0.0:
@@ -1091,13 +910,10 @@ func _draw_back() -> void:
 			continue
 		if r4.kind == "icicle":
 			var b4: Vector2 = r4.pos
-			_safe_poly(ci, PackedVector2Array([b4 + Vector2(-14, -30), b4 + Vector2(14, -30), b4 + Vector2(0, 34)]), Color(0.85, 0.96, 1.0))
+			var it2: Texture2D = Tex.t("icicle")
+			ci.draw_texture_rect(it2, Rect2(b4.x - 15, b4.y - 34, 30, 30 * it2.get_height() / it2.get_width()), false)
 		else:
-			var poly2 := PackedVector2Array()
-			for k in 7:
-				poly2.append(r4.pos + Vector2.from_angle(r4.rot + k * TAU / 7.0) * r4.r * (0.8 + 0.2 * sin(k * 2.1)))
-			_safe_poly(ci, poly2, Color(0.4, 0.44, 0.42))
-			ci.draw_polyline(poly2 + PackedVector2Array([poly2[0]]), Color(0.1, 0.12, 0.12), 2.0)
+			Tex.draw_centered(ci, Tex.t("column"), r4.pos, r4.r * 2.6, r4.rot)
 
 func _hazard_stripes_on(ci: CanvasItem, r: Rect2) -> void:
 	var x := r.position.x
@@ -1110,27 +926,12 @@ func _hazard_stripes_on(ci: CanvasItem, r: Rect2) -> void:
 func _draw_barrel(ci: CanvasItem, o: Dictionary) -> void:
 	var r: Rect2 = o.rect
 	var flash: float = o.hit
-	match world:
-		2:  # baccello di spore
-			ci.draw_circle(r.get_center() + Vector2(0, 4), 26.0, Color(0.25, 0.1, 0.3))
-			ci.draw_circle(r.get_center() + Vector2(0, 4), 20.0, Color(0.5, 1.0, 0.4, 0.8 + 0.2 * sin(t * 4.0)).lerp(Color.WHITE, flash))
-			ci.draw_circle(r.get_center() + Vector2(-6, -2), 5.0, Color(1, 1, 1, 0.6))
-		3:  # cella di carburante
-			ci.draw_rect(r, Color(0.25, 0.28, 0.34).lerp(Color.WHITE, flash))
-			ci.draw_rect(Rect2(r.position.x + 8, r.position.y + 10, r.size.x - 16, r.size.y - 20), Color(1.0, 0.6, 0.2, 0.85))
-			ci.draw_rect(r, Color(0.05, 0.06, 0.08), false, 3.0)
-		_:
-			var c := Color(0.75, 0.15, 0.1) if world != 1 else Color(0.85, 0.3, 0.15)
-			if world == 4: c = Color(0.3, 0.32, 0.28)
-			ci.draw_rect(Rect2(r.position + Vector2(5, 6), r.size), Color(0, 0, 0, 0.25))
-			ci.draw_rect(r, c.lerp(Color.WHITE, flash))
-			ci.draw_rect(Rect2(r.position.x, r.position.y + 12, r.size.x, 5), Color(0, 0, 0, 0.35))
-			ci.draw_rect(Rect2(r.position.x, r.end.y - 17, r.size.x, 5), Color(0, 0, 0, 0.35))
-			ci.draw_rect(r, Color(0.08, 0.04, 0.03), false, 3.0)
-			# simbolo di pericolo
-			var cc := r.get_center()
-			_safe_poly(ci, PackedVector2Array([cc + Vector2(0, -10), cc + Vector2(10, 8), cc + Vector2(-10, 8)]), Color(1, 0.85, 0.1))
-			ci.draw_line(cc + Vector2(0, -4), cc + Vector2(0, 3), Color(0.1, 0.05, 0), 2.5)
+	var tx: Texture2D = Tex.t("spore_pod") if world == 2 else Tex.t("barrel_%d" % _wi())
+	ci.draw_rect(Rect2(r.position + Vector2(5, r.size.y - 8), Vector2(r.size.x, 10)), Color(0, 0, 0, 0.25))
+	var mod := Color(1, 1, 1).lerp(Color(2.5, 2.5, 2.5), flash)
+	if world == 2:
+		mod = mod * Color(1, 1, 1).lerp(Color(1.3, 1.3, 1.3), 0.5 + 0.5 * sin(t * 4.0))
+	Tex.draw_fit(ci, tx, r.grow(6), mod)
 
 # =================================================================== disegno davanti (liquidi, nebbia, tormenta)
 
@@ -1143,13 +944,19 @@ func _draw_front() -> void:
 		var r: Rect2 = pit.rect
 		match pit.kind:
 			"lava": _liquid(ci, r.position.y, r.position.x, r.end.x, Color(1.0, 0.42, 0.08), Color(1.0, 0.85, 0.35), 900.0)
-			"acid": _liquid(ci, r.position.y, r.position.x, r.end.x, Color(0.3, 0.95, 0.25, 0.9), Color(0.7, 1.0, 0.5), 900.0)
+			"acid": _liquid(ci, r.position.y, r.position.x, r.end.x, Color(0.25, 0.85, 0.3), Color(0.75, 1.0, 0.45), 900.0)
 			"spikes":
-				var x := r.position.x
+				var st: Texture2D = Tex.t("ice_spikes")
+				var sw := 110.0
+				var shh := sw * st.get_height() / st.get_width()
+				var x := r.position.x - 10.0
 				while x < r.end.x:
-					_safe_poly(ci, PackedVector2Array([Vector2(x, 900), Vector2(x + 20, r.position.y), Vector2(x + 40, 900)]), Color(0.75, 0.92, 1.0))
-					ci.draw_line(Vector2(x + 20, r.position.y), Vector2(x + 8, 900), Color(1, 1, 1, 0.6), 2.0)
-					x += 40.0
+					ci.draw_texture_rect(st, Rect2(x, r.position.y - 8, sw, shh), false)
+					var top_c := Color(0.35, 0.55, 0.75)
+					var bot_c := Color(0.05, 0.1, 0.2)
+					var yy := r.position.y - 8 + shh - 2
+					ci.draw_polygon(PackedVector2Array([Vector2(x, yy), Vector2(x + sw, yy), Vector2(x + sw, yy + 100), Vector2(x, yy + 100)]), PackedColorArray([top_c, top_c, bot_c, bot_c]))
+					x += sw - 14.0
 	if pit.has("kind") and pit.kind == "void":
 		var r2: Rect2 = pit.rect
 		ci.draw_rect(Rect2(r2.position.x, 860, r2.size.x, 60), Color(0, 0, 0, 0.0))
@@ -1220,22 +1027,46 @@ func _draw_front() -> void:
 				ci.draw_arc(gas_c, gas_r + 10.0, 0, TAU, 96, Color(0.6, 1.0, 0.4, 0.3), 10.0, true)
 
 func _liquid(ci: CanvasItem, y: float, x0: float, x1: float, c: Color, hi: Color, bottom: float) -> void:
-	var pts := PackedVector2Array()
-	var n := int((x1 - x0) / 24.0) + 1
+	var n := int((x1 - x0) / 20.0) + 1
+	var surf := PackedVector2Array()
 	for i in n + 1:
 		var x := lerpf(x0, x1, float(i) / n)
-		pts.append(Vector2(x, y + sin(t * 3.0 + x * 0.03) * 4.0 + sin(t * 5.3 + x * 0.071) * 2.5))
-	var surf := pts.duplicate()
-	pts.append(Vector2(x1, bottom))
-	pts.append(Vector2(x0, bottom))
-	_safe_poly(ci, pts, c)
-	ci.draw_polyline(surf, hi, 5.0, true)
-	ci.draw_rect(Rect2(x0, y + 30, x1 - x0, bottom - y), Color(c.r * 0.6, c.g * 0.3, c.b * 0.2, 0.5))
+		surf.append(Vector2(x, y + sin(t * 3.0 + x * 0.03) * 4.0 + sin(t * 5.3 + x * 0.071) * 2.5))
+	var deep := Color(c.r * 0.35, c.g * 0.2, c.b * 0.15, 1.0)
+	var mid := Color(c.r, c.g, c.b, 1.0)
+	# alone sopra la superficie
+	var g0 := Color(hi.r, hi.g, hi.b, 0.0)
+	var g1 := Color(c.r, c.g, c.b, 0.35)
+	ci.draw_polygon(PackedVector2Array([Vector2(x0, y - 70), Vector2(x1, y - 70), Vector2(x1, y), Vector2(x0, y)]), PackedColorArray([g0, g0, g1, g1]))
+	# fascia luminosa vicino alla superficie, poi sempre più scuro
+	var band := surf.duplicate()
+	var cols := PackedColorArray()
+	for i in surf.size(): cols.append(hi)
+	for i in range(surf.size() - 1, -1, -1):
+		band.append(Vector2(surf[i].x, y + 34))
+		cols.append(mid)
+	ci.draw_polygon(band, cols)
+	ci.draw_polygon(PackedVector2Array([Vector2(x0, y + 34), Vector2(x1, y + 34), Vector2(x1, bottom), Vector2(x0, bottom)]), PackedColorArray([mid, mid, deep, deep]))
+	# correnti che scorrono
+	for k in 3:
+		var dy := 46.0 + k * 26.0
+		var pts := PackedVector2Array()
+		for i in n + 1:
+			var x2 := lerpf(x0, x1, float(i) / n)
+			pts.append(Vector2(x2, y + dy + sin(t * (1.2 + k * 0.4) + x2 * (0.02 + k * 0.007)) * 6.0))
+		ci.draw_polyline(pts, Color(hi.r, hi.g, hi.b, 0.28 - k * 0.07), 4.0 - k, true)
+	# crosta scura che galleggia
+	for k in int((x1 - x0) / 160.0):
+		var cx := x0 + fposmod(k * 211.0 + t * (14.0 + k % 3 * 6.0), x1 - x0)
+		var cy := y + 10.0 + sin(t * 2.0 + k) * 2.0
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(cx - 22, cy), Vector2(cx - 8, cy - 4), Vector2(cx + 14, cy - 3), Vector2(cx + 24, cy + 2), Vector2(cx + 6, cy + 6), Vector2(cx - 16, cy + 5)]), Color(deep.r, deep.g, deep.b, 0.75))
+	ci.draw_polyline(surf, Color(1, 1, 0.9, 0.9).lerp(hi, 0.5), 3.0, true)
 	# bolle
-	for k in int((x1 - x0) / 90.0):
+	for k in int((x1 - x0) / 80.0):
 		var bx := x0 + fmod(k * 131.0 + floor(t * 0.7 + k) * 53.0, x1 - x0)
 		var ph := fmod(t * 0.7 + k * 0.37, 1.0)
-		ci.draw_circle(Vector2(bx, y + 6 - ph * 10.0), 3.0 + ph * 6.0, Color(hi.r, hi.g, hi.b, 1.0 - ph))
+		var br := 3.0 + ph * 7.0
+		ci.draw_arc(Vector2(bx, y + 4 - ph * 12.0), br, 0, TAU, 14, Color(hi.r, hi.g, hi.b, 1.0 - ph), 2.0, true)
 
 func _water(ci: CanvasItem, y: float, x0: float, x1: float) -> void:
 	var pts := PackedVector2Array()

@@ -113,7 +113,7 @@ func add_rain(owner: Node, dmg: float) -> void:
 	var x: float = tgt.global_position.x + tgt.velocity.x * 0.35
 	rains.append({"x": clampf(x, 60, 1540), "owner": owner, "t": 0.45, "dmg": dmg})
 
-func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd: Dictionary) -> void:
+func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd: Dictionary, depth := 0) -> void:
 	var pts := [from]
 	var p := from
 	var d := dir
@@ -136,8 +136,8 @@ func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd
 					best_t = tt; best = pl
 		if best != null:
 			var hp_: Vector2 = p + d * best_t
-			# parata: il raggio torna indietro
-			if best.parry_t > 0.0:
+			# parata: il raggio torna indietro (al massimo 3 rimbalzi tra due giocatori che parano insieme)
+			if best.parry_t > 0.0 and depth < 3:
 				pts.append(hp_)
 				G.fx_add.ring(hp_, 10.0, 60.0, best.col, 0.25, 4.0, 0.9)
 				Sfx.play("reflect", -2.0)
@@ -146,7 +146,7 @@ func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd
 				var rb: Dictionary = main.bullets.make(best, hp_, -d * 2000.0, dmg * 1.2)
 				rb.w = bd.w
 				rb.shard = true
-				beam(best, hp_, -d, dmg * 1.2, 0, rb)
+				beam(best, hp_, -d, dmg * 1.2, 0, rb, depth + 1)
 				return
 			pts.append(hp_)
 			main.bullets.impact_player(bd, best, hp_, d)

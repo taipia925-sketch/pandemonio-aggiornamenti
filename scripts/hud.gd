@@ -6,6 +6,7 @@ const PlayerS := preload("res://scripts/player.gd")
 const Cards := preload("res://scripts/cards.gd")
 const Art := preload("res://scripts/cardart.gd")
 const Maps := preload("res://scripts/maps.gd")
+const Robot := preload("res://scripts/robot.gd")
 var main: Node
 var flash_a := 0.0
 var t := 0.0
@@ -110,49 +111,19 @@ func hint_width(dev: int, acts: Array, sz := 28.0) -> float:
 
 
 func _title(p: Vector2, size: int) -> void:
-	var s := "PANDEMONIO"
-	var w: float = G.font_title.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	var x := p.x - w / 2.0
-	draw_string_outline(G.font_title, Vector2(x, p.y + 8), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 18, Color(0, 0, 0, 0.5))
-	# lettere colorate dal rosa al ciano, leggera onda
-	for i in s.length():
-		var ch := s.substr(i, 1)
-		var cw: float = G.font_title.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		var k := float(i) / (s.length() - 1)
-		var c := Color(1.0, 0.27, 0.66).lerp(Color(0.2, 0.82, 1.0), k)
-		var yy := p.y + sin(t * 3.0 + i * 0.6) * 5.0
-		draw_string_outline(G.font_title, Vector2(x, yy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 10, Color(0.05, 0.03, 0.08))
-		draw_string(G.font_title, Vector2(x, yy), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
-		x += cw
+	var lg: Texture2D = Tex.t("logo")
+	var w := size * 6.6
+	var h := w * lg.get_height() / lg.get_width()
+	var bob := sin(t * 2.0) * 4.0
+	var c := Vector2(p.x, p.y - size * 0.32 + bob)
+	draw_texture_rect(lg, Rect2(c - Vector2(w, h) / 2, Vector2(w, h)), false)
 
 func _char_preview(c: Vector2, shape: String, col: Color, sc: float) -> void:
-	var body := PlayerS.base_shape(shape)
 	var bob := sin(t * 3.0) * 3.0
-	var pts := PackedVector2Array()
-	for p in body: pts.append(c + p * sc + Vector2(0, bob))
-	var halo := col; halo.a = 0.25
-	var cl := pts.duplicate(); cl.append(pts[0])
-	draw_polyline(cl, halo, 14.0, true)
-	draw_colored_polygon(pts, col.darkened(0.3))
-	var hi := Geometry2D.offset_polygon(pts, -8.0)
-	if hi.size() > 0:
-		var top := PackedVector2Array()
-		for p in hi[0]: top.append(p + Vector2(-3, -5))
-		draw_colored_polygon(top, col)
-	draw_polyline(cl, col.lightened(0.45), 5.0, true)
-	var sy := 4.0 if shape == "tri" else -6.0
-	var sw := (30.0 if shape != "tri" else 24.0) * sc
-	var sh := (20.0 if shape != "tri" else 17.0) * sc
-	var sr := Rect2(c + Vector2(0, sy * sc + bob) - Vector2(sw, sh) * 0.5, Vector2(sw, sh))
-	panel(sr, Color(0.05, 0.05, 0.08), Color(0, 0, 0, 0.8), 10)
-	var ec := col.lightened(0.55)
-	var blink := fmod(t, 3.2) < 0.12
-	for sgn in [-1.0, 1.0]:
-		var e := sr.get_center() + Vector2(sgn * sw * 0.22, 0)
-		if blink:
-			draw_line(e + Vector2(-6, 0), e + Vector2(6, 0), ec, 4.0, true)
-		else:
-			draw_rect(Rect2(e - Vector2(6, 9), Vector2(12, 18)), ec)
+	var glow := col; glow.a = 0.18
+	draw_circle(c + Vector2(0, 10) * sc, 46.0 * sc, glow)
+	Robot.draw(self, c + Vector2(0, bob), sc * 1.25, {"shape": shape, "col": col, "facing": 1.0, "t": t,
+		"blink": fmod(t, 3.2) < 0.12, "aim": Vector2(1, -0.15).normalized(), "on_floor": true, "mood": "happy" if fmod(t, 6.0) < 1.0 else ""})
 
 func _wizard(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.82))
@@ -245,7 +216,7 @@ func _banners(S: Vector2) -> void:
 func _title_screen(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.35))
 	_title(Vector2(S.x / 2, S.y * 0.42), 190)
-	txt("un caos di carte, colpi e mondi che crollano", Vector2(S.x / 2, S.y * 0.42 + 80), 34, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
+	txt("un caos di carte, colpi e mondi che crollano", Vector2(S.x / 2, S.y * 0.42 + 150), 34, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
 	var a := 0.55 + 0.45 * sin(t * 4.0)
 	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.72), 44, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	txt("qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.72 + 48), 24, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
@@ -303,7 +274,7 @@ func _lobby(S: Vector2, dim := false) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.04, 0.03, 0.06, 0.45))
 	var mode_name := {"duel": "DUELLO LOCALE", "cpu": "CONTRO LA CPU", "training": "ALLENAMENTO"}
 	txt(mode_name[main.mode], Vector2(S.x / 2, 110), 64, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
-	var sub := "Scegli forma e colore, poi premi START"
+	var sub := "Scegli testa e colore, poi premi START"
 	if main.mode == "duel":
 		sub = "Ogni giocatore preme un tasto sul suo joystick per entrare (fino a 4)"
 	txt(sub, Vector2(S.x / 2, 160), 26, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
@@ -334,9 +305,9 @@ func _lobby(S: Vector2, dim := false) -> void:
 		var dn: String = Pads.dev_name(sl.dev)
 		if dn.length() > 22: dn = dn.substr(0, 21) + "…"
 		txt(dn, Vector2(r.position.x + 24, r.position.y + 92), 19, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
-		_char_preview(Vector2(r.end.x - 70, r.position.y + 95), main.SHAPES[sl.shape], col, 1.35)
+		_char_preview(Vector2(r.end.x - 75, r.position.y + 95), main.SHAPES[sl.shape], col, 1.0)
 		txt("◀  " + main.SHAPE_NAMES[main.SHAPES[sl.shape]] + "  ▶", Vector2(r.get_center().x, r.position.y + 190), 30, Color(1, 1, 1, 0.95))
-		txt("sinistra / destra: forma · su / giù: colore", Vector2(r.get_center().x, r.position.y + 228), 19, Color(1, 1, 1, 0.55))
+		txt("sinistra / destra: testa · su / giù: colore", Vector2(r.get_center().x, r.position.y + 228), 19, Color(1, 1, 1, 0.55))
 		var st := Pads.style(sl.dev)
 		var x := r.position.x + 24
 		var y0 := r.end.y - 22
@@ -370,49 +341,59 @@ func _setup(S: Vector2) -> void:
 
 # ------------------------------------------------------------------ carte
 
-## Disegna una carta. r = rettangolo, k = 0..1 (per l'animazione di uscita), sel = evidenziata.
+## Disegna una carta con la cornice dipinta della sua rarità e l'illustrazione.
 func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false) -> void:
 	var c: Array = Cards.by_id(id)
 	if c.is_empty():
 		return
 	var rar: int = c[2]
 	var rc: Color = Cards.RARITY_COLORS[rar]
-	var bgc := Color(0.08, 0.07, 0.12, 0.97 * a).lerp(Color(rc.r, rc.g, rc.b, a), 0.12)
+	var fr: Texture2D = Tex.t("frame_%d" % rar)
+	var s := r.size.x / fr.get_width()
 	if sel:
-		var glow := rc; glow.a = 0.35 * a
-		panel(r.grow(10 + 3 * sin(t * 6.0)), glow, Color(0, 0, 0, 0), 22)
-	panel(r, bgc, Color(rc.r, rc.g, rc.b, (0.95 if sel else 0.55) * a), 18)
-	# fascia della rarità
-	var band := Rect2(r.position + Vector2(10, 10), Vector2(r.size.x - 20, r.size.y * 0.46))
-	panel(band, Color(rc.r * 0.25, rc.g * 0.25, rc.b * 0.3, a), Color(rc.r, rc.g, rc.b, 0.3 * a), 12)
-	if rar >= 2:
-		for k in 6:
-			var ang := t * 0.6 + k * TAU / 6.0
-			var p := band.get_center() + Vector2.from_angle(ang) * band.size.x * 0.36
-			draw_circle(p, 3.0, Color(rc.r, rc.g, rc.b, 0.5 * a))
-	var icol := rc.lerp(Color(1, 1, 1), 0.25)
-	icol.a = a
-	Art.draw_icon(self, c[3], band.get_center(), band.size.y * (0.3 if small else 0.33), icol)
-	var fs := 22 if small else 28
-	var name_y := band.end.y + (34 if not small else 28)
+		for k in 4:
+			var glow := rc; glow.a = 0.07 * a
+			panel(Rect2(r.position + Vector2(r.size.x * 0.08, r.size.y * 0.03), r.size * Vector2(0.84, 0.94)).grow(6 + k * 7 + 3 * sin(t * 6.0)), glow, Color(0, 0, 0, 0), 30)
+	# fondo della carta
+	var inner := Rect2(r.position + Vector2(r.size.x * 0.1, r.size.y * 0.04), Vector2(r.size.x * 0.8, r.size.y * 0.92))
+	panel(inner, Color(0.05, 0.04, 0.07, 0.97 * a).lerp(Color(rc.r * 0.3, rc.g * 0.3, rc.b * 0.3, a), 0.25), Color(0, 0, 0, 0), 10)
+	# illustrazione
+	var art: Texture2D = Tex.card(id)
+	var aw := r.size.x * 0.76
+	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + r.size.y * (0.1 if not small else 0.08)), Vector2(aw, aw))
+	if art != null:
+		draw_texture_rect(art, ar, false, Color(1, 1, 1, a))
+	else:
+		Art.draw_icon(self, c[3], ar.get_center(), aw * 0.3, rc)
+	# sfumatura in basso all'illustrazione
+	var bc := Color(0.05, 0.04, 0.07, 0.0)
+	var bc2 := Color(0.05, 0.04, 0.07, 0.95 * a)
+	var fy := ar.end.y - aw * 0.28
+	draw_polygon(PackedVector2Array([Vector2(ar.position.x, fy), Vector2(ar.end.x, fy), ar.end, Vector2(ar.position.x, ar.end.y)]), PackedColorArray([bc, bc, bc2, bc2]))
+	# cornice
+	Tex.nine(self, fr, r, [34, 100, 34, 70], s, Color(1, 1, 1, a), false)
+	var fs := 20 if small else 30
+	var name_y := ar.end.y + (4 if small else 14)
 	var nm: String = c[1]
 	var f: Font = G.font_title
+	var maxw := inner.size.x - 30
 	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	if nw > r.size.x - 24:
-		fs = int(fs * (r.size.x - 24) / nw)
-	txt(nm, Vector2(r.get_center().x, name_y), fs, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if nw > maxw:
+		fs = int(fs * maxw / nw)
+	txt(nm, Vector2(r.get_center().x, name_y), fs, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
 	if small:
 		return
-	txt(Cards.RARITY_NAMES[rar], Vector2(r.get_center().x, name_y + 28), 18, Color(rc.r, rc.g, rc.b, 0.9 * a))
-	var y := name_y + 66
+	txt(Cards.RARITY_NAMES[rar], Vector2(r.get_center().x, name_y + 28), 18, Color(rc.r, rc.g, rc.b, 0.95 * a), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	draw_line(Vector2(inner.position.x + 20, name_y + 42), Vector2(inner.end.x - 20, name_y + 42), Color(rc.r, rc.g, rc.b, 0.35 * a), 2.0)
+	var y := name_y + 74
 	for ln in Cards.lines(c):
-		txt(ln[0], Vector2(r.get_center().x, y), 22, (Color(0.55, 1.0, 0.6, a) if ln[1] else Color(1.0, 0.5, 0.45, a)))
+		txt(ln[0], Vector2(r.get_center().x, y), 22, (Color(0.55, 1.0, 0.6, a) if ln[1] else Color(1.0, 0.5, 0.45, a)), HORIZONTAL_ALIGNMENT_CENTER, false, 3)
 		y += 28
 	if c[5] != "":
 		y += 6
-		for part in _wrap(c[5], 22, r.size.x - 30):
-			txt(part, Vector2(r.get_center().x, y), 22, Color(1, 0.9, 0.6, a))
-			y += 27
+		for part in _wrap(c[5], 21, maxw):
+			txt(part, Vector2(r.get_center().x, y), 21, Color(1, 0.9, 0.65, a), HORIZONTAL_ALIGNMENT_CENTER, false, 3)
+			y += 26
 
 func _wrap(s: String, fs: int, w: float) -> Array:
 	var out := []
@@ -432,14 +413,21 @@ func _cards(S: Vector2) -> void:
 	if p == null:
 		return
 	var who: String = main.pname_of(p)
-	var head := "%s SCEGLIE UNA CARTA" % who
-	txt(head, Vector2(S.x / 2, 120), 60, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	var head := "SCEGLI LA TUA VENDETTA"
+	txt(head, Vector2(S.x / 2, 112), 68, Color(1.0, 0.86, 0.55), HORIZONTAL_ALIGNMENT_CENTER, true, 14)
+	var who_s := "TOCCA A " + who
+	var ww: float = G.font_title.get_string_size(who_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	var sub := "Tutti scelgono una carta prima di iniziare" if main.round_n == 0 else "Chi ha perso il round sceglie una carta"
 	if main.training_pick: sub = "Allenamento: prova tutte le carte che vuoi"
-	txt(sub, Vector2(S.x / 2, 168), 26, Color(1, 1, 1, 0.7))
+	var sw: float = G.font_ui.get_string_size("  ·  " + sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+	var lx := S.x / 2 - (56 + ww + sw) / 2
+	Robot.portrait(self, Vector2(lx + 22, 160), 44, p.shape, p.col, "angry")
+	lx += 56
+	lx += txt(who_s, Vector2(lx, 172), 28, p.col, HORIZONTAL_ALIGNMENT_LEFT, true, 6)
+	txt("  ·  " + sub, Vector2(lx, 172), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT, false, 4)
 	var n: int = main.offer.size()
 	var cw := 300.0
-	var ch := 470.0
+	var ch := 540.0
 	var gap := 34.0
 	var total := n * cw + (n - 1) * gap
 	for i in n:
@@ -447,7 +435,7 @@ func _cards(S: Vector2) -> void:
 		var e := 1.0 - pow(1.0 - appear, 3.0)
 		var sel: bool = i == main.pick_sel
 		var x0 := S.x / 2 - total / 2 + i * (cw + gap)
-		var y0 := 230.0 + (1.0 - e) * 300.0 - (22.0 if sel else 0.0)
+		var y0 := 250.0 + (1.0 - e) * 300.0 - (22.0 if sel else 0.0)
 		var a := e
 		if main.pick_done >= 0.0:
 			var k := clampf(main.pick_done / 0.5, 0.0, 1.0)
@@ -467,15 +455,18 @@ func _cards(S: Vector2) -> void:
 		for k in owned.size():
 			var c: Array = Cards.by_id(owned[k])
 			var cx := S.x / 2 - owned.size() * 34 + k * 68 + 34
-			panel(Rect2(Vector2(cx - 28, S.y - 160), Vector2(56, 56)), Color(0.08, 0.07, 0.12), Cards.RARITY_COLORS[c[2]], 10)
-			Art.draw_icon(self, c[3], Vector2(cx, S.y - 132), 18, Cards.RARITY_COLORS[c[2]])
+			var rr := Rect2(Vector2(cx - 28, S.y - 160), Vector2(56, 56))
+			var tx: Texture2D = Tex.card(owned[k])
+			if tx != null:
+				draw_texture_rect(tx, rr, false)
+			draw_rect(rr, Cards.RARITY_COLORS[c[2]], false, 3.0)
 	# suggerimento combo: se la carta evidenziata completa una combo, una scintilla
 	if main.pick_done < 0.0 and main.offer.size() > 0:
 		var id: String = main.offer[main.pick_sel]
 		for cb in Cards.COMBOS:
 			if (owned.has(cb[2]) and cb[3] == id) or (owned.has(cb[3]) and cb[2] == id):
 				var a2 := 0.7 + 0.3 * sin(t * 8.0)
-				txt("✦ questa carta sblocca una COMBO SEGRETA ✦", Vector2(S.x / 2, 228), 26, Color(1, 0.85, 0.3, a2), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
+				txt("✦ questa carta sblocca una COMBO SEGRETA ✦", Vector2(S.x / 2, 214), 26, Color(1, 0.85, 0.3, a2), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
 				break
 	if p.ai == null:
 		var st := Pads.style(p.dev)
@@ -490,31 +481,54 @@ func _cards(S: Vector2) -> void:
 # ------------------------------------------------------------------ in partita
 
 func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
-	panel(r, Color(0.05, 0.04, 0.08, 0.78), Color(p.col.r, p.col.g, p.col.b, 0.6), 12)
-	txt(main.pname_of(p), Vector2(r.position.x + 16, r.position.y + 34), 24, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
+	# riquadro come nel riferimento: ritratto a sinistra, barra della vita, pallini dei round, carte
+	panel(r, Color(0.04, 0.03, 0.05, 0.8), Color(p.col.r, p.col.g, p.col.b, 0.75), 10)
+	var pr := Rect2(r.position + Vector2(8, 8), Vector2(r.size.y - 16, r.size.y - 16))
+	panel(pr, Color(p.col.r * 0.25, p.col.g * 0.25, p.col.b * 0.25, 0.95), Color(p.col.r, p.col.g, p.col.b, 0.9), 8)
+	var dead: bool = p.hp <= 0.0
+	Robot.portrait(self, pr.get_center() + Vector2(0, 4), pr.size.x * 0.78, p.shape, p.col, "dead" if dead else ("hurt" if p.hurt_t > 0.0 else ""), 0.45 if dead else 1.0, fmod(t + p.idx, 3.3) < 0.12)
+	var x0 := pr.end.x + 12
+	var w := r.end.x - x0 - 12
+	txt(main.pname_of(p), Vector2(x0, r.position.y + 30), 22, p.col, HORIZONTAL_ALIGNMENT_LEFT, true, 5)
+	# vita
+	var hb := Rect2(Vector2(x0, r.position.y + 40), Vector2(w, 12))
+	draw_rect(hb.grow(2), Color(0, 0, 0, 0.8))
+	var k := clampf(p.hp / maxf(1.0, p.max_hp), 0.0, 1.0)
+	var hc := Color(0.35, 0.95, 0.4).lerp(Color(1.0, 0.3, 0.25), 1.0 - k)
+	draw_rect(Rect2(hb.position, Vector2(w * k, hb.size.y)), hc)
+	draw_rect(Rect2(hb.position, Vector2(w * k, 4)), Color(1, 1, 1, 0.3))
+	# round vinti
 	var need: int = main.conf.rounds
 	if need > 9:
-		txt("%d / %d" % [p.score, need], Vector2(r.position.x + 16, r.position.y + 62), 22, p.col, HORIZONTAL_ALIGNMENT_LEFT)
+		txt("%d / %d" % [p.score, need], Vector2(r.end.x - 12, r.position.y + 30), 20, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT)
 		need = 0
-	for k in need:
-		var c := Vector2(r.position.x + 18 + k * 24, r.position.y + 54)
-		if k < p.score:
-			draw_circle(c, 8, p.col)
-			draw_circle(c, 4, p.col.lightened(0.6))
+	for j in need:
+		var c := Vector2(r.end.x - 16 - (need - 1 - j) * 20, r.position.y + 22)
+		var pts := PackedVector2Array([c + Vector2(0, -8), c + Vector2(8, 0), c + Vector2(0, 8), c + Vector2(-8, 0)])
+		if j < p.score:
+			draw_colored_polygon(pts, p.col)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -4), c + Vector2(4, 0), c + Vector2(0, 4), c + Vector2(-4, 0)]), p.col.lightened(0.6))
 		else:
-			draw_arc(c, 8, 0, TAU, 16, Color(p.col.r, p.col.g, p.col.b, 0.45), 2.0, true)
+			pts.append(pts[0])
+			draw_polyline(pts, Color(p.col.r, p.col.g, p.col.b, 0.5), 2.0, true)
 	if not show_cards:
 		return
-	var x := r.position.x + 16
-	var y := r.position.y + 72
+	var x := x0
+	var y := r.position.y + 60
 	var n: int = p.cards.size()
-	var max_n := int((r.size.x - 20) / 26)
-	for k in mini(n, max_n):
-		var c2: Array = Cards.by_id(p.cards[k])
-		Art.draw_icon(self, c2[3], Vector2(x + 10, y + 10), 9, Cards.RARITY_COLORS[c2[2]])
-		x += 26
+	var cs := 30.0
+	var max_n := int(w / (cs + 4))
+	for j in mini(n, max_n):
+		var c2: Array = Cards.by_id(p.cards[j])
+		var rr := Rect2(Vector2(x, y), Vector2(cs, cs))
+		var tx: Texture2D = Tex.card(p.cards[j])
+		if tx != null:
+			draw_texture_rect(tx, rr, false)
+		var rcol: Color = Cards.RARITY_COLORS[c2[2]]
+		draw_rect(rr, rcol, false, 2.0)
+		x += cs + 4
 	if n > max_n:
-		txt("+%d" % (n - max_n), Vector2(x + 4, y + 18), 18, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+		txt("+%d" % (n - max_n), Vector2(r.end.x - 8, y + 22), 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _play(S: Vector2) -> void:
 	if main.mode == "training":
@@ -531,9 +545,9 @@ func _play(S: Vector2) -> void:
 		return
 	var ps: Array = main.players
 	var n := ps.size()
-	var bw := 250.0
-	var gap := 18.0
-	var mid := 200.0
+	var bw := 300.0
+	var gap := 14.0
+	var mid := 170.0
 	for i in n:
 		var p = ps[i]
 		var left := i < (n + 1) / 2
@@ -542,10 +556,10 @@ func _play(S: Vector2) -> void:
 			x = S.x / 2 - mid / 2 - (i + 1) * (bw + gap) + gap
 		else:
 			x = S.x / 2 + mid / 2 + (i - (n + 1) / 2) * (bw + gap)
-		_score_box(p, Rect2(Vector2(x, 16), Vector2(bw, 100)))
+		_score_box(p, Rect2(Vector2(x, 14), Vector2(bw, 104)))
 	# centro: round e tempo prima della fine del mondo
 	var W: Node = main.world
-	var cr := Rect2(Vector2(S.x / 2 - mid / 2, 16), Vector2(mid, 100))
+	var cr := Rect2(Vector2(S.x / 2 - mid / 2, 14), Vector2(mid, 104))
 	panel(cr, Color(0.05, 0.04, 0.08, 0.82), Color(1, 1, 1, 0.1), 12)
 	txt("ROUND %d" % maxi(1, main.round_n), Vector2(cr.get_center().x, cr.position.y + 34), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, true)
 	if main.end_enabled:
@@ -581,7 +595,7 @@ func _pause(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.6))
 	var items: Array = main.menu_items()
 	var h := 90.0 + items.size() * 56.0 + 60.0
-	var r := Rect2(Vector2(S.x / 2 - 420, S.y / 2 - h / 2), Vector2(840, h))
+	var r := Rect2(Vector2(S.x / 2 - 420, S.y / 2 - h / 2 - 60), Vector2(840, h))
 	panel(r)
 	txt("PAUSA", Vector2(S.x / 2, r.position.y + 68), 52, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var labels := []
@@ -592,12 +606,12 @@ func _pause(S: Vector2) -> void:
 	var me = main._player_of_dev(main.pause_dev)
 	if me != null and me.cards.size() > 0:
 		var n: int = me.cards.size()
-		var cw := 130.0
-		var maxn := int((S.x - 80) / (cw + 10))
+		var cw := 104.0
+		var maxn := int((S.x - 80) / (cw + 8))
 		var shown := mini(n, maxn)
-		var x0 := S.x / 2 - shown * (cw + 10) / 2
+		var x0 := S.x / 2 - shown * (cw + 8) / 2
 		for k in shown:
-			card(Rect2(Vector2(x0 + k * (cw + 10), r.end.y + 20), Vector2(cw, 180)), me.cards[k], false, 0.95, true)
+			card(Rect2(Vector2(x0 + k * (cw + 8), S.y - 176), Vector2(cw, 168)), me.cards[k], false, 0.95, true)
 
 # ------------------------------------------------------------------ fine partita
 
@@ -609,7 +623,7 @@ func _match_end(S: Vector2) -> void:
 	var k := clampf(main.state_t / 0.6, 0.0, 1.0)
 	var e := 1.0 - pow(1.0 - k, 3.0)
 	txt("%s VINCE!" % main.pname_of(w), Vector2(S.x / 2, 170 - (1.0 - e) * 80), 110, w.col, HORIZONTAL_ALIGNMENT_CENTER, true, 14)
-	_char_preview(Vector2(S.x / 2, 290), w.shape, w.col, 2.2)
+	_char_preview(Vector2(S.x / 2, 280), w.shape, w.col, 1.7)
 	# coriandoli
 	for i in 40:
 		var ph := fmod(t * 0.25 + i * 0.137, 1.0)

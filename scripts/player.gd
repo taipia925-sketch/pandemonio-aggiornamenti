@@ -3,6 +3,7 @@ extends CharacterBody2D
 ## sciarpa fisica e cannone. Le statistiche vengono dalle carte (vedi cards.gd).
 
 const Cards := preload("res://scripts/cards.gd")
+const Robot := preload("res://scripts/robot.gd")
 # --- movimento (valori fissi del "feel"; quelli che cambiano con le carte sono in S)
 const ACC_T := 0.08              # velocità piena in 0,08 s
 const AIR := 0.8                 # controllo in aria 80%
@@ -736,34 +737,18 @@ func _revive() -> void:
 	Sfx.play("spawn", 0.0)
 	reset_physics_interpolation()
 
-## Il personaggio esplode in pezzi: corpo spaccato, schermo, manine, piedini, cannone.
+## Il personaggio esplode nei suoi pezzi: testa, busto, gambe, braccio, cannone, bulloni.
 func explode(dir: Vector2) -> void:
 	var c := center()
-	var body := body_poly()
-	var n := body.size()
-	var parts := 5
-	for k in parts:
-		var tri := PackedVector2Array([Vector2.ZERO])
-		var i0 := int(float(k) / parts * n)
-		var i1 := int(float(k + 1) / parts * n)
-		for i in range(i0, i1 + 1):
-			tri.append(body[i % n])
-		var mid := Vector2.ZERO
-		for p in tri: mid += p
-		mid /= tri.size()
-		var local := PackedVector2Array()
-		for p in tri: local.append(p - mid)
-		var v := dir * randf_range(300, 700) + mid.normalized() * randf_range(250, 600) + Vector2(0, -randf_range(300, 600))
-		G.fx.chunk(local, c + mid, v, randf_range(-12, 12), col, 3.5)
-	var sc := PackedVector2Array([Vector2(-14, -9), Vector2(14, -9), Vector2(14, 9), Vector2(-14, 9)])
-	G.fx.chunk(sc, c, dir * 500.0 + Vector2(0, -700), randf_range(-15, 15), Color(0.07, 0.07, 0.1), 3.5, col)
-	for k in 4:
-		var circ := PackedVector2Array()
-		for a in 8:
-			circ.append(Vector2.from_angle(a * TAU / 8.0) * (6.0 if k < 2 else 7.0))
-		G.fx.chunk(circ, c, Vector2.from_angle(randf() * TAU) * randf_range(400, 800) + Vector2(0, -400), randf_range(-20, 20), col.darkened(0.15), 3.0)
-	var gun := PackedVector2Array([Vector2(-17, -6), Vector2(17, -6), Vector2(17, 6), Vector2(-17, 6)])
-	G.fx.chunk(gun, c, -dir * 300.0 + Vector2(0, -600), randf_range(-20, 20), Color(0.22, 0.22, 0.26), 3.5)
+	var am := Robot.armor(col)
+	var up := Vector2(0, -1)
+	G.fx.part(Tex.t(Tex.head(shape)), c + Vector2(0, -24), dir * randf_range(350, 650) + up * randf_range(650, 900), randf_range(-14, 14), Robot.HEAD_W, am, 3.5)
+	G.fx.part(Tex.t("torso"), c, dir * randf_range(250, 500) + up * randf_range(400, 700), randf_range(-10, 10), Robot.TORSO_W, am, 3.5)
+	for k in 2:
+		G.fx.part(Tex.t("leg"), c + Vector2(-5 + k * 10, 18), Vector2.from_angle(randf() * TAU) * randf_range(300, 600) + up * 500.0, randf_range(-18, 18), 13.0, am, 3.2)
+	G.fx.part(Tex.t("arm"), c, Vector2.from_angle(randf() * TAU) * randf_range(350, 700) + up * 450.0, randf_range(-18, 18), Robot.ARM_W, am, 3.2)
+	G.fx.part(Tex.t("gun"), c, -dir * 300.0 + up * 650.0, randf_range(-20, 20), Robot.GUN_W, am, 3.5)
+	G.fx.shards(c, dir, 10, Color(0.75, 0.76, 0.8))
 	G.fx_add.flash(c, 200.0, Color(1, 1, 1, 1), 0.18)
 	G.fx_add.ring(c, 20.0, 260.0, col, 0.5, 10.0, 1.0)
 	G.fx_add.spark(c, dir, 40, col, 1300.0, 3.14)
@@ -791,8 +776,7 @@ func _animate(dt: float, on_floor: bool, mv: Vector2) -> void:
 	blink -= dt
 	hp_shown = move_toward(hp_shown, hp, dt * 60.0) if hp_shown > hp else hp
 	# sciarpa: catena verlet
-	var anc: Vector2 = {"tri": Vector2(-8, -16), "cube": Vector2(-12, -22), "capsule": Vector2(-10, -24), "hex": Vector2(-12, -20)}.get(shape, Vector2(-10, -22))
-	var anchor := global_position + xf(Vector2(anc.x * facing, anc.y)) + Vector2(0, -4)
+	var anchor := global_position + xf(Vector2(-4.0 * facing, -9.0))
 	if scarf.is_empty():
 		return
 	scarf[0] = anchor
@@ -820,6 +804,7 @@ func _animate(dt: float, on_floor: bool, mv: Vector2) -> void:
 
 static func base_shape(sh: String) -> PackedVector2Array:
 	var pts := PackedVector2Array()
+	sh = "robot"
 	match sh:
 		"tri":
 			pts = PackedVector2Array([Vector2(0, -30), Vector2(24, 16), Vector2(-24, 16)])
@@ -828,6 +813,9 @@ static func base_shape(sh: String) -> PackedVector2Array:
 		"hex":
 			for i in 6:
 				pts.append(Vector2.from_angle(i * TAU / 6.0 + PI / 6.0) * 24.0 + Vector2(0, -1))
+		"robot":
+			pts = PackedVector2Array([Vector2(-20, -44), Vector2(22, -44), Vector2(22, -12), Vector2(15, -8), Vector2(14, 30), Vector2(-14, 30), Vector2(-15, -8), Vector2(-20, -12)])
+			return pts
 		_: # capsula
 			for i in 10:
 				pts.append(Vector2(0, -12) + Vector2.from_angle(PI + i * PI / 9.0) * 18.0)
@@ -881,57 +869,13 @@ func _draw() -> void:
 				var cc := Color(0.05, 0.05, 0.07, a) if pass_ == 0 else sc
 				draw_line(scarf[i] - gp, scarf[i + 1] - gp, cc, w)
 				draw_circle(scarf[i + 1] - gp, w * 0.5, cc)
-	var body := body_poly()
 	var flash := hurt_t > 0.0
-	var dark := Color(0.06, 0.06, 0.08, a)
-	# alone luminoso del colore del giocatore: sempre leggibile sul fondale
-	var halo := col; halo.a = 0.22 * a
-	draw_polyline(_closed(body), halo, 10.0, true)
-	# piedini
-	var on_floor := is_on_floor()
-	for sgn in [-1.0, 1.0]:
-		var ph := walk + (0.0 if sgn < 0.0 else PI)
-		var fp: Vector2
-		if on_floor:
-			fp = Vector2(sgn * 10.0 + sin(ph) * 9.0 * minf(1.0, absf(velocity.x) / RUN), 30.0 - maxf(0.0, cos(ph)) * 7.0 * minf(1.0, absf(velocity.x) / RUN))
-		else:
-			fp = Vector2(sgn * 9.0, 26.0 + clampf(velocity.y / 300.0, -2.0, 4.0))
-		_ellipse(fp, Vector2(8, 5), dark)
-		_ellipse(fp + Vector2(0, -1), Vector2(6.5, 3.5), _c(col.darkened(0.25), a, flash))
-	# corpo
-	draw_colored_polygon(body, _c(col.darkened(0.3), a, flash))
-	var hi := Geometry2D.offset_polygon(body, -4.0)
-	if hi.size() > 0:
-		var top := PackedVector2Array()
-		for p in hi[0]: top.append(p + Vector2(-1.5, -2.5))
-		draw_colored_polygon(top, _c(col, a, flash))
-	draw_polyline(_closed(body), _c(col.lightened(0.45), a, flash), 3.0, true)
-	# schermo-faccia
-	var sy := 4.0 if shape == "tri" else -6.0
-	var sc_c := xf(Vector2(facing * 3.0, sy)) + Vector2(0, -4)
-	var sw := 30.0 if shape != "tri" else 24.0
-	var sh := 20.0 if shape != "tri" else 17.0
-	var r := Rect2(sc_c - Vector2(sw, sh) * 0.5 * sq, Vector2(sw, sh) * sq)
-	_round_rect(r, 5.0, Color(0.04, 0.04, 0.06, a))
-	_round_rect(r.grow(-1.5), 4.0, Color(0.07, 0.08, 0.11, a))
-	_eyes(r, a)
-	# mano dietro
-	var back := xf(Vector2(-facing * 22.0, 6.0 + sin(walk) * 3.0)) + Vector2(0, -4)
-	draw_circle(back, 6.5, dark)
-	draw_circle(back, 5.0, _c(col.darkened(0.1), a, flash))
-	# cannone + mano davanti
-	var hp_ := hand_pos() - gp
-	var ang := aim.angle()
-	draw_set_transform(hp_, ang, Vector2(1, signf(aim.x) if absf(aim.x) > 0.01 else 1.0))
-	var kick := -recoil * 8.0
-	_round_rect(Rect2(Vector2(kick - 6, -7), Vector2(40, 14)), 5.0, Color(0.05, 0.05, 0.07, a))
-	_round_rect(Rect2(Vector2(kick - 4, -5), Vector2(36, 10)), 4.0, Color(0.24, 0.24, 0.28, a))
-	draw_rect(Rect2(Vector2(kick + 6, -5), Vector2(6, 10)), Color(col.r, col.g, col.b, a))
-	var mz := col.lightened(0.5); mz.a = a * (0.6 + recoil * 0.4)
-	draw_circle(Vector2(kick + 34, 0), 4.5, mz)
-	draw_set_transform(Vector2.ZERO)
-	draw_circle(hp_, 6.5, dark)
-	draw_circle(hp_, 5.0, _c(col.darkened(0.1), a, flash))
+	var m := mood if mood_t > 0.0 else ""
+	if hurt_t > 0.0: m = "hurt"
+	Robot.draw(self, Vector2.ZERO, 1.0, {"shape": shape, "col": col, "facing": facing, "walk": walk, "lean": lean,
+		"sq": sq, "aim": aim, "recoil": recoil, "on_floor": is_on_floor(), "vx": velocity.x, "vy": velocity.y,
+		"mood": m, "blink": blink > 0.0, "a": a, "flash": flash, "t": G.sim_time, "look": aim,
+		"hand": hand_pos() - global_position})
 	# scudo di parata
 	if parry_t > 0.0:
 		var SHIELD_R: float = S.shield_r

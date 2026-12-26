@@ -67,6 +67,13 @@ func chunk(poly: PackedVector2Array, p: Vector2, v: Vector2, av: float, c: Color
 	_add({"k": "chunk", "p": p, "v": v, "life": life, "c": c, "s": 1.0, "g": 2000.0, "drag": 0.4, "poly": poly,
 		"rot": randf() * TAU, "av": av, "bounce": 0.35, "glow": glow})
 
+## Un pezzo dipinto che vola via (testa, gambe, cannone...). w = larghezza a schermo.
+func part(tx: Texture2D, p: Vector2, v: Vector2, av: float, w: float, mod: Color, life: float) -> void:
+	if tx == null:
+		return
+	_add({"k": "tex", "p": p, "v": v, "life": life, "c": mod, "s": w / tx.get_width(), "g": 2000.0, "drag": 0.4, "tx": tx,
+		"rot": randf() * TAU, "av": av, "bounce": 0.4, "clink": true})
+
 func number(p: Vector2, val: int, c: Color, big: bool) -> void:
 	_add({"k": "num", "p": p + Vector2(randf_range(-12, 12), 0), "v": Vector2(randf_range(-60, 60), -420), "life": 0.85,
 		"c": c.lightened(0.35), "s": 46.0 if big else 36.0, "g": 900.0, "drag": 1.5, "txt": str(val)})
@@ -122,7 +129,7 @@ func _draw() -> void:
 				draw_line(p - tail, p, Color(c.r, c.g, c.b, (1.0 - k)), d.s, true)
 			"flash":
 				var e := 1.0 - k
-				draw_circle(p, d.s * (0.6 + 0.4 * k), Color(c.r, c.g, c.b, c.a * e * e))
+				draw_circle(p, d.s * (0.6 + 0.4 * k), Color(c.r, c.g, c.b, c.a * e * e * 0.65))
 			"ring":
 				var r: float = lerpf(d.s, d.s1, 1.0 - pow(1.0 - k, 3.0))
 				draw_arc(p, r, 0, TAU, 40, Color(c.r, c.g, c.b, c.a * (1.0 - k)), d.w * (1.0 - k * 0.6), true)
@@ -138,6 +145,12 @@ func _draw() -> void:
 				var a := 1.0 if k < 0.8 else (1.0 - k) / 0.2
 				draw_set_transform(p, d.rot)
 				draw_rect(Rect2(-4, -2, 8, 4), Color(c.r, c.g, c.b, a))
+				draw_set_transform(Vector2.ZERO)
+			"tex":
+				var a5 := 1.0 if k < 0.8 else (1.0 - k) / 0.2
+				var txx: Texture2D = d.tx
+				draw_set_transform(p, d.rot, Vector2(d.s, d.s))
+				draw_texture(txx, -txx.get_size() / 2, Color(c.r, c.g, c.b, a5))
 				draw_set_transform(Vector2.ZERO)
 			"chunk":
 				var a2 := 1.0 if k < 0.75 else (1.0 - k) / 0.25

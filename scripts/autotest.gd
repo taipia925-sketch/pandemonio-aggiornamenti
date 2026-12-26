@@ -45,6 +45,8 @@ func _ready() -> void:
 		"torture": call_deferred("_torture")
 		"video": pass
 		"worlds": call_deferred("_worlds")
+		"quick": call_deferred("_quick")
+		"beam": call_deferred("_beam")
 
 func L(s: String) -> void:
 	var line := "[%6.1fs] %s" % [f / 60.0, s]
@@ -381,6 +383,81 @@ func _torture() -> void:
 	get_tree().quit()
 
 # ===================================================================== foto dei mondi
+
+## Caso limite: raggio laser tra due personaggi che parano nello stesso istante (prima andava in ricorsione infinita).
+func _beam() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	main.round_n = 0
+	main.next_round(Maps.build(3, 0))
+	for fr in 200:
+		await get_tree().physics_frame
+	var a = main.players[0]
+	var b = main.players[1]
+	a.global_position = Vector2(500, 400); b.global_position = Vector2(900, 400)
+	await get_tree().physics_frame
+	for p in [a, b]:
+		p.invuln = 0.0; p.parry_t = 0.3; p.hp = p.max_hp
+	var bd: Dictionary = main.bullets.make(a, a.center(), Vector2(2000, 0), 20.0)
+	main.gadgets.beam(a, a.center() + Vector2(30, 0), Vector2.RIGHT, 20.0, 0, bd)
+	L("raggio tra due parate: completato, vita %d / %d" % [int(a.hp), int(b.hp)])
+	print("BEAM OK")
+	get_tree().quit()
+
+## Foto veloci per il controllo a occhio: titolo, un'arena per mondo in pieno combattimento, scelta carte.
+func _quick() -> void:
+	for fr in 50:
+		await get_tree().process_frame
+	shot("q_title")
+	main._stop_demo()
+	main.mode = "cpu"
+	main.conf.rounds = 99
+	main.slots = []
+	for i in 4:
+		main.slots.append({"dev": -10 - i, "shape": i % 4, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 4:
+		main._make_player(i)
+	var idxs := [2, 1, 4, 3, 0]
+	for w in 5:
+		var m: Dictionary = Maps.build(w, idxs[w])
+		main.round_n = 0
+		main.next_round(m)
+		for fr in 170:
+			await get_tree().physics_frame
+			for p in main.players:
+				p.invuln = 0.1 if p.hp > 30.0 else 0.5
+		shot("q_w%d" % w)
+	main.pick_p = main.players[0]
+	main.offer = ["esplosivo", "supernova", "fulmine", "buco_nero", "gomma"]
+	main.pick_sel = 1
+	main.pick_t = 2.0
+	main.pick_done = -1.0
+	main.pick_queue = []
+	main.state = "cards"
+	main.pick_p.ai = null
+	for fr in 20:
+		await get_tree().process_frame
+	shot("q_cards")
+	main.state = "match_end"
+	main.match_winner = main.players[1]
+	main.state_t = 2.0
+	for fr in 20:
+		await get_tree().process_frame
+	shot("q_end")
+	main.state = "pause"
+	main.pause_dev = main.players[0].dev
+	main.players[0].cards = ["esplosivo", "supernova", "gomma", "laser", "veleno"]
+	for fr in 10:
+		await get_tree().process_frame
+	shot("q_pause")
+	get_tree().quit()
 
 func _worlds(montage := false) -> void:
 	main._stop_demo()

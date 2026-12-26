@@ -8,7 +8,7 @@ const Maps := preload("res://scripts/maps.gd")
 const AIS := preload("res://scripts/ai.gd")
 const COLORS := [Color(1.0, 0.27, 0.66), Color(0.2, 0.82, 1.0), Color(1.0, 0.8, 0.22), Color(0.4, 1.0, 0.5), Color(0.72, 0.47, 1.0), Color(1.0, 0.5, 0.18)]
 const SHAPES := ["tri", "cube", "capsule", "hex"]
-const SHAPE_NAMES := {"tri": "Triangolo", "cube": "Cubo", "capsule": "Capsula", "hex": "Esagono"}
+const SHAPE_NAMES := {"tri": "Tivù", "cube": "Monitor", "capsule": "Oblò", "hex": "Esagono"}
 const MAXP := 4
 
 var state := "title"
@@ -125,7 +125,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--video")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--video")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
