@@ -275,7 +275,7 @@ func _lobby(S: Vector2, dim := false) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.04, 0.03, 0.06, 0.45))
 	var mode_name := {"duel": "DUELLO LOCALE", "cpu": "CONTRO LA CPU", "training": "ALLENAMENTO"}
 	txt(mode_name[main.mode], Vector2(S.x / 2, 110), 64, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
-	var sub := "Scegli testa e colore, poi premi START"
+	var sub := "Scegli personaggio e colore, poi premi START"
 	if main.mode == "duel":
 		sub = "Ogni giocatore preme un tasto sul suo joystick per entrare (fino a 4)"
 	txt(sub, Vector2(S.x / 2, 160), 26, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
@@ -307,12 +307,23 @@ func _lobby(S: Vector2, dim := false) -> void:
 		if dn.length() > 22: dn = dn.substr(0, 21) + "…"
 		txt(dn, Vector2(r.position.x + 24, r.position.y + 92), 19, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
 		_char_preview(Vector2(r.end.x - 75, r.position.y + 95), main.SHAPES[sl.shape], col, 1.0)
-		txt(main.SHAPE_NAMES[main.SHAPES[sl.shape]], Vector2(r.get_center().x, r.position.y + 190), 30, Color(1, 1, 1, 0.95))
+		txt(main.SHAPE_NAMES[main.SHAPES[sl.shape]], Vector2(r.get_center().x, r.position.y + 172), 30, Color(1, 1, 1, 0.95))
+		txt(Robot.QUIRK.get(main.SHAPES[sl.shape], ""), Vector2(r.get_center().x, r.position.y + 198), 19, Color(1, 1, 1, 0.6))
+		# tutti gli 8 personaggi, quello scelto evidenziato
+		var n: int = main.SHAPES.size()
+		var pw8 := minf(42.0, (r.size.x - 40.0) / n)
+		var cx0 := r.get_center().x - pw8 * n * 0.5
+		for k in n:
+			var cr := Rect2(Vector2(cx0 + k * pw8 + 2, r.position.y + 210), Vector2(pw8 - 4, pw8 + 4))
+			var on: bool = k == sl.shape
+			if on:
+				draw_rect(cr.grow(2), Color(col.r, col.g, col.b, 0.9), false, 3.0)
+			Robot.portrait(self, cr.get_center(), pw8 - 8, main.SHAPES[k], col, "", 1.0 if on else 0.4)
 		var st := Pads.style(sl.dev)
 		var x := r.position.x + 24
 		var y0 := r.end.y - 22
 		x += glyph(Vector2(x, y0 + 6), "reload", st, 26) + 6
-		x += txt("testa", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
+		x += txt("personaggio", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
 		x += glyph(Vector2(x, y0 + 6), "alt", st, 26) + 6
 		x += txt("colore", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
 		x += glyph(Vector2(x, y0 + 6), "back", st, 26) + 6

@@ -7,8 +7,9 @@ const Cards := preload("res://scripts/cards.gd")
 const Maps := preload("res://scripts/maps.gd")
 const AIS := preload("res://scripts/ai.gd")
 const COLORS := [Color(1.0, 0.27, 0.66), Color(0.2, 0.82, 1.0), Color(1.0, 0.8, 0.22), Color(0.4, 1.0, 0.5), Color(0.72, 0.47, 1.0), Color(1.0, 0.5, 0.18)]
-const SHAPES := ["tri", "cube", "capsule", "hex"]
-const SHAPE_NAMES := {"tri": "Tivù", "cube": "Monitor", "capsule": "Oblò", "hex": "Esagono"}
+const SHAPES := ["oliva", "broccolo", "uovo", "pomodoro", "wurstel", "patata", "fusillo", "raviolo"]
+const SHAPE_NAMES := {"oliva": "Oliva Ascolana", "broccolo": "Broccolo", "uovo": "Uovo al Tegamino", "pomodoro": "Pomodoro",
+	"wurstel": "Wurstel", "patata": "Patata", "fusillo": "Fusillo", "raviolo": "Raviolo"}
 const MAXP := 4
 
 var state := "title"
@@ -451,7 +452,7 @@ func _start_demo() -> void:
 	var cols := [c0, (c0 + 1 + rng.randi() % 5) % 6]
 	for i in 2:
 		var p := PlayerS.new()
-		p.setup(self, i, -10 - i, COLORS[cols[i]], SHAPES[rng.randi() % 4])
+		p.setup(self, i, -10 - i, COLORS[cols[i]], SHAPES[rng.randi() % SHAPES.size()])
 		p.ai = AIS.new(self, 2)
 		var ids := []
 		for k in 3:
@@ -748,7 +749,7 @@ func start_match() -> void:
 					if s != null: used.append(s.color)
 				var c := (i * 2 + 1) % COLORS.size()
 				while used.has(c): c = (c + 1) % COLORS.size()
-				slots[i] = {"dev": -10 - i, "shape": rng.randi() % 4, "color": c, "cpu": true, "lvl": conf.lvl}
+				slots[i] = {"dev": -10 - i, "shape": rng.randi() % SHAPES.size(), "color": c, "cpu": true, "lvl": conf.lvl}
 				need -= 1
 	_clear_players()
 	for i in MAXP:

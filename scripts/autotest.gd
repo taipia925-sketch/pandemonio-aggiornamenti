@@ -275,7 +275,7 @@ func _torture() -> void:
 	main.conf.rounds = 99
 	main.slots = []
 	for i in 4:
-		main.slots.append({"dev": -10 - i, "shape": i % 4, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": randi() % 8, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
@@ -426,7 +426,7 @@ func _quick() -> void:
 	main.conf.rounds = 99
 	main.slots = []
 	for i in 4:
-		main.slots.append({"dev": -10 - i, "shape": i % 4, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": i * 2, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
@@ -475,7 +475,7 @@ func _worlds(montage := false) -> void:
 	main.conf.rounds = 99
 	main.slots = []
 	for i in 4:
-		main.slots.append({"dev": -10 - i, "shape": i % 4, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": i * 2 + 1, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
@@ -640,7 +640,7 @@ func _balance() -> void:
 	main.end_enabled = true
 	main.slots = []
 	for i in 2:
-		main.slots.append({"dev": -10 - i, "shape": i, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": randi() % 8, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
 	for i in 2:
 		main._make_player(i)
@@ -852,7 +852,8 @@ func _mech() -> void:
 	ab = _mech_setup(["gas", "pallettoni"], []); me = ab[0]
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
-	me.aim = Vector2(-1, -0.45).normalized()     # sopra la cassa vicina
+	me.global_position = Vector2(900, 450); me.velocity = Vector2.ZERO; me.reset_physics_interpolation()
+	me.aim = Vector2(-1, -0.2).normalized()      # in aria, lontano dalle casse
 	me._shoot_once(false)
 	await _fly(150)
 	ck("concatena: gas + pallettoni -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())

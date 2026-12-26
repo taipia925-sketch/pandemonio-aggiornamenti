@@ -123,6 +123,11 @@ var mood_t := 0.0
 var scarf: Array[Vector2] = []
 var scarf_prev: Array[Vector2] = []
 var slide_fx := 0.0
+var alt_t := 0.0                 # mostra la posa speciale del personaggio
+var spin_t := 0.0                # fusillo: avvitamento nel doppio salto
+var air_t := 0.0
+var tumble := 0.0                # patata che rotola giù dai bordi / broccolo che cade di testa
+var fell_off := false
 var dance := 0.0
 
 func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
@@ -302,6 +307,10 @@ func step(dt: float) -> void:
 		var g: float = GRAV * S.grav * env.grav
 		if velocity.y > 0.0: g *= 1.15
 		var maxf_ := MAXFALL
+		if shape == "patata":
+			g *= 1.08                                # la più pesante
+		elif shape == "raviolo" and velocity.y > 0.0 and mv.y < 0.6:
+			g *= 0.7; maxf_ = 950.0                  # plana piatto
 		if mv.y > 0.6 and not on_floor:
 			g *= 1.4; maxf_ = 1900.0
 		if in_water:
@@ -351,6 +360,7 @@ func step(dt: float) -> void:
 			velocity.y = -S.jump_v
 			jumping = true; coyote = 0.0; jump_buf = 0.0
 			sq = Vector2(0.7, 1.35)
+			if shape == "wurstel": alt_t = 0.2
 			Sfx.play("jump", -4.0)
 			G.fx.dust(global_position + Vector2(0, FEET), 5, 0.0)
 		elif wall != 0:
@@ -367,6 +377,7 @@ func step(dt: float) -> void:
 			jumping = true; jump_buf = 0.0
 			sq = Vector2(0.75, 1.3)
 			Sfx.play("jump2", -4.0)
+			if shape == "fusillo": spin_t = 0.42
 			G.fx_add.ring(global_position + Vector2(0, FEET), 6.0, 40.0, col, 0.3, 4.0, 0.5)
 			trigger("jump")
 
@@ -428,6 +439,7 @@ func step(dt: float) -> void:
 	if on_floor and not was_floor and vy_before > 250.0:
 		var f := clampf(vy_before / 1500.0, 0.2, 1.0)
 		sq = Vector2(1.0 + 0.45 * f, 1.0 - 0.38 * f)
+		_land_quirk(vy_before)
 		G.fx.dust(global_position + Vector2(0, FEET), int(3 + 6 * f), 0.0)
 		Sfx.play("land", -10.0 + f * 6.0)
 	was_floor = on_floor
@@ -527,10 +539,11 @@ func _blink(off: Vector2) -> void:
 	G.fx_add.flash(center(), 60.0, Color(col.r, col.g, col.b, 0.8), 0.08)
 
 func muzzle() -> Vector2:
-	return hand_pos() + aim * (24.0 - recoil * 5.0)
+	return hand_pos() + aim * ((19.0 - recoil * 5.0) * RS)
 
 func hand_pos() -> Vector2:
-	return center() + Vector2(0, 1) + aim * 13.0
+	# la mano sta appena fuori dal corpo del personaggio (che ha larghezze diverse)
+	return center() + Vector2(0, 1) + aim * (Robot.width(shape) * 0.45 * RS + 3.0)
 
 func _start_reload() -> void:
 	reload_t = S.reload
@@ -842,14 +855,12 @@ func _revive() -> void:
 ## Il personaggio esplode nei suoi pezzi: testa, busto, gambe, braccio, cannone, bulloni.
 func explode(dir: Vector2) -> void:
 	var c := center()
-	var am := Robot.armor(col)
 	var up := Vector2(0, -1)
-	G.fx.part(Tex.t(Tex.head(shape)), c + Vector2(0, -14), dir * randf_range(350, 650) + up * randf_range(650, 900), randf_range(-14, 14), Robot.HEAD_W * RS, am, 3.5)
-	G.fx.part(Tex.t("torso"), c, dir * randf_range(250, 500) + up * randf_range(400, 700), randf_range(-10, 10), Robot.TORSO_W * RS, am, 3.5)
-	for k in 2:
-		G.fx.part(Tex.t("leg"), c + Vector2(-3 + k * 6, 11), Vector2.from_angle(randf() * TAU) * randf_range(300, 600) + up * 500.0, randf_range(-18, 18), 13.0 * RS, am, 3.2)
-	G.fx.part(Tex.t("arm"), c, Vector2.from_angle(randf() * TAU) * randf_range(350, 700) + up * 450.0, randf_range(-18, 18), Robot.ARM_W * RS, am, 3.2)
-	G.fx.part(Tex.t("gun"), c, -dir * 300.0 + up * 650.0, randf_range(-20, 20), Robot.GUN_W * RS, am, 3.5)
+	# il cibo vola via girando, nella sua posa buffa, e lascia briciole del suo colore
+	var alt_tx := Robot.tex(shape, true)
+	var w_alt: float = Robot.width(shape) * RS * (alt_tx.get_width() / float(Robot.tex(shape).get_width()))
+	G.fx.part(alt_tx, c, dir * randf_range(350, 600) + up * randf_range(650, 900), randf_range(-14, 14), w_alt, Color.WHITE, 3.5)
+	G.fx.shards(c, dir, 14, Robot.tone(shape))
 	G.fx.shards(c, dir, 10, Color(0.75, 0.76, 0.8))
 	G.fx_add.flash(c, 200.0, Color(1, 1, 1, 1), 0.18)
 	G.fx_add.ring(c, 20.0, 260.0, col, 0.5, 10.0, 1.0)
@@ -858,7 +869,49 @@ func explode(dir: Vector2) -> void:
 
 # =============================================================== animazione
 
+func _land_quirk(vy: float) -> void:
+	match shape:
+		"oliva":       # rimbalzo storto
+			velocity.x += randf_range(-1.0, 1.0) * 170.0
+			if vy > 600.0:
+				velocity.y = -vy * 0.22
+			alt_t = 0.22
+		"broccolo":    # atterra di testa
+			if air_t > 0.45 or tumble > 1.0:
+				alt_t = 0.3
+		"uovo":        # si spalma
+			if vy > 850.0:
+				alt_t = 0.45
+				sq = Vector2(1.25, 0.8)
+		"pomodoro":    # si schiaccia, gommoso
+			sq = Vector2(1.6, 0.5)
+			if vy > 700.0:
+				alt_t = 0.25
+		"wurstel":
+			alt_t = 0.2
+		"patata":      # rimbalzo goffo
+			if vy > 650.0:
+				velocity.y = -210.0
+				alt_t = 0.25
+	tumble = 0.0
+
 func _animate(dt: float, on_floor: bool, mv: Vector2) -> void:
+	alt_t -= dt
+	spin_t -= dt
+	if on_floor:
+		air_t = 0.0
+		fell_off = false
+		tumble = lerpf(tumble, 0.0, minf(1.0, dt * 20.0))
+	else:
+		if air_t == 0.0 and not jumping and velocity.y >= 0.0:
+			fell_off = true          # caduto da un bordo senza saltare
+		air_t += dt
+		if shape == "patata" and fell_off:
+			tumble += velocity.x * dt * 0.012 * facing + dt * 3.0
+		elif shape == "broccolo" and air_t > 0.3 and velocity.y > 250.0:
+			tumble = move_toward(tumble, PI, dt * 6.0)
+		elif shape == "raviolo" and velocity.y > 200.0:
+			tumble = sin(G.sim_time * 7.0) * 0.25
 	# molla per schiacciamento/allungamento
 	var f := (Vector2.ONE - sq) * 260.0 - sqv * 18.0
 	sqv += f * dt
@@ -956,7 +1009,7 @@ func _process(_d: float) -> void:
 	if outline:
 		outline.queue_redraw()
 
-const RS := 0.78                                 # il robot è disegnato un po' più grande della capsula
+const RS := 0.88                                 # il robot è disegnato un po' più grande della capsula
 const R_AT := Vector2(0, FEET - 32.0 * RS)       # i piedi restano a terra
 const OUTLINE_W := 2.6
 const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
@@ -981,7 +1034,7 @@ func _draw() -> void:
 		a = 0.45
 	var gp := global_position
 	# sciarpa (dietro il corpo): segmenti che si assottigliano
-	if scarf.size() > 1:
+	if false and scarf.size() > 1:
 		var sc := col.lightened(0.4); sc.a = a
 		var n := scarf.size()
 		for pass_ in 2:
@@ -996,7 +1049,7 @@ func _draw() -> void:
 	robot_opts = {"shape": shape, "col": col, "facing": facing, "walk": walk, "lean": lean,
 		"sq": sq, "aim": aim, "recoil": recoil, "on_floor": is_on_floor(), "vx": velocity.x, "vy": velocity.y,
 		"mood": m, "blink": blink > 0.0, "a": a, "flash": flash, "t": G.sim_time, "look": aim,
-		"hand": (hand_pos() - global_position - R_AT) / RS}
+		"hand": (hand_pos() - global_position - R_AT) / RS, "alt": _alt_pose(), "rot": _rot_pose()}
 	Robot.draw(self, R_AT, RS, robot_opts)
 	# scudo di parata
 	if parry_t > 0.0:
@@ -1018,6 +1071,22 @@ func _draw() -> void:
 		draw_arc(c, SHIELD_R + 6.0, -PI / 2, -PI / 2 + TAU * k, 32, Color(oc.r, oc.g, oc.b, 0.5), 2.0, true)
 	_status_fx(a)
 	_hud(a)
+
+func _alt_pose() -> bool:
+	if alt_t > 0.0:
+		return true
+	if not is_on_floor():
+		if shape == "raviolo" and velocity.y > 200.0: return true
+		if shape == "patata" and fell_off: return true
+		if shape == "wurstel" and absf(velocity.y) > 650.0: return true
+	return false
+
+func _rot_pose() -> float:
+	if spin_t > 0.0:
+		return (1.0 - spin_t / 0.42) * TAU * 2.0
+	if shape == "broccolo" and alt_t > 0.0:
+		return 0.0
+	return tumble
 
 func _status_fx(a: float) -> void:
 	var c := center() - global_position

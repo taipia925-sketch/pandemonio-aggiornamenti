@@ -1,30 +1,55 @@
 extends RefCounted
-## Il robottino dipinto, montato a pezzi (testa, busto, gambe, braccio, cannone) e animato a mano.
+## I personaggi: 8 cibi presi dal roster (assets/art/food), ognuno con una posa speciale (<id>_alt).
 ## Lo usano il personaggio in gioco, la scelta personaggi, il riepilogo e i ritratti dell'interfaccia.
-## Coordinate locali: (0,0) = centro del corpo, piedi a y = +32 (come la capsula di collisione).
+## Coordinate locali: (0,0) = centro del corpo, piedi a y = +32 (come prima, così il resto del gioco non cambia).
 
-const HEAD_W := 44.0      # larghezza della testa a schermo
-const TORSO_W := 30.0
-const LEG_H := 23.0
-const ARM_W := 19.0
-const GUN_W := 38.0
-const NECK_Y := -10.0
-const HIP_Y := 9.0
 const FEET_Y := 32.0
-const TINT := 0.62        # quanto il colore del giocatore tinge la corazza bianca
+const IDS := ["oliva", "broccolo", "uovo", "pomodoro", "wurstel", "patata", "fusillo", "raviolo"]
+const NAMES := {"oliva": "L'Oliva Ascolana", "broccolo": "Il Broccolo", "uovo": "L'Uovo al Tegamino", "pomodoro": "Il Pomodoro",
+	"wurstel": "Il Wurstel", "patata": "La Patata", "fusillo": "Il Fusillo", "raviolo": "Il Raviolo"}
+const QUIRK := {"oliva": "Rimbalza storta", "broccolo": "Atterra di testa", "uovo": "Si spalma se cade dall'alto",
+	"pomodoro": "Si schiaccia all'impatto", "wurstel": "Si piega a U", "patata": "Pesante e goffa",
+	"fusillo": "Ruota nel doppio salto", "raviolo": "Plana piatto"}
+## altezza a schermo (unità del personaggio) e colore della pelle (mani, schegge)
+const H := {"oliva": 68.0, "broccolo": 68.0, "uovo": 64.0, "pomodoro": 64.0, "wurstel": 76.0, "patata": 72.0, "fusillo": 74.0, "raviolo": 62.0}
+const TONE := {"oliva": Color(0.80, 0.52, 0.18), "broccolo": Color(0.45, 0.74, 0.30), "uovo": Color(0.98, 0.97, 0.93),
+	"pomodoro": Color(0.90, 0.22, 0.15), "wurstel": Color(0.92, 0.42, 0.42), "patata": Color(0.80, 0.67, 0.36),
+	"fusillo": Color(0.98, 0.80, 0.38), "raviolo": Color(0.97, 0.85, 0.50)}
+const OUTL := Color(0.16, 0.09, 0.05)
+# vecchie costanti usate altrove
+const HEAD_W := 44.0
+const TORSO_W := 30.0
+const ARM_W := 19.0
+const GUN_W := 30.0
 
-## Il colore della corazza per un giocatore.
 static func armor(col: Color) -> Color:
-	return Color(1, 1, 1).lerp(col, TINT).lightened(0.08)
+	return Color(1, 1, 1).lerp(col, 0.3)
 
-static func _xf(ci: CanvasItem, base: Transform2D, pos: Vector2, ang: float, s: Vector2, pivot: Vector2) -> void:
-	ci.draw_set_transform_matrix(base * Transform2D(ang, s, 0.0, pos) * Transform2D(0.0, -pivot))
+static func norm(shape: String) -> String:
+	return shape if H.has(shape) else "oliva"
 
-## Disegna il robot. o = opzioni:
+static func tex(shape: String, alt := false) -> Texture2D:
+	shape = norm(shape)
+	if alt:
+		var t: Texture2D = Tex.t("food/" + shape + "_alt")
+		if t != null:
+			return t
+	return Tex.t("food/" + shape)
+
+static func tone(shape: String) -> Color:
+	return TONE.get(norm(shape), Color(0.9, 0.7, 0.4))
+
+## Larghezza a schermo del personaggio (unità).
+static func width(shape: String) -> float:
+	var t := tex(shape)
+	return H[norm(shape)] * t.get_width() / t.get_height() if t else 50.0
+
+## Disegna il personaggio. o = opzioni:
 ##  shape, col, facing (+1/-1), walk, lean, sq (Vector2), aim (Vector2), recoil, on_floor, vx, vy,
-##  mood ("", "happy", "angry", "hurt", "dead"), blink (bool), a (alfa), flash (bool), t (tempo), gun (bool)
+##  mood, blink, a (alfa), flash (bool), t (tempo), gun (bool), hand (Vector2), alt (bool: posa speciale),
+##  rot (rotazione extra attorno al centro)
 static func draw(ci: CanvasItem, at: Vector2, sc: float, o: Dictionary) -> void:
-	var shape: String = o.get("shape", "tri")
+	var shape := norm(o.get("shape", "oliva"))
 	var col: Color = o.get("col", Color(1, 0.3, 0.6))
 	var facing: float = o.get("facing", 1.0)
 	var walk: float = o.get("walk", 0.0)
@@ -35,127 +60,79 @@ static func draw(ci: CanvasItem, at: Vector2, sc: float, o: Dictionary) -> void:
 	var flash: bool = o.get("flash", false)
 	var on_floor: bool = o.get("on_floor", true)
 	var vx: float = o.get("vx", 0.0)
-	var vy: float = o.get("vy", 0.0)
 	var tt: float = o.get("t", 0.0)
-	var am := armor(col)
-	am.a = a
+	var alt: bool = o.get("alt", false)
+	var rot: float = o.get("rot", 0.0)
+	var mod := Color(1, 1, 1, a)
 	if flash:
-		am = Color(3, 3, 3, a)
-	var back_m := Color(am.r * 0.72, am.g * 0.72, am.b * 0.78, a)
-	var pivot := Vector2(0, FEET_Y)
-	var base := Transform2D(0.0, at) * Transform2D(0.0, Vector2.ONE * sc, 0.0, Vector2.ZERO) \
-		* Transform2D(lean, Vector2(facing * sq.x, sq.y), 0.0, pivot) * Transform2D(0.0, -pivot)
-	var spd := clampf(absf(vx) / 560.0, 0.0, 1.0)
-	var bob := -absf(sin(walk)) * 2.2 * spd if on_floor else 0.0
-	# --- gambe (dietro il busto)
-	var leg: Texture2D = Tex.t("leg")
-	var ls := LEG_H / leg.get_height()
-	var la := [0.0, 0.0]
-	if on_floor:
-		la = [sin(walk) * 0.55 * spd, -sin(walk) * 0.55 * spd]
-	else:
-		var k := clampf(vy / 900.0, -1.0, 1.0)
-		la = [-0.45 + k * 0.2, 0.35 - k * 0.15]
-	var lpiv := Vector2(leg.get_width() * 0.42, leg.get_height() * 0.05)
-	_xf(ci, base, Vector2(-5, HIP_Y + bob * 0.3), la[1], Vector2(ls, ls), lpiv)
-	ci.draw_texture(leg, Vector2.ZERO, back_m)
-	_xf(ci, base, Vector2(5, HIP_Y + bob * 0.3), la[0], Vector2(ls, ls), lpiv)
-	ci.draw_texture(leg, Vector2.ZERO, am)
-	# --- braccio dietro
-	var arm: Texture2D = Tex.t("arm")
-	var as_ := ARM_W / arm.get_width()
-	var swing := 0.7 + (sin(walk + PI) * 0.5 * spd if on_floor else -0.6)
-	_xf(ci, base, Vector2(-6, -4 + bob), swing, Vector2(as_, as_), Vector2(arm.get_width() * 0.12, arm.get_height() * 0.18))
-	ci.draw_texture(arm, Vector2.ZERO, back_m)
-	# --- busto
-	var torso: Texture2D = Tex.t("torso")
-	var ts := TORSO_W / torso.get_width()
-	_xf(ci, base, Vector2(0, 2 + bob), 0.0, Vector2(ts, ts), torso.get_size() / 2)
-	ci.draw_texture(torso, Vector2.ZERO, am)
-	# --- testa
-	var hn: String = Tex.head(shape)
-	var head: Texture2D = Tex.t(hn)
-	var hm: Dictionary = Tex.m(hn)
-	var hs := HEAD_W / 337.0
-	var hb: float = hm.get("bottom", head.get_height())
-	var tilt := sin(tt * 2.2) * 0.03 + (aim.y * 0.12 * facing if o.has("aim") else 0.0)
-	var hpos := Vector2(1, NECK_Y + 3 + bob * 1.3)
-	var hpiv := Vector2(head.get_width() * 0.5, hb)
-	_xf(ci, base, hpos, tilt, Vector2(hs, hs), hpiv)
-	ci.draw_texture(head, Vector2.ZERO, am)
-	# faccia sullo schermo (stessa trasformazione della testa)
-	var scr: Array = hm.get("screen", [head.get_width() * 0.5, head.get_height() * 0.35, head.get_width() * 0.9, head.get_height() * 0.8])
-	var sr := Rect2(Vector2(scr[0], scr[1]), Vector2(scr[2] - scr[0], scr[3] - scr[1]))
-	_face(ci, sr, col, o, a)
-	# --- cannone e mano (davanti, ruota con la mira; non segue lo specchio del corpo)
+		mod = Color(3, 3, 3, a)
+	var body := tex(shape, alt)
+	var main_t := tex(shape)
+	if body == null or main_t == null:
+		return
+	var px: float = H[shape] / main_t.get_height()      # unità per pixel (uguale per la posa speciale)
+	var sz := body.get_size() * px
+	var spd := clampf(absf(vx) / 520.0, 0.0, 1.0)
+	var wad := 0.0
+	var bob := 0.0
+	if on_floor and not alt:
+		wad = sin(walk) * 0.11 * spd
+		bob = -absf(sin(walk)) * 3.0 * spd
+	# respiro da fermo
+	var br := 1.0 + sin(tt * 2.4) * 0.018 * (1.0 - spd)
+	var feet := Vector2(0, FEET_Y)
+	var mid := Vector2(0, FEET_Y - sz.y * 0.5)
+	var base := Transform2D(0.0, at) * Transform2D(0.0, Vector2.ONE * sc, 0.0, Vector2.ZERO)
+	var xf := base * Transform2D(lean + wad, Vector2(facing * sq.x / br, sq.y * br), 0.0, feet + Vector2(0, bob)) * Transform2D(0.0, -feet)
+	if rot != 0.0:
+		xf = xf * Transform2D(rot * facing, mid) * Transform2D(0.0, -mid)
+	ci.draw_set_transform_matrix(xf)
+	ci.draw_texture_rect(body, Rect2(Vector2(-sz.x * 0.5, FEET_Y - sz.y), sz), false, mod)
+	# --- pistola e mano (davanti, ruotano con la mira; non seguono lo specchio del corpo)
 	if o.get("gun", true):
-		var gun: Texture2D = Tex.t("gun")
-		var gs := GUN_W / gun.get_width()
-		var hand: Vector2 = o.get("hand", Vector2(0, -2) + aim * 22.0)
-		var flip := aim.x < -0.01
-		var kick: float = -o.get("recoil", 0.0) * 8.0
-		var grip := Vector2(gun.get_width() * 0.27, gun.get_height() * 0.62)
-		var g := Transform2D(0.0, at) * Transform2D(0.0, Vector2.ONE * sc, 0.0, Vector2.ZERO) \
-			* Transform2D(aim.angle(), Vector2(gs, gs * (-1.0 if flip else 1.0)), 0.0, hand + aim * kick)
-		ci.draw_set_transform_matrix(g * Transform2D(0.0, -grip))
-		ci.draw_texture(gun, Vector2.ZERO, am)
+		var hand: Vector2 = o.get("hand", Vector2(0, FEET_Y - H[shape] * 0.5 + 1.0) + aim * (width(shape) * 0.45 + 3.0))
+		var kick: float = -o.get("recoil", 0.0) * 6.0
+		var flip := -1.0 if aim.x < -0.01 else 1.0
+		var g := base * Transform2D(aim.angle(), Vector2(1.0, flip), 0.0, hand + aim * kick)
 		ci.draw_set_transform_matrix(g)
-		# pugno sull'impugnatura
-		var fist := Vector2(gun.get_width() * 0.02, gun.get_height() * 0.06) / 1.0
-		ci.draw_circle(fist, 52.0, Color(0.08, 0.08, 0.1, a))
-		ci.draw_circle(fist + Vector2(-4, -6), 42.0, Color(0.34, 0.35, 0.38, a))
-		ci.draw_circle(fist + Vector2(-10, -14), 18.0, Color(0.55, 0.56, 0.6, a))
-		# bocca del cannone che si illumina col colore del giocatore
-		var mz := col.lightened(0.45)
-		mz.a = a * (0.55 + o.get("recoil", 0.0) * 0.45)
-		ci.draw_circle(Vector2(gun.get_width() * 0.73, -gun.get_height() * 0.22), 26.0, mz)
+		_gun(ci, a, col, o.get("recoil", 0.0), flash)
+		# manina
+		var tc: Color = tone(shape)
+		tc.a = a
+		ci.draw_circle(Vector2(0, 2), 5.2, Color(OUTL.r, OUTL.g, OUTL.b, a))
+		ci.draw_circle(Vector2(0, 2), 3.9, Color(3, 3, 3, a) if flash else tc)
 	ci.draw_set_transform(Vector2.ZERO)
 
-## Gli occhi sullo schermo nero della testa, nel colore del giocatore. r è nelle coordinate della texture.
-static func _face(ci: CanvasItem, r: Rect2, col: Color, o: Dictionary, a: float) -> void:
-	var ec := col.lightened(0.55)
-	ec.a = a
-	var glow := col
-	glow.a = 0.22 * a
-	ci.draw_rect(r.grow(-r.size.x * 0.08), glow)
-	var mood: String = o.get("mood", "")
-	var look: Vector2 = o.get("look", Vector2.ZERO) * r.size.x * 0.06
-	var c := r.get_center() + look + Vector2(r.size.x * 0.02, -r.size.y * 0.04)
-	var gap := r.size.x * 0.2
-	var u := r.size.x * 0.07     # unità di "pixel" della faccia
-	var lw := u * 1.15
-	for sgn in [-1.0, 1.0]:
-		var e := c + Vector2(sgn * gap, 0)
-		match mood:
-			"hurt", "dead":
-				ci.draw_line(e + Vector2(-u * 1.6, -u * 1.6), e + Vector2(u * 1.6, u * 1.6), ec, lw)
-				ci.draw_line(e + Vector2(-u * 1.6, u * 1.6), e + Vector2(u * 1.6, -u * 1.6), ec, lw)
-			"happy":
-				ci.draw_polyline(PackedVector2Array([e + Vector2(-u * 1.8, u * 0.9), e + Vector2(0, -u * 1.2), e + Vector2(u * 1.8, u * 0.9)]), ec, lw)
-			"angry":
-				ci.draw_rect(Rect2(e - Vector2(u * 1.3, u * 0.6), Vector2(u * 2.6, u * 2.2)), ec)
-				ci.draw_line(e + Vector2(-u * 2.0, -u * (1.9 + sgn * 0.9)), e + Vector2(u * 2.0, -u * (1.9 - sgn * 0.9)), ec, lw)
-			_:
-				if o.get("blink", false):
-					ci.draw_line(e + Vector2(-u * 1.5, 0), e + Vector2(u * 1.5, 0), ec, lw)
-				else:
-					ci.draw_rect(Rect2(e - Vector2(u * 1.2, u * 2.0), Vector2(u * 2.4, u * 4.0)), ec)
-	if mood == "happy":
-		ci.draw_polyline(PackedVector2Array([c + Vector2(-u * 1.5, u * 2.6), c + Vector2(0, u * 3.6), c + Vector2(u * 1.5, u * 2.6)]), ec, lw * 0.8)
-	# riflesso del vetro
-	ci.draw_line(r.position + Vector2(r.size.x * 0.18, r.size.y * 0.12), r.position + Vector2(r.size.x * 0.42, r.size.y * 0.12), Color(1, 1, 1, 0.18 * a), u * 0.8)
+## Pistola grigia da cartone (origine = impugnatura, canna verso +x).
+static func _gun(ci: CanvasItem, a: float, col: Color, recoil: float, flash: bool) -> void:
+	var ol := Color(OUTL.r, OUTL.g, OUTL.b, a)
+	var metal := Color(0.56, 0.58, 0.64, a) if not flash else Color(3, 3, 3, a)
+	var dark := Color(0.36, 0.38, 0.44, a)
+	var slide := PackedVector2Array([Vector2(-3, -7), Vector2(17, -7), Vector2(17, -1.5), Vector2(-3, -1.5)])
+	var grip := PackedVector2Array([Vector2(-3, -2), Vector2(3.5, -2), Vector2(2, 7), Vector2(-4.5, 7)])
+	for poly in [grip, slide]:
+		var big := PackedVector2Array()
+		var c := Vector2.ZERO
+		for p in poly: c += p
+		c /= poly.size()
+		for p in poly: big.append(p + (p - c).normalized() * 1.6)
+		ci.draw_colored_polygon(big, ol)
+	ci.draw_colored_polygon(grip, dark)
+	ci.draw_colored_polygon(slide, metal)
+	ci.draw_line(Vector2(-1, -5.5), Vector2(14, -5.5), Color(1, 1, 1, 0.35 * a), 1.2)
+	# bocca che si illumina col colore del giocatore
+	var mz := col.lightened(0.4)
+	mz.a = a * (0.5 + recoil * 0.5)
+	ci.draw_circle(Vector2(18, -4.2), 2.6 + recoil * 2.0, mz)
 
-## Solo la testa con la faccia (ritratti nell'interfaccia). c = centro, w = larghezza.
+## Il personaggio intero dentro un riquadro (ritratti nell'interfaccia). c = centro, w = larghezza.
 static func portrait(ci: CanvasItem, c: Vector2, w: float, shape: String, col: Color, mood := "", a := 1.0, blink := false) -> void:
-	var hn: String = Tex.head(shape)
-	var head: Texture2D = Tex.t(hn)
-	var hm: Dictionary = Tex.m(hn)
-	var s := w / head.get_width()
-	var am := armor(col)
-	am.a = a
-	var tr := Transform2D(0.0, Vector2(s, s), 0.0, c) * Transform2D(0.0, -head.get_size() / 2)
-	ci.draw_set_transform_matrix(tr)
-	ci.draw_texture(head, Vector2.ZERO, am)
-	var scr: Array = hm.get("screen", [0, 0, 10, 10])
-	_face(ci, Rect2(Vector2(scr[0], scr[1]), Vector2(scr[2] - scr[0], scr[3] - scr[1])), col, {"mood": mood, "blink": blink}, a)
-	ci.draw_set_transform(Vector2.ZERO)
+	var t := tex(shape, mood == "dead")
+	if t == null:
+		return
+	var mod := Color(1, 1, 1, a)
+	if mood == "dead":
+		mod = Color(0.55, 0.55, 0.6, a)
+	elif mood == "hurt":
+		mod = Color(1.6, 1.3, 1.3, a)
+	Tex.draw_fit(ci, t, Rect2(c - Vector2(w, w) * 0.55, Vector2(w, w) * 1.1), mod, false)
