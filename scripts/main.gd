@@ -366,6 +366,8 @@ func on_death(victim: Node, from: Node) -> void:
 		from.st_kills += 1
 		from.mood = "happy"
 		from.mood_t = 1.2
+		if from.alive:
+			from.trigger("kill", {"pos": victim.center()})
 	if demo or mode == "training" or state != "play":
 		return
 	var live := players.filter(func(p): return p.is_live())
@@ -406,6 +408,9 @@ func hit_target(t: Dictionary, b: Dictionary) -> void:
 	if t.hp <= 0.0:
 		t.dead = 2.0
 		targets_hit += 1
+		# in allenamento anche i bersagli fanno partire «quando elimini» (Bottino, Mietitore), così si possono provare
+		if is_instance_valid(b.owner) and b.owner.alive:
+			b.owner.trigger("kill", {"pos": t.pos})
 		for k in 6:
 			var poly := PackedVector2Array()
 			for a in 5:
@@ -569,12 +574,13 @@ func _lobby() -> void:
 					return
 			continue
 		var sl: Dictionary = slots[si]
-		if Pads.pressed(dev, "left") or Pads.pressed(dev, "right"):
-			sl.shape = (sl.shape + (1 if Pads.pressed(dev, "right") else -1) + SHAPES.size()) % SHAPES.size()
+		# testa con Ricarica e colore con Su: muovendosi nella stanza di prova non cambia più nulla per sbaglio
+		if Pads.pressed(dev, "reload"):
+			sl.shape = (sl.shape + 1) % SHAPES.size()
 			Sfx.play("ui_move", -4.0)
 			_sync_lobby_players()
-		if Pads.pressed(dev, "up") or Pads.pressed(dev, "down"):
-			var d := 1 if Pads.pressed(dev, "down") else -1
+		if Pads.pressed(dev, "alt"):
+			var d := 1
 			var used := []
 			for s in slots:
 				if s != null and s != sl: used.append(s.color)
@@ -584,10 +590,12 @@ func _lobby() -> void:
 				sl.color = (sl.color + d + COLORS.size()) % COLORS.size(); g += 1
 			Sfx.play("ui_move", -4.0)
 			_sync_lobby_players()
-		if Pads.pressed(dev, "alt") and dev != Pads.KB:
-			_wizard_begin(dev, "lobby")
-			return
-		if Pads.pressed(dev, "back"):
+		# per uscire si tiene premuto Indietro: sui joystick B è anche lo Scatto, e provando lo scatto si usciva
+		if Pads.held(dev, "back"):
+			sl.back_t = sl.get("back_t", 0.0) + get_physics_process_delta_time()
+		else:
+			sl.back_t = 0.0
+		if sl.back_t > 0.6:
 			slots[si] = null
 			Sfx.play("ui_back", -3.0)
 			_sync_lobby_players()
@@ -626,12 +634,22 @@ func _to_lobby() -> void:
 
 ## In lobby i personaggi scelti stanno già nella stanza e si possono provare.
 func _sync_lobby_players() -> void:
+	# chi era già nella stanza resta dov'era (prima tornavano tutti al via a ogni cambio di testa o colore)
+	var keep := {}
+	for p in players:
+		if p.alive:
+			keep[p.idx] = [p.global_position, p.velocity, p.facing]
 	_clear_players()
 	for i in MAXP:
 		if slots[i] == null or slots[i].cpu:
 			continue
 		var p := _make_player(i)
 		p.spawn_at(world.data.spawns[i % world.data.spawns.size()])
+		if keep.has(i):
+			p.global_position = keep[i][0]
+			p.velocity = keep[i][1]
+			p.facing = keep[i][2]
+			p.reset_physics_interpolation()
 
 func _make_player(i: int) -> Node:
 	var sl: Dictionary = slots[i]
@@ -660,6 +678,13 @@ func setup_items() -> Array:
 	return items
 
 func _setup() -> void:
+	# comanda chiunque sia in partita, non solo chi ha premuto START (se quel joystick si scollega non si resta bloccati)
+	for dv in devices():
+		if _slot_of(dv) >= 0 and dv != menu_dev:
+			for act in ["up", "down", "left", "right", "ok", "back", "start", "enter"]:
+				if Pads.pressed(dv, act):
+					menu_dev = dv
+					break
 	var d := menu_dev
 	var items := setup_items()
 	if Pads.pressed(d, "up"):
@@ -998,7 +1023,8 @@ func _settings_menu(d: int, in_game: bool) -> void:
 		"nocards":
 			if ok:
 				for q in players:
-					q.apply_cards([]); q.hp = q.max_hp; q.ammo = int(q.S.mag)
+					q.apply_cards([]); q.hp = q.max_hp; q.ammo = int(q.S.mag); q.echo_q.clear()
+				gadgets.clear()       # via anche torrette, mine, nubi e sfere rimaste in campo
 				toast("Carte tolte"); Sfx.play("ui_back", -4.0)
 		"remap":
 			if ok: _wizard_begin(d, "pause" if in_game else "options")

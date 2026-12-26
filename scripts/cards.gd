@@ -1,5 +1,7 @@
 extends RefCounted
-## Le 66 carte di Pandemonio (26 comuni, 22 rare, 13 epiche, 5 leggendarie) e le 12 combo segrete.
+## Le 81 carte di Pandemonio e le 12 combo segrete.
+## Molte carte sono effetti "QUANDO...": quando pari, ricarichi, scatti, salti in aria, colpisci, ti colpiscono, elimini.
+## Ogni copia di una carta ripete il suo effetto; le carte Eco (e Risonanza) ripetono TUTTI gli effetti di quell'evento.
 ## Ogni carta cambia le statistiche del personaggio ("+" somma, "*" moltiplica, "=" imposta) e/o
 ## accende un effetto speciale (statistiche-interruttore come "explode", "mines", "laser"...).
 
@@ -22,7 +24,55 @@ const BASE := {
 	"wave": 0.0, "frag": 0.0, "chain": 0.0, "smart_bounce": 0.0, "jetpack": 0.0,
 	"well": 0.0, "turret": 0.0, "blink": 0.0, "orbs": 0.0, "second_life": 0.0, "rain": 0.0, "laser": 0.0,
 	"rage": 0.0, "grenade": 0.0, "repel": 0.0, "chaos": 0.0, "nova": 0.0, "phoenix": 0.0, "sight": 0.0,
+	# effetti "QUANDO..." nuovi e carte Eco
+	"gas": 0.0, "corona": 0.0, "fire_trail": 0.0, "heal_reload": 0.0, "spikes": 0.0, "static_hit": 0.0,
+	"loot": 0.0, "reaper": 0.0, "tesla": 0.0,
+	"eco_parry": 0.0, "eco_reload": 0.0, "eco_dash": 0.0, "eco_jump": 0.0, "eco_hurt": 0.0, "resonance": 0.0,
 }
+
+## Eventi e gli effetti che scatenano (chiavi di S: il valore è il numero di copie della carta).
+const TRIG := {
+	"parry": ["turret", "nova", "counter", "gas", "corona"],
+	"reload": ["mines", "grenade", "heal_reload", "tesla"],
+	"jump": ["blast_jump"],
+	"dash": ["fire_trail"],
+	"hurt": ["spikes", "adren"],
+	"hit": ["static_hit"],
+	"kill": ["loot", "reaper"],
+}
+## Le carte Eco: quante volte in più si ripetono gli effetti di un evento.
+const ECHO := {"parry": "eco_parry", "reload": "eco_reload", "dash": "eco_dash", "jump": "eco_jump", "hurt": "eco_hurt", "hit": "eco_hurt"}
+const EV_NAME := {"parry": "Quando pari", "reload": "Quando ricarichi", "jump": "Quando salti in aria", "dash": "Quando scatti",
+	"hurt": "Quando ti colpiscono", "hit": "Quando colpisci", "kill": "Quando elimini"}
+
+## Quante volte partono gli effetti di un evento con queste statistiche.
+static func reps(S: Dictionary, ev: String) -> int:
+	return 1 + int(S.get(ECHO.get(ev, ""), 0.0)) + int(S.resonance)
+
+## L'evento che fa scattare la carta ("" se non è una carta "QUANDO...").
+static func trig_of(id: String) -> String:
+	var c := by_id(id)
+	if c.is_empty():
+		return ""
+	for ev in TRIG:
+		for k in TRIG[ev]:
+			if (c[4] as Dictionary).has(k):
+				return ev
+	return ""
+
+## Gli eventi ripetuti da una carta Eco.
+static func echo_of(id: String) -> Array:
+	var c := by_id(id)
+	if c.is_empty():
+		return []
+	var m: Dictionary = c[4]
+	if m.has("resonance"):
+		return TRIG.keys()
+	var out := []
+	for ev in ECHO:
+		if m.has(ECHO[ev]):
+			out.append(ev)
+	return out
 
 # [id, nome, rarità, icona, modifiche, descrizione dell'effetto speciale]
 const LIST := [
@@ -53,6 +103,7 @@ const LIST := [
 	["mira_fissa", "Mira Fissa", 0, "line", {"bgrav": ["*", 0.0], "bullet_v": ["*", 1.1]}, "I colpi vanno dritti, senza cadere"],
 	["fortuna", "Quadrifoglio", 0, "clover", {"crit": ["+", 0.25]}, "Un colpo su 4 è critico: danno x2"],
 	["adrenalina", "Adrenalina", 0, "pulse", {"adren": ["+", 1]}, "Quando ti colpiscono: +30% velocità e cadenza per 2 s"],
+	["cura_ricarica", "Ricarica Curativa", 0, "plus", {"heal_reload": ["+", 1]}, "Quando ricarichi: +15 vita"],
 	# ------------------------------------------------------------------ RARE (22)
 	["pallettoni", "Pallettoni", 1, "shotgun", {"pellets": ["+", 3], "spread": ["+", 0.22], "dmg": ["*", 0.45], "bullet_v": ["*", 0.9]}, "Spari 4 colpi a ventaglio"],
 	["cercatore", "Cercatore", 1, "eye", {"homing": ["+", 2.6]}, "I colpi inseguono il nemico"],
@@ -62,10 +113,10 @@ const LIST := [
 	["sanguisuga", "Sanguisuga", 1, "fang", {"lifesteal": ["+", 0.35]}, ""],
 	["spettro", "Spettro", 1, "ghost2", {"pierce_walls": ["+", 1], "dmg": ["*", 0.8]}, "I colpi attraversano i muri"],
 	["boomerang", "Boomerang", 1, "boomerang", {"boomerang": ["+", 1], "dmg": ["*", 1.1]}, "I colpi tornano indietro"],
-	["mine", "Mine", 1, "mine", {"mines": ["+", 1]}, "Ricaricando lasci una mina (60 danni)"],
+	["mine", "Mine", 1, "mine", {"mines": ["+", 1]}, "Quando ricarichi: lasci una mina (60 danni)"],
 	["specchio", "Specchio", 1, "mirror", {"mirror": ["+", 1]}, "La parata rimanda indietro i colpi, triplicati"],
-	["contrattacco", "Contrattacco", 1, "counter", {"counter": ["+", 1]}, "Dopo una parata: caricatore pieno e 3 colpi x1,5"],
-	["salto_bomba", "Salto Bomba", 1, "blastjump", {"blast_jump": ["+", 1]}, "Il salto in aria esplode sotto di te"],
+	["contrattacco", "Contrattacco", 1, "counter", {"counter": ["+", 1]}, "Quando pari: caricatore pieno e 3 colpi x1,5"],
+	["salto_bomba", "Salto Bomba", 1, "blastjump", {"blast_jump": ["+", 1]}, "Quando salti in aria: esplodi sotto di te"],
 	["scatto_lama", "Scatto Tagliente", 1, "blade", {"dash_blade": ["+", 45]}, "Lo scatto taglia chi attraversi: 45 danni"],
 	["elastico", "Elastico", 1, "bounce2", {"bounces": ["+", 3], "elastic": ["+", 1]}, "Ogni rimbalzo: +20% danno"],
 	["accelera", "Proiettile Turbo", 1, "rocket", {"accel": ["+", 1], "dmg": ["*", 1.2]}, "I colpi partono lenti e accelerano"],
@@ -76,11 +127,20 @@ const LIST := [
 	["rimbalzo_furbo", "Rimbalzo Furbo", 1, "target", {"bounces": ["+", 1], "smart_bounce": ["+", 1]}, "Dopo il rimbalzo il colpo punta il nemico"],
 	["raffica", "Raffica", 1, "burst", {"burst": ["+", 2], "dmg": ["*", 0.55]}, "Ogni colpo è una raffica di 3"],
 	["jetpack", "Jetpack", 1, "jet", {"jetpack": ["+", 0.8]}, "Tieni premuto Salto in aria per volare"],
+	["gas", "Bolla di Gas", 1, "drop", {"gas": ["+", 1]}, "Quando pari: nube tossica, 45 danni in 3 s"],
+	["scia_fuoco", "Scia di Fuoco", 1, "flame", {"fire_trail": ["+", 1]}, "Quando scatti: lasci una scia di fiamme"],
+	["spine", "Spine", 1, "shards", {"spikes": ["+", 1]}, "Quando ti colpiscono: spari 5 colpi tutt'intorno"],
+	["scarica", "Scarica Statica", 1, "bolt", {"static_hit": ["+", 1]}, "Quando colpisci: scossa di 15 a lui e a chi è vicino"],
+	["bottino", "Bottino", 1, "plus", {"loot": ["+", 1]}, "Quando elimini: +50 vita e caricatore pieno"],
+	["eco_parata", "Eco della Parata", 1, "shield", {"eco_parry": ["+", 1]}, "Gli effetti «Quando pari» partono una volta in più"],
+	["eco_ricarica", "Doppia Ricarica", 1, "mag", {"eco_reload": ["+", 1]}, "Gli effetti «Quando ricarichi» partono una volta in più"],
+	["eco_scatto", "Eco dello Scatto", 1, "dash", {"eco_dash": ["+", 1]}, "Gli effetti «Quando scatti» partono una volta in più"],
+	["eco_salto", "Eco del Salto", 1, "spring", {"eco_jump": ["+", 1], "air_jumps": ["+", 1]}, "Gli effetti «Quando salti in aria» partono una volta in più"],
 	# ------------------------------------------------------------------ EPICHE (13)
 	["buco_nero", "Buco Nero", 2, "hole", {"well": ["+", 1], "fire_cd": ["*", 1.3]}, "L'impatto apre un vortice che risucchia tutto"],
 	["mitragliatrice", "Mitragliatrice", 2, "minigun", {"mag": ["=", 24], "fire_cd": ["*", 0.3], "dmg": ["*", 0.3], "spread": ["+", 0.08], "reload": ["*", 1.6]}, ""],
 	["cecchino", "Cecchino", 2, "scope", {"dmg": ["*", 2.0], "bullet_v": ["*", 2.2], "mag": ["=", 1], "reload": ["*", 1.3], "bgrav": ["*", 0.0], "sight": ["+", 1]}, "Mirino laser"],
-	["torretta", "Torretta", 2, "turret", {"turret": ["+", 1]}, "La parata piazza una torretta che spara per 5 s"],
+	["torretta", "Torretta", 2, "turret", {"turret": ["+", 1]}, "Quando pari: piazzi una torretta che spara per 5 s"],
 	["teletrasporto", "Teletrasporto", 2, "portal", {"blink": ["+", 290], "dash_cd": ["*", 1.2]}, "Lo scatto ti teletrasporta, anche oltre i muri"],
 	["orbite", "Satelliti", 2, "orbit", {"orbs": ["+", 3]}, "3 sfere ti girano intorno: bloccano i colpi e feriscono"],
 	["seconda_vita", "Seconda Vita", 2, "cross", {"second_life": ["+", 1]}, "Una volta per round torni in vita col 40%"],
@@ -88,14 +148,19 @@ const LIST := [
 	["laser", "Raggio", 2, "laser", {"laser": ["+", 1], "dmg": ["*", 0.8], "fire_cd": ["*", 1.6]}, "Spari raggi istantanei che rimbalzano"],
 	["ira", "Ira", 2, "flame", {"rage": ["+", 1]}, "Sotto il 40% di vita: danno x1,6 e cadenza +50%"],
 	["caos", "Caos Rimbalzante", 2, "chaos", {"bounces": ["+", 8], "life": ["+", 2.0], "dmg": ["*", 0.7]}, "8 rimbalzi in più"],
-	["granate", "Granate", 2, "grenade", {"grenade": ["+", 1]}, "Ricaricando lanci una granata (75 danni)"],
+	["granate", "Granate", 2, "grenade", {"grenade": ["+", 1]}, "Quando ricarichi: lanci una granata (75 danni)"],
 	["magnete", "Repulsore", 2, "magnet", {"repel": ["+", 1]}, "I colpi nemici vicini vengono deviati"],
+	["corona", "Corona di Colpi", 2, "burst", {"corona": ["+", 1]}, "Quando pari: 6 colpi tutt'intorno con i tuoi effetti"],
+	["mietitore", "Mietitore", 2, "ghost2", {"reaper": ["+", 1]}, "Quando elimini: il nemico esplode in una nube tossica"],
+	["sfera_tesla", "Sfera Tesla", 2, "bolt", {"tesla": ["+", 1]}, "Quando ricarichi: lanci una sfera che fulmina chi passa"],
+	["eco_danno", "Eco del Dolore", 2, "heart", {"eco_hurt": ["+", 1]}, "«Quando colpisci» e «Quando ti colpiscono» partono una volta in più"],
 	# ------------------------------------------------------------------ LEGGENDARIE (5)
 	["pandemonio", "Pandemonio", 3, "star", {"chaos": ["+", 2]}, "Ogni colpo ne genera 2 con effetti a caso"],
-	["supernova", "Supernova", 3, "sun", {"nova": ["+", 1], "parry_cd": ["*", 0.8]}, "La parata esplode: 50 danni e respinge tutto"],
+	["supernova", "Supernova", 3, "sun", {"nova": ["+", 1], "parry_cd": ["*", 0.8]}, "Quando pari: esplodi, 50 danni e respingi tutto"],
 	["mille_lame", "Mille Lame", 3, "blades", {"pellets": ["+", 4], "homing": ["+", 4.0], "dmg": ["*", 0.34], "spread": ["+", 0.5], "bullet_v": ["*", 0.8], "mag": ["+", 4]}, "5 lame a ricerca per colpo"],
 	["colosso", "Colosso d'Acciaio", 3, "titan", {"max_hp": ["+", 150], "dmg": ["*", 1.5], "br": ["*", 1.4], "run": ["*", 0.78], "jump_v": ["*", 0.88], "kb_resist": ["*", 0.3]}, ""],
 	["fenice", "Fenice", 3, "phoenix", {"phoenix": ["+", 1]}, "Quando muori esplodi e rinasci (1 volta per round)"],
+	["risonanza", "Risonanza", 3, "pulse", {"resonance": ["+", 1]}, "Tutti gli effetti «Quando...» partono una volta in più"],
 ]
 
 # Combo segrete: [id, nome, carta A, carta B, descrizione]
@@ -243,9 +308,8 @@ const MULTI := ["pallettoni", "raffica", "mitragliatrice", "mille_lame", "pandem
 const SPLITTERS := ["frammenti", "schegge"]
 
 # Carte che presa due volte non darebbero niente di più (o peggiorerebbero l'arma).
-const NO_STACK := ["specchio", "seconda_vita", "fenice", "laser", "torretta", "teletrasporto", "spettro", "mira_fissa",
-	"fantasma", "adrenalina", "ultimo", "contrattacco", "salto_bomba", "buco_nero", "granate", "magnete", "ira",
-	"supernova", "pioggia", "mitragliatrice", "mine", "cecchino"]
+const NO_STACK := ["specchio", "seconda_vita", "fenice", "laser", "teletrasporto", "spettro", "mira_fissa",
+	"fantasma", "ultimo", "buco_nero", "magnete", "ira", "pioggia", "mitragliatrice", "cecchino"]
 
 static func _name(id: String) -> String:
 	var c := by_id(id)
@@ -255,7 +319,29 @@ static func _name(id: String) -> String:
 static func synergies(id: String, owned: Array) -> Array:
 	var out := []
 	var n := owned.count(id)
-	if n > 0 and not id in NO_STACK:
+	var S := compute(owned)
+	# effetti "QUANDO...": quante volte partiranno con le carte che hai
+	var ev := trig_of(id)
+	if ev != "":
+		var r := reps(S, ev)
+		var tot := (n + 1) * r
+		if tot > 1:
+			out.append("%s: parte %d volte!" % [EV_NAME[ev], tot])
+	# carte Eco: cosa ripetono tra le tue carte
+	var evs := echo_of(id)
+	if not evs.is_empty():
+		var names := []
+		for o in owned:
+			var oe := trig_of(o)
+			if oe in evs and not names.has(_name(o)):
+				names.append(_name(o))
+		if not names.is_empty():
+			out.append("Ripete: " + ", ".join(names.slice(0, 3)))
+	if ev in ["parry", "hurt"] and (id == "corona" or id == "spine"):
+		for o in owned:
+			if CARRIED.has(o):
+				out.append("Con %s: anche questi colpi %s" % [_name(o), CARRIED[o]]); break
+	if n > 0 and not id in NO_STACK and ev == "":
 		out.append("Doppia! Si somma a quella che hai (x%d)" % (n + 1))
 	for cb in COMBOS:
 		if (cb[2] == id and owned.has(cb[3])) or (cb[3] == id and owned.has(cb[2])):
@@ -331,5 +417,14 @@ static func offer(rng: RandomNumberGenerator, owned: Array, n := 5, comeback := 
 		# carte doppie possibili ma meno probabili; quelle che non si sommano non tornano
 		if owned.has(id) and (id in NO_STACK or rng.randf() < 0.35):
 			continue
+		# una carta Eco senza nessuna carta «Quando...» da ripetere non fa niente: esce molto più di rado
+		var evs := echo_of(id)
+		if not evs.is_empty():
+			var useful := id == "eco_salto"
+			for o in owned:
+				if trig_of(o) in evs:
+					useful = true
+			if not useful and rng.randf() < 0.75:
+				continue
 		out.append(id)
 	return out

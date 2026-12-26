@@ -36,8 +36,15 @@ func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 	return b
 
 func push(b: Dictionary) -> void:
+	# troppi colpi: si spegne il più vecchio al passo dopo. Toglierlo subito spostava gli indici mentre
+	# lo specchio aggiungeva copie durante il passo, e veniva cancellato il colpo sbagliato
 	if list.size() >= MAX:
-		list.pop_front()
+		for k in mini(list.size(), 8):
+			if list[k].life > 0.0:
+				list[k].life = 0.0
+				break
+		if list.size() >= MAX + 80:
+			return
 	list.append(b)
 
 func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
@@ -246,7 +253,14 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 	if is_instance_valid(o) and o != p and not b.shard and not b.get("simple", false) and not b.get("counted", false):
 		o.st_hits += 1
 		b.counted = true
+	# chi è invulnerabile (appena rinato, round finito) non prende né veleno né gelo e non fa partire «quando colpisci»
+	var shielded: bool = p.invuln > 0.0 or p.safe
 	p.hurt(b.dmg, dir, o, b.col, "crit" if b.crit else "", b.knock)
+	if shielded:
+		G.fx_add.ring(p.center(), 10.0, 50.0, Color(1, 1, 1), 0.2, 3.0, 0.6)
+		return
+	if is_instance_valid(o) and o != p and o.alive and not b.get("simple", false):
+		o.trigger("hit", {"victim": p})
 	if b.poison > 0.0:
 		p.add_poison(b.poison, o)
 	if b.slow > 0.0:

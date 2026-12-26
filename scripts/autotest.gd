@@ -2,7 +2,7 @@ extends Node
 ## Prove automatiche. Usano gli stessi eventi di input di Godot dei joystick veri.
 ##   godot -- --autotest=<cartella>   percorso completo: titolo, menu, joystick sconosciuto, scelta personaggi,
 ##                                    carte, partita intera fino al riepilogo, pausa, scollegamento
-##   godot -- --torture=<cartella>    tutte le 70 mappe con 4 CPU e carte a caso: errori, incastri, carte usate
+##   godot -- --torture=<cartella>    tutte le 70 mappe con 4 CPU e carte a caso: errori, incastri, carte usate (tutte le 81)
 ##   godot -- --worlds=<cartella>     una foto per mondo e per carta speciale (per il video e il controllo a occhio)
 
 const AIS := preload("res://scripts/ai.gd")
@@ -115,11 +115,14 @@ func _plan_flow() -> void:
 		L("mappa salvata: " + str(Pads.custom.get(Pads.guid(2), {}).keys())))
 	t += 20
 	at(t, func(): axis(2, 0, 1.0)); at(t + 30, func(): axis(2, 0, 0.0); L("il generico si muove in lobby: x = %d" % main.players[main.players.size() - 1].global_position.x)); t += 40
-	tap(t, 2, 1); t += 30
+	# B premuto di colpo (è anche lo scatto) non fa più uscire: bisogna tenerlo
+	tap(t, 2, 1); t += 20
+	at(t, func(): L("B premuto un attimo: giocatori %d (atteso ancora dentro)" % main.humans()))
+	at(t, func(): btn(2, 1, true)); at(t + 50, func(): btn(2, 1, false)); t += 60
 	at(t, func(): L("generico uscito: giocatori " + str(main.humans())))
 	tap(t, 1, JOY_BUTTON_A); t += 30
-	push_axis(t, 1, JOY_AXIS_LEFT_X, 1.0, 4); t += 20
-	push_axis(t, 0, JOY_AXIS_LEFT_Y, 1.0, 4); t += 30
+	tap(t, 1, JOY_BUTTON_X); t += 20                     # testa
+	tap(t, 0, JOY_BUTTON_Y); t += 30                     # colore
 	at(t, func(): shot("03_lobby"); L("slot " + str(main.slots)))
 	t += 10
 	tap(t, 0, JOY_BUTTON_START); t += 30
@@ -286,7 +289,7 @@ func _torture() -> void:
 	for w in 5:
 		for idx in 14:
 			var m: Dictionary = Maps.build(w, idx)
-			# carte a rotazione così tutte le 66 vengono usate più volte, più qualche combo forzata
+			# carte a rotazione così tutte vengono usate più volte, più qualche combo forzata
 			for p in main.players:
 				var ids := []
 				var n := rng.randi_range(4, 9)
@@ -376,7 +379,7 @@ func _torture() -> void:
 		if not G.dbg.cards_taken.has(id):
 			missing.append(id)
 	L("mappe provate: 70 · fotogrammi simulati: %d · incastri risolti in automatico: %d" % [total_frames, stuck_total])
-	L("carte usate: %d/66 · mancanti: %s" % [66 - missing.size(), str(missing)])
+	L("carte usate: %d/%d · mancanti: %s" % [all_ids.size() - missing.size(), all_ids.size(), str(missing)])
 	L("combo viste: %d/12 %s" % [G.dbg.combos_seen.size(), str(G.dbg.combos_seen.keys())])
 	L("fotogramma più lento della simulazione: %.1f ms" % max_frame_ms)
 	L("durata prova: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
@@ -426,7 +429,7 @@ func _quick() -> void:
 	for i in 4:
 		main._make_player(i)
 	var idxs := [2, 1, 4, 3, 0]
-	var builds := [["gomma", "esplosivo"], ["pallettoni", "veleno", "frammenti"], ["cercatore", "caos"], ["mitragliatrice", "fulmine"]]
+	var builds := [["gas", "eco_parata", "gomma", "esplosivo"], ["pallettoni", "veleno", "spine"], ["scia_fuoco", "eco_scatto", "cercatore"], ["sfera_tesla", "granate", "mitragliatrice", "fulmine"]]
 	for i in 4:
 		main.players[i].apply_cards(builds[i])
 	for w in 5:
@@ -439,8 +442,8 @@ func _quick() -> void:
 				p.invuln = 0.1 if p.hp > 30.0 else 0.5
 		shot("q_w%d" % w)
 	main.pick_p = main.players[0]
-	main.pick_p.apply_cards(["gomma", "pallettoni"])
-	main.offer = ["esplosivo", "frammenti", "veleno", "cercatore", "gomma"]
+	main.pick_p.apply_cards(["gas", "granate", "pallettoni"])
+	main.offer = ["eco_parata", "gas", "risonanza", "corona", "veleno"]
 	main.pick_sel = 1
 	main.pick_t = 2.0
 	main.pick_done = -1.0
@@ -476,6 +479,11 @@ func _worlds(montage := false) -> void:
 		main._make_player(i)
 	var sets := [["esplosivo", "gomma"], ["laser", "specchio"], ["fulmine", "pallettoni"], ["buco_nero", "cercatore"],
 		["mitragliatrice", "veleno"], ["granate", "torretta"], ["orbite", "pioggia"], ["supernova", "jetpack"]]
+	if montage:
+		# nel video: le abilità che si sommano (copie, Eco, Risonanza)
+		sets = [["gas", "gas", "eco_parata", "gomma"], ["corona", "risonanza", "esplosivo"], ["sfera_tesla", "eco_ricarica", "mitragliatrice"],
+			["spine", "eco_danno", "pallettoni"], ["torretta", "eco_parata", "risonanza"], ["scia_fuoco", "eco_scatto", "veleno"],
+			["granate", "granate", "eco_ricarica"], ["mine", "eco_ricarica", "scarica"]]
 	var k := 0
 	if montage:
 		main.slots.resize(2)
@@ -528,10 +536,11 @@ func ck(name: String, ok: bool, info := "") -> void:
 
 func _mech_setup(ca: Array, cb: Array) -> Array:
 	main.bullets.clear(); main.gadgets.clear()
+	main.state = "play"
 	var a = main.players[0]; var b = main.players[1]
 	for p in [a, b]:
 		p.alive = true; p.visible = true; p.safe = false; p.invuln = 0.0; p.parry_t = 0.0; p.parry_cd = 0.0
-		p.dash_t = 0.0; p.poison_t = 0.0; p.velocity = Vector2.ZERO; p.revive_t = 0.0
+		p.dash_t = 0.0; p.poison_t = 0.0; p.velocity = Vector2.ZERO; p.revive_t = 0.0; p.echo_q.clear()
 	a.apply_cards(ca); b.apply_cards(cb)
 	a.hp = a.max_hp; b.hp = b.max_hp
 	a.global_position = Vector2(1110, 808); b.global_position = Vector2(1400, 808)
@@ -643,6 +652,77 @@ func _mech() -> void:
 	ab = _mech_setup([], [])
 	ab[1].hurt(55.0, Vector2.RIGHT, ab[0], Color.RED)
 	ck("spinta contenuta", ab[1].velocity.x < 700.0, "%.0f" % ab[1].velocity.x)
+	# 13) abilità che si sommano: copie x Eco x Risonanza
+	var cases := [
+		[["gas"], "parry", "gases", 1],
+		[["gas", "gas"], "parry", "gases", 2],
+		[["gas", "eco_parata"], "parry", "gases", 2],
+		[["gas", "gas", "eco_parata"], "parry", "gases", 4],
+		[["gas", "eco_parata", "risonanza"], "parry", "gases", 3],
+		[["torretta", "eco_parata"], "parry", "turrets", 2],
+		[["granate", "granate", "eco_ricarica"], "reload", "grenades", 4],
+		[["mine", "risonanza"], "reload", "mines", 2],
+		[["mine", "mine", "eco_ricarica", "risonanza"], "reload", "mines", 6],
+		[["torretta", "torretta", "eco_parata"], "parry", "turrets", 4],
+		[["sfera_tesla", "eco_ricarica"], "reload", "teslas", 2],
+		[["scia_fuoco", "eco_scatto"], "dash", "walkers", 2],
+		[["corona", "eco_parata"], "parry", "bullets", 12],
+		[["spine", "eco_danno"], "hurt", "bullets", 10],
+	]
+	for cs in cases:
+		ab = _mech_setup(cs[0], [])
+		ab[1].global_position = Vector2(1500, 808)
+		await _fly(5)
+		if cs[2] in ["bullets", "walkers"]:
+			ab[0].global_position = Vector2(800, 380)
+			ab[0].velocity = Vector2.ZERO
+		main.bullets.clear(); main.gadgets.clear()
+		var me = ab[0]
+		match cs[1]:
+			"parry":
+				me.parry_cd = 0.0
+				me.trigger("parry")
+			"reload":
+				me.ammo = 0
+				me._start_reload()
+			"dash":
+				me.trigger("dash")
+			"hurt":
+				me.hurt(5.0, Vector2.RIGHT, ab[1], Color.RED)
+		await _fly(16 if cs[2] in ["bullets", "walkers", "grenades"] else 40)
+		var cnt := 0
+		if cs[2] == "bullets":
+			cnt = main.bullets.list.size()
+		else:
+			cnt = (main.gadgets.get(cs[2]) as Array).size()
+		ck("si sommano: %s -> %s" % [", ".join(cs[0]), cs[2]], cnt == cs[3], "%d (attesi %d) vite %d/%d stato %s pos %s" % [cnt, cs[3], int(me.hp), int(ab[1].hp), main.state, str(ab[1].global_position)])
+	# 14) nube tossica: fa danno davvero
+	ab = _mech_setup(["gas"], [])
+	await _fly(5)
+	main.gadgets.add_gas(ab[0], ab[1].center(), 1.0)
+	await _fly(100)
+	ck("la nube tossica fa danno", ab[1].hp < ab[1].max_hp - 20.0, "vita %d" % int(ab[1].hp))
+	# 15) eliminazione: Bottino cura
+	ab = _mech_setup(["bottino"], [])
+	ab[0].hp = 20.0
+	ab[0].trigger("kill", {"pos": ab[1].center()})
+	ck("bottino cura", ab[0].hp >= 69.0, "vita %d" % int(ab[0].hp))
+	# 16) scia di fuoco: tante fiamme ma danno limitato (4 ogni 0,25 s)
+	ab = _mech_setup(["scia_fuoco"], [])
+	await _fly(5)
+	for k in 60:
+		main.gadgets.flames.append({"pos": ab[1].center() + Vector2(randf_range(-10, 10), 0), "owner": ab[0], "t": 1.8, "tick": randf() * 0.25})
+	await _fly(60)
+	ck("fuoco: danno limitato con tante fiamme", ab[1].hp > 75.0 and ab[1].hp < 95.0, "vita %d" % int(ab[1].hp))
+	# 17) pallettoni su Spine: una raffica sola, non una per pallino
+	ab = _mech_setup(["spine", "eco_danno"], [])
+	await _fly(5)
+	ab[0].global_position = Vector2(800, 380); ab[0].velocity = Vector2.ZERO
+	main.bullets.clear()
+	for k in 5:
+		ab[0].hurt(3.0, Vector2.RIGHT, ab[1], Color.RED)
+	await _fly(16)
+	ck("pallettoni: spine una volta (+eco)", main.bullets.list.size() == 10, "%d colpi" % main.bullets.list.size())
 	L("FINE PROVE MECCANICHE: errori %d" % fails)
 	print("MECH ", "OK" if fails == 0 else "FALLITO")
 	get_tree().quit()

@@ -306,16 +306,16 @@ func _lobby(S: Vector2, dim := false) -> void:
 		if dn.length() > 22: dn = dn.substr(0, 21) + "…"
 		txt(dn, Vector2(r.position.x + 24, r.position.y + 92), 19, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
 		_char_preview(Vector2(r.end.x - 75, r.position.y + 95), main.SHAPES[sl.shape], col, 1.0)
-		txt("◀  " + main.SHAPE_NAMES[main.SHAPES[sl.shape]] + "  ▶", Vector2(r.get_center().x, r.position.y + 190), 30, Color(1, 1, 1, 0.95))
-		txt("sinistra / destra: testa · su / giù: colore", Vector2(r.get_center().x, r.position.y + 228), 19, Color(1, 1, 1, 0.55))
+		txt(main.SHAPE_NAMES[main.SHAPES[sl.shape]], Vector2(r.get_center().x, r.position.y + 190), 30, Color(1, 1, 1, 0.95))
 		var st := Pads.style(sl.dev)
 		var x := r.position.x + 24
 		var y0 := r.end.y - 22
+		x += glyph(Vector2(x, y0 + 6), "reload", st, 26) + 6
+		x += txt("testa", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
+		x += glyph(Vector2(x, y0 + 6), "alt", st, 26) + 6
+		x += txt("colore", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
 		x += glyph(Vector2(x, y0 + 6), "back", st, 26) + 6
-		x += txt("esci", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 18
-		if sl.dev != Pads.KB:
-			x += glyph(Vector2(x, y0 + 6), "alt", st, 26) + 6
-			txt("tasti", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
+		txt("tieni: esci", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
 	if main.humans() > 0 and not dim:
 		var a := 0.75 + 0.25 * sin(t * 5.0)
 		var m := "Premi START (o Invio) per continuare"
@@ -391,7 +391,15 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 		y += 28
 	if c[5] != "":
 		y += 6
-		for part in _wrap(c[5], 21, maxw):
+		var body: String = c[5]
+		# "Quando pari: ..." -> l'evento in evidenza, come un'etichetta
+		if body.begins_with("Quando") and body.find(":") > 0:
+			var head := body.substr(0, body.find(":")).to_upper()
+			body = body.substr(body.find(":") + 1).strip_edges()
+			body = body.substr(0, 1).to_upper() + body.substr(1)
+			txt(head, Vector2(r.get_center().x, y), 19, Color(1.0, 0.62, 0.25, a), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
+			y += 25
+		for part in _wrap(body, 21, maxw):
 			txt(part, Vector2(r.get_center().x, y), 21, Color(1, 0.9, 0.65, a), HORIZONTAL_ALIGNMENT_CENTER, false, 3)
 			y += 26
 	# combinazioni con le carte già prese
@@ -622,7 +630,7 @@ func _play(S: Vector2) -> void:
 	else:
 		txt("∞", Vector2(cr.get_center().x, cr.position.y + 84), 46, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, true)
 	# suggerimenti per i primi secondi del primo round
-	if main.round_n <= 1 and main.play_time < 8.0 and main.state != "round_end":
+	if main.round_n <= 1 and main.play_time < 8.0 and main.state == "play":
 		var a2 := clampf((8.0 - main.play_time) / 2.0, 0.0, 1.0)
 		var y0 := S.y - 70.0
 		var k := 0
@@ -654,13 +662,19 @@ func _pause(S: Vector2) -> void:
 	# carte del giocatore in pausa
 	var me = main._player_of_dev(main.pause_dev)
 	if me != null and me.cards.size() > 0:
-		var n: int = me.cards.size()
+		# carte raggruppate (×N): prima si vedevano solo le prime, ripetute, e le ultime prese restavano fuori
+		var gr := group_cards(me.cards)
 		var cw := 104.0
 		var maxn := int((S.x - 80) / (cw + 8))
-		var shown := mini(n, maxn)
-		var x0 := S.x / 2 - shown * (cw + 8) / 2
-		for k in shown:
-			card(Rect2(Vector2(x0 + k * (cw + 8), S.y - 176), Vector2(cw, 168)), me.cards[k], false, 0.95, true)
+		if gr.size() > maxn:
+			gr = gr.slice(gr.size() - maxn)
+		var x0 := S.x / 2 - gr.size() * (cw + 8) / 2
+		for k in gr.size():
+			var rr := Rect2(Vector2(x0 + k * (cw + 8), S.y - 176), Vector2(cw, 168))
+			card(rr, gr[k][0], false, 0.95, true)
+			if gr[k][1] > 1:
+				panel(Rect2(rr.end - Vector2(46, 34), Vector2(42, 30)), Color(0.05, 0.04, 0.08, 0.9), Color(1, 0.8, 0.3, 0.8), 8)
+				txt("×%d" % gr[k][1], rr.end - Vector2(25, 12), 20, Color(1, 0.85, 0.35), HORIZONTAL_ALIGNMENT_CENTER, true)
 
 # ------------------------------------------------------------------ fine partita
 

@@ -1,4 +1,5 @@
 extends Node2D
+const Cards := preload("res://scripts/cards.gd")
 ## Oggetti delle carte: esplosioni, mine, granate, torrette, buchi neri, satelliti, fulmini, raggi laser,
 ## pioggia dal cielo e onde d'urto.
 
@@ -11,10 +12,16 @@ var arcs: Array = []
 var beams: Array = []
 var rains: Array = []
 var orbs := {}            # idx giocatore -> [{ang, cd}]
+var gases: Array = []     # nubi tossiche (Bolla di Gas, Mietitore)
+var walkers: Array = []   # chi sta lasciando una scia di fuoco
+var flames: Array = []    # fiamme a terra
+var teslas: Array = []    # sfere elettriche
+var burn_cd := {}
 var t := 0.0
 
 func clear() -> void:
 	mines.clear(); grenades.clear(); turrets.clear(); wells.clear(); arcs.clear(); beams.clear(); rains.clear(); orbs.clear()
+	gases.clear(); walkers.clear(); flames.clear(); teslas.clear(); burn_cd.clear()
 
 func _ready() -> void:
 	z_index = 2
@@ -33,7 +40,9 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 			var dir := (c - pos).normalized() if d > 1.0 else Vector2.UP
 			if dmg_i > 0.5:
 				p.hurt(dmg_i, dir, owner, col, "boom")
-			p.velocity += dir * 650.0 * f * p.S.kb_resist
+			# chi è intoccabile (scatto fantasma, appena rinato) non viene neanche spinto; il salto-bomba sì
+			if p == owner or not p.untouchable(owner):
+				p.velocity += dir * 650.0 * f * p.S.kb_resist
 	main.world.damage_area(pos, r, dmg)
 	G.fx_add.flash(pos, r * 1.3, Color(1, 0.9, 0.6, 0.9), 0.14)
 	G.fx_add.ring(pos, r * 0.3, r * 1.05, col.lightened(0.3), 0.3, 6.0, 0.55)
@@ -48,7 +57,7 @@ func chain(pos: Vector2, owner: Node, dmg: float, exclude: Node, col: Color) -> 
 	for p in main.players:
 		if p == owner or p == exclude or not p.alive:
 			continue
-		if p.center().distance_to(pos) < 250.0:
+		if p.center().distance_to(pos) < 250.0 and _clear_line(pos, p.center()):
 			arcs.append({"a": pos, "b": p.center(), "t": 0.2, "c": col.lightened(0.5), "seed": randi()})
 			p.hurt(dmg, (p.center() - pos).normalized(), owner, Color(0.7, 0.9, 1.0), "zap")
 			Sfx.play("zap", -4.0)
@@ -63,6 +72,8 @@ func shockwave(p: Node) -> void:
 	for q in main.players:
 		if q != p and q.alive and q.center().distance_to(c) < 270.0:
 			var dir: Vector2 = (q.center() - c).normalized()
+			if q.untouchable(p):
+				continue
 			q.hurt(50.0, dir, p, p.col, "boom")
 			q.velocity += dir * 1100.0 * q.S.kb_resist
 	for b in main.bullets.list:
@@ -79,7 +90,8 @@ func slash(a: Vector2, b: Vector2, col: Color) -> void:
 func add_mine(owner: Node, pos: Vector2, big: bool) -> void:
 	var mine := {"pos": pos, "owner": owner, "arm": 0.6, "big": big, "t": 0.0}
 	var mine_list := mines.filter(func(m): return m.owner == owner)
-	var maxn := 5 if big else 3
+	# il limite cresce con le copie e con gli echi, così le mine sommate non si cancellano a vicenda
+	var maxn: int = (5 if big else 3) * maxi(1, int(owner.S.mines)) * Cards.reps(owner.S, "reload")
 	if mine_list.size() >= maxn:
 		mines.erase(mine_list[0])
 	# appoggia la mina sul terreno sotto
@@ -94,11 +106,33 @@ func add_grenade(owner: Node, pos: Vector2, vel: Vector2) -> void:
 	grenades.append({"pos": pos, "prev": pos, "vel": vel, "owner": owner, "fuse": 0.9, "rot": 0.0})
 	Sfx.play("throw", -4.0)
 
-func add_turret(owner: Node) -> void:
-	turrets = turrets.filter(func(x): return x.owner != owner)
-	turrets.append({"pos": owner.center() + Vector2(0, -50), "owner": owner, "t": 5.0, "cd": 0.4, "aim": Vector2(owner.facing, 0)})
+func add_turret(owner: Node, k := 0) -> void:
+	# fino a 6 torrette per giocatore: le copie e gli echi le sommano
+	var mine_t := turrets.filter(func(x): return x.owner == owner)
+	if mine_t.size() >= 6:
+		turrets.erase(mine_t[0])
+	var off := Vector2(((k % 3) - 1) * 56.0, -64.0 - (k / 3) * 46.0) if k > 0 else Vector2(0, -64)
+	var pos: Vector2 = owner.center() + off
+	turrets.append({"pos": pos, "owner": owner, "t": 5.0, "cd": 0.4 + k * 0.11, "aim": Vector2(owner.facing, 0)})
 	Sfx.play("turret", -3.0)
-	G.fx_add.ring(owner.center() + Vector2(0, -50), 8.0, 50.0, owner.col, 0.3, 3.0, 0.9)
+	G.fx_add.ring(pos, 8.0, 50.0, owner.col, 0.3, 3.0, 0.9)
+
+func add_gas(owner: Node, pos: Vector2, size := 1.0) -> void:
+	if gases.size() > 24:
+		gases.pop_front()
+	gases.append({"pos": pos, "owner": owner, "t": 3.0, "max": 3.0, "r": 105.0 * size, "tick": 0.0, "seed": randf() * 10.0})
+	Sfx.play("well", -6.0, 1.4)
+	G.fx_add.ring(pos, 10.0, 105.0 * size, Color(0.5, 1.0, 0.3), 0.3, 4.0, 0.7)
+
+func add_walker(owner: Node, n: int) -> void:
+	walkers.append({"owner": owner, "t": 0.4, "n": n, "drop": 0.0})
+	Sfx.play("dash", -6.0, 0.7)
+
+func add_tesla(owner: Node, pos: Vector2, vel: Vector2) -> void:
+	if teslas.size() > 12:
+		teslas.pop_front()
+	teslas.append({"pos": pos, "prev": pos, "vel": vel, "owner": owner, "t": 3.0, "zap": 0.2})
+	Sfx.play("zap", -6.0, 1.3)
 
 func add_well(owner: Node, pos: Vector2) -> void:
 	if wells.size() > 6:
@@ -183,6 +217,9 @@ func step(dt: float) -> void:
 	_step_wells(dt)
 	_step_orbs(dt)
 	_step_rains(dt)
+	_step_gas(dt)
+	_step_fire(dt)
+	_step_tesla(dt)
 	for a in arcs: a.t -= dt
 	arcs = arcs.filter(func(a): return a.t > 0.0)
 	for b in beams: b.t -= dt
@@ -311,6 +348,86 @@ func _step_orbs(dt: float) -> void:
 					q.hurt(20.0, (q.center() - p.center()).normalized(), p, p.col)
 					o.cd = 1.2
 
+func _step_gas(dt: float) -> void:
+	var i := gases.size() - 1
+	while i >= 0:
+		var g: Dictionary = gases[i]
+		g.t -= dt
+		g.tick -= dt
+		g.pos += Vector2(0, -12.0) * dt
+		if g.tick <= 0.0:
+			g.tick = 0.3
+			for p in main.players:
+				if p != g.owner and p.alive and p.center().distance_to(g.pos) < g.r:
+					p.dot(4.5, g.owner if is_instance_valid(g.owner) else null, Color(0.55, 1.0, 0.35))
+		if g.t <= 0.0:
+			gases.remove_at(i)
+		i -= 1
+
+func _step_fire(dt: float) -> void:
+	var i := walkers.size() - 1
+	while i >= 0:
+		var w: Dictionary = walkers[i]
+		w.t -= dt
+		w.drop -= dt
+		if is_instance_valid(w.owner) and w.owner.alive and w.drop <= 0.0:
+			w.drop = 0.035
+			var base: Vector2 = w.owner.global_position + Vector2(0, 22)
+			for k in w.n:
+				flames.append({"pos": base + Vector2(randf_range(-10, 10), randf_range(-14, 6) - k * 10.0), "owner": w.owner, "t": 1.8, "tick": randf() * 0.2})
+		if w.t <= 0.0:
+			walkers.remove_at(i)
+		i -= 1
+	if flames.size() > 260:
+		flames = flames.slice(flames.size() - 260)
+	i = flames.size() - 1
+	for k in burn_cd.keys():
+		burn_cd[k] -= dt
+	while i >= 0:
+		var f: Dictionary = flames[i]
+		f.t -= dt
+		# chi sta nel fuoco brucia 4 ogni quarto di secondo, quante che siano le fiamme
+		# (prima ogni fiammella aveva il suo tempo e si bruciava quasi a ogni fotogramma)
+		for p in main.players:
+			if p != f.owner and p.alive and burn_cd.get(p.idx, 0.0) <= 0.0 and p.body_dist(f.pos, f.pos) < 40.0:
+				burn_cd[p.idx] = 0.25
+				p.dot(4.0, f.owner if is_instance_valid(f.owner) else null, Color(1.0, 0.6, 0.2))
+		if f.t <= 0.0:
+			flames.remove_at(i)
+		i -= 1
+
+func _step_tesla(dt: float) -> void:
+	var i := teslas.size() - 1
+	while i >= 0:
+		var s: Dictionary = teslas[i]
+		s.prev = s.pos
+		s.t -= dt
+		s.zap -= dt
+		var np: Vector2 = s.pos + s.vel * dt
+		var q := PhysicsRayQueryParameters2D.create(s.pos, np, 1)
+		var h := G.space.intersect_ray(q)
+		if h:
+			s.vel = (s.vel as Vector2).bounce(h.normal) * 0.6
+			np = h.position + h.normal * 4.0
+		s.pos = np
+		s.vel *= maxf(0.0, 1.0 - 1.6 * dt)
+		if s.zap <= 0.0:
+			s.zap = 0.35
+			for p in main.players:
+				if p != s.owner and p.alive and p.center().distance_to(s.pos) < 170.0 and _clear_line(s.pos, p.center()):
+					arcs.append({"a": s.pos, "b": p.center(), "t": 0.15, "c": Color(0.6, 0.85, 1.0), "seed": randi()})
+					p.dot(10.0, s.owner if is_instance_valid(s.owner) else null, Color(0.7, 0.9, 1.0))
+					Sfx.play("zap", -8.0)
+		if s.t <= 0.0:
+			G.fx_add.ring(s.pos, 6.0, 40.0, Color(0.6, 0.85, 1.0), 0.25, 3.0, 0.7)
+			teslas.remove_at(i)
+		i -= 1
+
+## Niente scosse attraverso i muri.
+func _clear_line(a: Vector2, b: Vector2) -> bool:
+	var q := PhysicsRayQueryParameters2D.create(a, b, 1)
+	return G.space.intersect_ray(q).is_empty()
+
 func _step_rains(dt: float) -> void:
 	var i := rains.size() - 1
 	while i >= 0:
@@ -328,6 +445,31 @@ func _process(_d: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	# nubi tossiche
+	for g in gases:
+		var a: float = clampf(g.t / 0.5, 0.0, 1.0) * clampf((g.max - g.t) / 0.25, 0.0, 1.0)
+		for k in 7:
+			var ang: float = g.seed + k * 0.9 + t * (0.6 + k * 0.1)
+			var o: Vector2 = Vector2.from_angle(ang) * g.r * 0.45
+			draw_circle(g.pos + o, g.r * (0.42 + 0.08 * sin(t * 3.0 + k)), Color(0.35, 0.85, 0.2, 0.16 * a))
+		draw_circle(g.pos, g.r * 0.55, Color(0.55, 1.0, 0.3, 0.12 * a))
+		draw_arc(g.pos, g.r, 0, TAU, 40, Color(0.6, 1.0, 0.35, 0.35 * a), 2.0, true)
+	# fiamme
+	for f in flames:
+		var k2: float = clampf(f.t / 1.8, 0.0, 1.0)
+		var fl: float = sin(t * 30.0 + f.pos.x) * 3.0
+		var h: float = (14.0 + fl) * (0.5 + k2 * 0.6)
+		draw_colored_polygon(PackedVector2Array([f.pos + Vector2(-7, 0), f.pos + Vector2(0, -h * 2.0), f.pos + Vector2(7, 0)]), Color(1.0, 0.45, 0.1, 0.75 * k2))
+		draw_colored_polygon(PackedVector2Array([f.pos + Vector2(-4, 0), f.pos + Vector2(0, -h * 1.1), f.pos + Vector2(4, 0)]), Color(1.0, 0.9, 0.4, 0.9 * k2))
+	# sfere tesla
+	for s in teslas:
+		var pp: Vector2 = s.pos
+		draw_circle(pp, 26.0, Color(0.4, 0.7, 1.0, 0.18))
+		draw_circle(pp, 13.0 + sin(t * 20.0) * 2.0, Color(0.5, 0.8, 1.0, 0.9))
+		draw_circle(pp, 6.0, Color(1, 1, 1))
+		for k in 3:
+			var d := Vector2.from_angle(t * 9.0 + k * 2.1) * 24.0
+			draw_line(pp, pp + d + Vector2(randf_range(-5, 5), randf_range(-5, 5)), Color(0.8, 0.95, 1.0, 0.8), 2.0, true)
 	for m in mines:
 		var c: Color = m.owner.col if is_instance_valid(m.owner) else Color.WHITE
 		var p: Vector2 = m.pos

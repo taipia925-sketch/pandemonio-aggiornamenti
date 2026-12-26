@@ -181,5 +181,5 @@ func _draw() -> void:
 				draw_string(font, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(c.r, c.g, c.b, a3))
 			"ghost":
 				var go: Dictionary = d.opts
-				go.a = 0.4 * (1.0 - k)
+				go.a = 0.3 * (1.0 - k)
 				Robot.draw(self, d.p, d.s, go)

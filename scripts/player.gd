@@ -87,6 +87,12 @@ var freeze_cd := 0.0
 var adren_t := 0.0
 var since_hurt := 99.0
 var second_used := false
+var echo_q: Array = []           # effetti "QUANDO..." ripetuti (Eco, Risonanza) in attesa
+var spike_cd := 0.0
+var ghost_n := 0
+var hurt_trig_cd := 0.0
+var hit_trig_cd := {}
+var t_alive := 0.0
 var safe := false                 # round già vinto: nessuno ti può più toccare
 var phoenix_used := false
 var env_cd := 0.0
@@ -163,6 +169,7 @@ func add_card(id: String) -> Array:
 
 func reset_round_state() -> void:
 	safe = false
+	echo_q.clear()
 	second_used = false
 	phoenix_used = false
 
@@ -223,6 +230,7 @@ func step(dt: float) -> void:
 	var mv: Vector2 = s.move
 	var on_floor := is_on_floor()
 	_timers(dt)
+	_echoes(dt)
 	_statuses(dt)
 	if freeze_t <= 0.0:
 		_aim(raw_aim_state if locked else s, mv)
@@ -269,7 +277,9 @@ func step(dt: float) -> void:
 	if dash_t > 0.0:
 		dash_t -= dt
 		velocity = dash_dir * S.dash_v
-		G.fx.ghost(self)
+		ghost_n += 1
+		if ghost_n % 3 == 0:
+			G.fx.ghost(self)
 		if S.dash_blade > 0.0:
 			for q in main.players:
 				if q != self and q.alive and not dash_hit.has(q.idx) and q.center().distance_to(center()) < 56.0:
@@ -357,8 +367,7 @@ func step(dt: float) -> void:
 			sq = Vector2(0.75, 1.3)
 			Sfx.play("jump2", -4.0)
 			G.fx_add.ring(global_position + Vector2(0, 28), 8.0, 46.0, col, 0.25, 4.0, 0.35)
-			if S.blast_jump > 0.0:
-				main.gadgets.explosion(global_position + Vector2(0, 46), 95.0, 30.0, self, col, 0.0)
+			trigger("jump")
 
 	# --- parata
 	if s.press.get("parry", false) and parry_cd <= 0.0 and parry_t <= 0.0:
@@ -367,10 +376,7 @@ func step(dt: float) -> void:
 		Sfx.play("parry", -4.0)
 		mood = "angry"; mood_t = 0.35
 		sq = Vector2(1.15, 0.9)
-		if S.turret > 0.0:
-			main.gadgets.add_turret(self)
-		if S.nova > 0.0:
-			main.gadgets.shockwave(self)
+		trigger("parry")
 
 	# --- ricarica e sparo
 	var mag := int(S.mag)
@@ -436,6 +442,7 @@ func _timers(dt: float) -> void:
 	if parry_t > 0.0: parry_t -= dt
 	invuln -= dt; hurt_t -= dt; mood_t -= dt
 	portal_cd -= dt
+	spike_cd -= dt; hurt_trig_cd -= dt; t_alive += dt
 	recoil = maxf(0.0, recoil - dt * 7.0)
 
 func _statuses(dt: float) -> void:
@@ -453,15 +460,10 @@ func _statuses(dt: float) -> void:
 		poison_tick -= dt
 		if poison_tick <= 0.0:
 			poison_tick = 0.5
-			var d := minf(poison_dps * 0.5, maxf(hp, 0.0))
-			hp -= d
-			G.fx.number(center() + Vector2(0, -40), int(round(d)), Color(0.5, 1.0, 0.4), false)
-			if is_instance_valid(poison_src) and poison_src != self:
-				poison_src.st_dmg += d
 			if randf() < 0.7:
 				G.fx.dust(center(), 1, 0.0)
-			if hp <= 0.0:
-				die(Vector2.UP, poison_src)
+			dot(poison_dps * 0.5, poison_src, Color(0.5, 1.0, 0.4))
+			if not alive:
 				return
 	if S.regen > 0.0 and since_hurt > 2.0 and hp < max_hp:
 		hp = minf(max_hp, hp + S.regen * dt)
@@ -485,6 +487,7 @@ func _dash(mv: Vector2) -> void:
 	dash_hit = {}
 	Pads.rumble(dev, 0.3, 0.0, 0.08)
 	mood = "angry"; mood_t = 0.3
+	trigger("dash")
 	if S.blink > 0.0:
 		_blink(dash_dir * S.blink)
 		return
@@ -533,10 +536,7 @@ func _start_reload() -> void:
 	reload_t = S.reload
 	reload_total = S.reload
 	Sfx.play("reload_out", -4.0)
-	if S.mines > 0.0:
-		main.gadgets.add_mine(self, global_position + Vector2(0, 20), combos.has("campo"))
-	if S.grenade > 0.0:
-		main.gadgets.add_grenade(self, hand_pos(), aim * 950.0 + velocity * 0.5 + Vector2(0, -250))
+	trigger("reload")
 
 func cur_dmg() -> float:
 	var d: float = S.dmg
@@ -671,11 +671,7 @@ func try_parry(b: Dictionary) -> bool:
 	return true
 
 func parry_success(_b) -> void:
-	if S.counter > 0.0:
-		ammo = int(S.mag)
-		reload_t = 0.0
-		counter_shots = 3
-		G.fx_add.ring(center(), 10.0, 60.0, Color(1, 0.9, 0.3), 0.25, 4.0, 0.9)
+	pass
 
 func heal(x: float) -> void:
 	if not alive or x <= 0.0:
@@ -699,8 +695,6 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 	hurt_t = 0.18
 	since_hurt = 0.0
 	mood = "hurt"; mood_t = 0.45
-	if S.adren > 0.0:
-		adren_t = 2.0
 	if from != null and from != self:
 		last_from = from
 		from.st_dmg += real
@@ -724,6 +718,148 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 		Pads.rumble(from.dev, 0.2, 0.25, 0.08)
 	if hp <= 0.0:
 		die(dir, from)
+	elif from != null and from != self and is_instance_valid(from):
+		trigger("hurt", {"from": from})
+
+## Vero se in questo momento un attacco di «from» non ti tocca.
+func untouchable(from: Node) -> bool:
+	return not alive or invuln > 0.0 or (dash_t > 0.0 and S.dash_ghost > 0.0 and from != null)
+
+## Danno continuo (veleno, gas, fiamme, scosse): niente spinta né lampi, ma conta come danno vero.
+func dot(d: float, src: Node, c: Color) -> void:
+	if not alive or safe or invuln > 0.0:
+		return
+	if dash_t > 0.0 and S.dash_ghost > 0.0 and src != null:
+		return
+	d *= 1.0 - S.armor
+	var real := minf(d, maxf(hp, 0.0))
+	hp -= d
+	since_hurt = 0.0
+	hurt_t = maxf(hurt_t, 0.06)
+	G.fx.number(center() + Vector2(0, -60), int(round(d)), c, false)
+	if is_instance_valid(src) and src != self:
+		src.st_dmg += real
+		last_from = src
+	if hp <= 0.0:
+		die(Vector2.UP, src)
+
+# =============================================================== effetti "QUANDO..."
+
+## Un evento: partono gli effetti di tutte le carte legate, una volta per copia;
+## le carte Eco e Risonanza li fanno ripartire altre volte, a pochi decimi di secondo di distanza.
+func trigger(ev: String, ctx: Dictionary = {}) -> void:
+	var any := false
+	for k in Cards.TRIG[ev]:
+		if S[k] > 0.0:
+			any = true
+	if not any:
+		return
+	# un colpo di pallettoni sono 5 colpi nello stesso istante: «quando ti colpiscono» parte una volta sola,
+	# «quando colpisci» una volta per bersaglio ogni decimo di secondo (prima partivano anche 5 eco)
+	if ev == "hurt":
+		if hurt_trig_cd > 0.0:
+			return
+		hurt_trig_cd = 0.3
+	elif ev == "hit":
+		var v: Node = ctx.get("victim")
+		var key: int = v.idx if v else -1
+		if hit_trig_cd.get(key, 0.0) > t_alive:
+			return
+		hit_trig_cd[key] = t_alive + 0.1
+	var n := Cards.reps(S, ev)
+	_do_trigger(ev, ctx, 0)
+	for r in range(1, n):
+		echo_q.append({"t": r * 0.18, "ev": ev, "ctx": ctx, "r": r})
+
+func _echoes(dt: float) -> void:
+	var i := echo_q.size() - 1
+	while i >= 0:
+		var e: Dictionary = echo_q[i]
+		e.t -= dt
+		if e.t <= 0.0:
+			echo_q.remove_at(i)
+			_do_trigger(e.ev, e.ctx, e.r)
+		i -= 1
+
+func _do_trigger(ev: String, ctx: Dictionary, rep: int) -> void:
+	if not alive:
+		return
+	var G2: Node = main.gadgets
+	if rep > 0:
+		G.fx_add.ring(center(), 10.0, 70.0, col.lightened(0.4), 0.25, 3.0, 0.7)    # si vede che è un'eco
+	match ev:
+		"parry":
+			var ntu := int(S.turret)
+			for i in ntu:
+				G2.add_turret(self, i + rep * ntu)     # l'eco non si sovrappone alla prima
+			for i in int(S.nova):
+				G2.shockwave(self)
+			if S.counter > 0.0:
+				ammo = int(S.mag)
+				reload_t = 0.0
+				counter_shots += 3 * int(S.counter)
+				G.fx_add.ring(center(), 10.0, 60.0, Color(1, 0.9, 0.3), 0.25, 4.0, 0.9)
+			var ng := int(S.gas)
+			for i in ng:
+				G2.add_gas(self, center() + Vector2((i - (ng - 1) * 0.5) * 70.0 + rep * 30.0 * facing, 0), 1.0)
+			for i in int(S.corona):
+				ring_shots(6, i * 0.26 + rep * 0.5)
+		"reload":
+			var nm := int(S.mines)
+			for i in nm:
+				var mx := (i - (nm - 1) * 0.5) * 34.0 + rep * 40.0 * (1.0 if rep % 2 == 1 else -1.0) * ceilf(rep / 2.0)
+				G2.add_mine(self, global_position + Vector2(mx, 20), combos.has("campo"))
+			var ng2 := int(S.grenade)
+			for i in ng2:
+				var spread := (i - (ng2 - 1) * 0.5) * 0.25 + rep * 0.12
+				G2.add_grenade(self, hand_pos(), aim.rotated(spread) * 950.0 + velocity * 0.5 + Vector2(0, -250))
+			if S.heal_reload > 0.0:
+				heal(15.0 * S.heal_reload)
+				G.fx.number(center() + Vector2(0, -60), int(15.0 * S.heal_reload), Color(0.4, 1.0, 0.5), false)
+				G.fx_add.ring(center(), 10.0, 50.0, Color(0.4, 1.0, 0.5), 0.3, 3.0, 0.8)
+			var nt := int(S.tesla)
+			for i in nt:
+				G2.add_tesla(self, hand_pos(), aim.rotated((i - (nt - 1) * 0.5) * 0.3) * 650.0)
+		"jump":
+			var nb := int(S.blast_jump)
+			if nb > 0:
+				G2.explosion(global_position + Vector2(0, 46), 95.0 + 20.0 * (nb - 1), 30.0 * nb, self, col, 0.0)
+		"dash":
+			if S.fire_trail > 0.0:
+				G2.add_walker(self, int(S.fire_trail))
+		"hurt":
+			if S.adren > 0.0:
+				adren_t = minf(maxf(adren_t, 0.0) + 2.0 * S.adren, 6.0)
+			if S.spikes > 0.0:
+				for i in int(S.spikes):
+					ring_shots(5, i * 0.31 + rep * 0.6, 0.4)
+		"hit":
+			var v: Node = ctx.get("victim")
+			if S.static_hit > 0.0 and is_instance_valid(v) and v.alive:
+				var z: float = 15.0 * S.static_hit
+				G2.arcs.append({"a": center(), "b": v.center(), "t": 0.15, "c": Color(0.7, 0.9, 1.0), "seed": randi()})
+				v.dot(z, self, Color(0.7, 0.9, 1.0))
+				for q in main.players:
+					if q != self and q != v and q.alive and q.center().distance_to(v.center()) < 220.0 and G2._clear_line(v.center(), q.center()):
+						G2.arcs.append({"a": v.center(), "b": q.center(), "t": 0.15, "c": Color(0.7, 0.9, 1.0), "seed": randi()})
+						q.dot(z, self, Color(0.7, 0.9, 1.0))
+				Sfx.play("zap", -6.0)
+		"kill":
+			var vp: Vector2 = ctx.get("pos", center())
+			if S.loot > 0.0:
+				heal(50.0 * S.loot)
+				ammo = int(S.mag); reload_t = 0.0
+				G.fx_add.ring(center(), 10.0, 80.0, Color(1, 0.85, 0.3), 0.35, 4.0, 0.9)
+			for i in int(S.reaper):
+				G2.add_gas(self, vp + Vector2((i - (S.reaper - 1) * 0.5) * 80.0, 0), 1.5)
+
+## Colpi tutt'intorno (Corona, Spine): portano tutti gli effetti dei tuoi proiettili.
+func ring_shots(n: int, off: float, k := 0.5) -> void:
+	for i in n:
+		var d := Vector2.from_angle(off + i * TAU / n)
+		var b: Dictionary = main.bullets.fire(self, center() + d * 44.0, d * S.bullet_v * 0.85, cur_dmg() * k)
+		b.counted = true          # non conta nella mira
+	Sfx.play("shot", -5.0, 1.3)
 
 func die(dir: Vector2, from: Node) -> void:
 	if not alive:

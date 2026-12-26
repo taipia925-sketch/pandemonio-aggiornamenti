@@ -41,6 +41,8 @@ CARD_ORDER = [
     ["seconda_vita", "pioggia", "laser", "ira", "caos", "granate", "magnete", "pandemonio", "supernova"],
     ["mille_lame", "colosso", "fenice", "flipper", "sciame", "zero", "poltergeist", "yoyo", "campo"],
     ["quantica", "vampiro", "tempesta", "oltre", "razzo", "fortezza", "x_corona", "x_trofeo", "x_rotto"],
+    ["gas", "corona", "scia_fuoco", "cura_ricarica", "spine", "scarica", "bottino", "eco_parata", "eco_ricarica"],
+    ["eco_scatto", "risonanza", "eco_danno", "eco_salto", "mietitore", "x_clessidra", "x_guanto", "sfera_tesla", "x_chiave"],
 ]
 BGS = ["fonderia", "ghiacciaio", "giungla", "stazione", "citta", "arena"]
 

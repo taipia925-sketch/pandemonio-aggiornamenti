@@ -171,6 +171,22 @@ func think(p: Node, dt: float) -> Dictionary:
 		var when := t + maxf(0.0, threat_t - (0.05 if level == 2 else 0.12))
 		if parry_at < 0.0 or when < parry_at:
 			parry_at = maxf(t + L.react * 0.4, when) if level < 2 else when
+	# carte "Quando pari": la CPU para anche per attaccare quando il nemico è vicino
+	var parry_fx: float = p.S.gas + p.S.nova + p.S.corona + p.S.turret + p.S.counter
+	if parry_fx > 0.0 and tgt != null and dist < 300.0 and p.parry_cd <= 0.0 and parry_at < 0.0 and randf() < 0.04:
+		btn.parry = true
+	if (p.S.fire_trail > 0.0) and tgt != null and dist < 420.0 and p.dash_cd <= 0.0 and randf() < 0.03:
+		btn.dash = true
+		mv = (tgt.center() - me).normalized()
+	var reload_fx: float = p.S.mines + p.S.grenade + p.S.tesla + p.S.heal_reload
+	if reload_fx > 0.0 and p.ammo < p.S.mag and not los and randf() < 0.04:
+		btn.reload = true
+	# con Ricarica Curativa ricarica apposta quando è ferita
+	if p.S.heal_reload > 0.0 and p.hp < p.max_hp * 0.6 and p.ammo < p.S.mag and p.reload_t <= 0.0 and randf() < 0.05:
+		btn.reload = true
+	# con Salto-bomba usa il salto in aria sopra il nemico
+	if p.S.blast_jump > 0.0 and tgt != null and not on_floor and p.air_jumps > 0 and absf(tgt.center().x - me.x) < 90.0 and tgt.center().y > me.y + 40.0 and randf() < 0.2:
+		btn.jump = not prev.get("jump", false)
 	if parry_at > 0.0 and t >= parry_at:
 		btn.parry = true
 		parry_at = -1.0
