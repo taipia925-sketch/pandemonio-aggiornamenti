@@ -130,13 +130,21 @@ func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd
 			if pl == owner or not pl.alive:
 				continue
 			var c: Vector2 = pl.center()
-			if main.bullets._seg_dist(p, end, c) < 28.0:
+			if pl.body_dist(p, end) < pl.BODY_R + 4.0:
 				var tt := (c - p).dot(d)
 				if tt > 0.0 and tt < best_t:
 					best_t = tt; best = pl
 		if best != null:
 			var hp_: Vector2 = p + d * best_t
-			# parata: il raggio torna indietro (al massimo 3 rimbalzi tra due giocatori che parano insieme)
+			# parata: normale = blocca il raggio; perfetta o con Specchio = lo rimanda (max 3 rimbalzi tra due parate)
+			var perfect_p: bool = best.parry_t > 0.0 and (best.S.parry_t - best.parry_t) <= best.PERFECT
+			if best.parry_t > 0.0 and not perfect_p and best.S.mirror <= 0.0:
+				pts.append(hp_)
+				G.fx_add.ring(hp_, 6.0, 46.0, best.col, 0.2, 4.0, 0.8)
+				Sfx.play("reflect", -2.0, 0.8)
+				best.parry_success(null)
+				beams.append({"pts": pts, "t": 0.14, "c": bd.col, "w": bd.w})
+				return
 			if best.parry_t > 0.0 and depth < 3:
 				pts.append(hp_)
 				G.fx_add.ring(hp_, 10.0, 60.0, best.col, 0.25, 4.0, 0.9)

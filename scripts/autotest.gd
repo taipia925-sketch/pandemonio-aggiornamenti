@@ -47,6 +47,7 @@ func _ready() -> void:
 		"worlds": call_deferred("_worlds")
 		"quick": call_deferred("_quick")
 		"beam": call_deferred("_beam")
+		"mech": call_deferred("_mech")
 
 func L(s: String) -> void:
 	var line := "[%6.1fs] %s" % [f / 60.0, s]
@@ -510,4 +511,138 @@ func _worlds(montage := false) -> void:
 				shot("w%d_%02d_%s_fine" % [w, idx, Maps.WORLDS[w].id])
 			main.state = "play"
 	save_log()
+	get_tree().quit()
+
+
+# =================================================================== prova delle meccaniche una per una
+
+class Idle:
+	func think(_p, _dt) -> Dictionary:
+		return {"btn": {}, "press": {}, "move": Vector2.ZERO, "aim": Vector2.RIGHT, "aim_on": false}
+
+var fails := 0
+func ck(name: String, ok: bool, info := "") -> void:
+	L(("OK    " if ok else "ERRORE ") + name + ("  (" + info + ")" if info != "" else ""))
+	if not ok:
+		fails += 1
+
+func _mech_setup(ca: Array, cb: Array) -> Array:
+	main.bullets.clear(); main.gadgets.clear()
+	var a = main.players[0]; var b = main.players[1]
+	for p in [a, b]:
+		p.alive = true; p.visible = true; p.safe = false; p.invuln = 0.0; p.parry_t = 0.0; p.parry_cd = 0.0
+		p.dash_t = 0.0; p.poison_t = 0.0; p.velocity = Vector2.ZERO; p.revive_t = 0.0
+	a.apply_cards(ca); b.apply_cards(cb)
+	a.hp = a.max_hp; b.hp = b.max_hp
+	a.global_position = Vector2(1110, 808); b.global_position = Vector2(1400, 808)
+	a.reset_physics_interpolation(); b.reset_physics_interpolation()
+	return [a, b]
+
+func _fly(n := 40) -> void:
+	for fr in n:
+		await get_tree().physics_frame
+
+func _mech() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i, "color": i, "cpu": true, "lvl": 1})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	main.round_n = 0
+	main.conf.rounds = 99
+	main.next_round(Maps.training())
+	for p in main.players:
+		p.ai = Idle.new()
+	await _fly(150)
+	main.state = "play"
+	main.targets_node.list.clear()
+	var ab: Array
+	# 1) due colpi uccidono
+	ab = _mech_setup([], [])
+	await _fly(10)
+	main.bullets.fire(ab[0], ab[0].center() + Vector2(40, 0), Vector2(1800, 0), ab[0].S.dmg).grav = 0.0
+	await _fly(30)
+	ck("un colpo toglie 55", absf(ab[1].hp - 45.0) < 1.0, "vita %d" % int(ab[1].hp))
+	# 2) colpo in testa (sopra la vecchia capsula)
+	ab = _mech_setup([], [])
+	var head_y: float = ab[1].global_position.y - 52.0
+	await _fly(10)
+	head_y = ab[1].global_position.y - 52.0
+	var bb: Dictionary = main.bullets.fire(ab[0], Vector2(1250, head_y), Vector2(1800, 0), 20.0)
+	bb.grav = 0.0
+	await _fly(30)
+	ck("il colpo in testa conta", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	# 3) parata normale: blocca, nessun danno a nessuno
+	ab = _mech_setup([], [])
+	ab[1].parry_t = ab[1].S.parry_t - 0.15
+	main.bullets.fire(ab[0], ab[0].center() + Vector2(40, 0), Vector2(1800, 0), 55.0)
+	await _fly(5)
+	ab[1].parry_t = ab[1].S.parry_t - 0.15
+	await _fly(40)
+	ck("parata normale blocca", ab[1].hp == ab[1].max_hp and ab[0].hp == ab[0].max_hp and main.bullets.list.is_empty(), "vite %d / %d, colpi %d" % [int(ab[0].hp), int(ab[1].hp), main.bullets.list.size()])
+	# 4) parata perfetta: rimanda e colpisce chi ha sparato
+	ab = _mech_setup([], [])
+	await _fly(10)
+	main.bullets.fire(ab[0], Vector2(1250, ab[1].center().y), Vector2(1200, 0), 55.0).grav = 0.0
+	ab[1].parry_t = ab[1].S.parry_t
+	await _fly(60)
+	ck("parata perfetta rimanda", ab[0].hp < ab[0].max_hp and ab[1].hp == ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	# 5) Scatto Fantasma: l'esplosione non tocca
+	ab = _mech_setup([], ["fantasma"])
+	ab[1].dash_t = 0.2
+	main.gadgets.explosion(ab[1].center(), 120.0, 50.0, ab[0], Color.RED)
+	ck("fantasma schiva le esplosioni", ab[1].hp == ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	# 6) ordine delle carte
+	var S1: Dictionary = Cards.compute(["caricatore", "mitragliatrice"])
+	ck("caricatore + mitragliatrice", int(S1.mag) == 27, "caricatore %d" % int(S1.mag))
+	# 7) schegge dal muro: danno vero
+	ab = _mech_setup(["schegge"], [])
+	var b7: Dictionary = main.bullets.make(ab[0], Vector2(800, 400), Vector2(1000, 0), 55.0)
+	main.bullets.impact_wall(b7, Vector2(800, 400), Vector2.LEFT, null)
+	var sd := 0.0
+	for x in main.bullets.list: sd = maxf(sd, x.dmg)
+	ck("schegge con danno serio", sd >= 15.0, "danno %.1f" % sd)
+	# 8) nessuna morte dopo la fine del round
+	ab = _mech_setup([], [])
+	ab[1].add_poison(200.0, ab[0])
+	ab[0].hp = 1.0
+	ab[0].hurt(50.0, Vector2.RIGHT, ab[1], Color.RED)
+	await _fly(5)
+	ck("round chiuso", main.state == "round_end", main.state)
+	await _fly(120)
+	ck("il vincitore non muore di veleno dopo il round", ab[1].alive, "vita %d" % int(ab[1].hp))
+	main.state = "play"
+	for p in main.players: p.safe = false
+	# 9) laser contro parata normale: bloccato
+	ab = _mech_setup(["laser"], [])
+	ab[1].parry_t = ab[1].S.parry_t - 0.15
+	var bd: Dictionary = main.bullets.make(ab[0], ab[0].center(), Vector2(2000, 0), 44.0)
+	bd.w = 7.0
+	main.gadgets.beam(ab[0], ab[0].center() + Vector2(30, 0), Vector2.RIGHT, 44.0, 0, bd)
+	ck("raggio bloccato dalla parata normale", ab[0].hp == ab[0].max_hp and ab[1].hp == ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	# 10) offerte: niente doppioni che non si sommano
+	var rng := RandomNumberGenerator.new()
+	var bad := 0
+	for k in 300:
+		var off: Array = Cards.offer(rng, ["specchio", "laser", "fenice"], 5, 0.5)
+		for id in off:
+			if id in ["specchio", "laser", "fenice"]: bad += 1
+	ck("niente doppioni inutili offerti", bad == 0, "%d" % bad)
+	# 11) mira mai oltre il 100%
+	ab = _mech_setup(["pallettoni", "esplosivo"], [])
+	ab[0].st_shots = 0; ab[0].st_hits = 0
+	await _fly(10)
+	ab[0].aim = Vector2.RIGHT
+	ab[0]._fire()
+	await _fly(30)
+	ck("mira conteggiata per proiettile", ab[0].st_hits <= ab[0].st_shots, "%d colpi a segno su %d" % [ab[0].st_hits, ab[0].st_shots])
+	# 12) spinta dei colpi pesanti
+	ab = _mech_setup([], [])
+	ab[1].hurt(55.0, Vector2.RIGHT, ab[0], Color.RED)
+	ck("spinta contenuta", ab[1].velocity.x < 700.0, "%.0f" % ab[1].velocity.x)
+	L("FINE PROVE MECCANICHE: errori %d" % fails)
+	print("MECH ", "OK" if fails == 0 else "FALLITO")
 	get_tree().quit()

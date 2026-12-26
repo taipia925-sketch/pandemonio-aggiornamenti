@@ -5,6 +5,7 @@ extends Node2D
 var additive := false
 var parts: Array[Dictionary] = []
 const MAX := 900
+const Robot := preload("res://scripts/robot.gd")
 
 func setup(add_: bool) -> void:
 	additive = add_
@@ -79,7 +80,12 @@ func number(p: Vector2, val: int, c: Color, big: bool) -> void:
 		"c": c.lightened(0.35), "s": 46.0 if big else 36.0, "g": 900.0, "drag": 1.5, "txt": str(val)})
 
 func ghost(pl: Node) -> void:
-	_add({"k": "ghost", "p": Vector2.ZERO, "v": Vector2.ZERO, "life": 0.18, "c": pl.col, "s": 1.0, "g": 0.0, "drag": 0.0, "poly": pl.body_world_poly()})
+	# scia dello scatto: copie trasparenti del robot vero (non più la vecchia forma geometrica)
+	if pl.robot_opts.is_empty():
+		return
+	var o: Dictionary = pl.robot_opts.duplicate()
+	o.flash = false
+	_add({"k": "ghost", "p": pl.global_position + pl.R_AT, "v": Vector2.ZERO, "life": 0.2, "c": pl.col, "s": pl.RS, "g": 0.0, "drag": 0.0, "opts": o})
 
 # ------------------------------------------------------------------ simulazione
 
@@ -174,5 +180,6 @@ func _draw() -> void:
 				draw_string_outline(font, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 8, Color(0.05, 0.03, 0.08, a3))
 				draw_string(font, o, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(c.r, c.g, c.b, a3))
 			"ghost":
-				var poly2: PackedVector2Array = d.poly
-				draw_colored_polygon(poly2, Color(c.r, c.g, c.b, 0.35 * (1.0 - k)))
+				var go: Dictionary = d.opts
+				go.a = 0.4 * (1.0 - k)
+				Robot.draw(self, d.p, d.s, go)

@@ -198,12 +198,15 @@ func think(p: Node, dt: float) -> Dictionary:
 	return {"btn": btn, "press": press, "move": mv, "aim": aimv, "aim_on": true}
 
 ## La CPU sceglie una carta: preferisce le più rare, con un po' di gusto personale.
-static func pick(offer: Array, Cards) -> int:
+static func pick(offer: Array, Cards, owned: Array = []) -> int:
 	var best := 0
 	var bs := -1.0
 	for i in offer.size():
 		var c: Array = Cards.by_id(offer[i])
 		var sc: float = c[2] * 10.0 + randf() * 6.0
+		# le combinazioni con le carte che ha già valgono quanto una rarità in più
+		for sline in Cards.synergies(offer[i], owned):
+			sc += 14.0 if String(sline).begins_with("COMBO") else 8.0
 		if sc > bs:
 			bs = sc; best = i
 	return best

@@ -125,7 +125,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--video")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--video")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -371,6 +371,8 @@ func on_death(victim: Node, from: Node) -> void:
 	var live := players.filter(func(p): return p.is_live())
 	if live.size() <= 1:
 		winner = live[0] if live.size() == 1 else null
+		for q in players:
+			q.safe = true       # round deciso: niente morti "dopo il fischio" (veleno, colpi in volo)
 		if winner != null:
 			winner.score += 1
 			winner.mood = "happy"; winner.mood_t = 3.0
@@ -830,7 +832,7 @@ func _cards(delta: float) -> void:
 		if pick_t > 1.2:
 			var want: int = pick_p.get_meta("want", -1)
 			if want < 0:
-				want = AIS.pick(offer, Cards)
+				want = AIS.pick(offer, Cards, pick_p.cards)
 				pick_p.set_meta("want", want)
 			if pick_sel != want and fmod(pick_t, 0.18) < delta:
 				pick_sel += signi(want - pick_sel)

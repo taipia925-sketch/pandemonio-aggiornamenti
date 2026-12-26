@@ -541,20 +541,41 @@ func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 		return
 	var x := x0
 	var y := r.position.y + 60
-	var n: int = p.cards.size()
+	var grp := group_cards(p.cards)
+	var n: int = grp.size()
 	var cs := 30.0
 	var max_n := int(w / (cs + 4))
-	for j in mini(n, max_n):
-		var c2: Array = Cards.by_id(p.cards[j])
+	var shown := grp
+	if n > max_n:
+		max_n -= 1                       # spazio per il "+N"
+		shown = grp.slice(n - max_n)     # le più recenti
+	for g in shown:
+		var c2: Array = Cards.by_id(g[0])
 		var rr := Rect2(Vector2(x, y), Vector2(cs, cs))
-		var tx: Texture2D = Tex.card(p.cards[j])
+		var tx: Texture2D = Tex.card(g[0])
 		if tx != null:
 			draw_texture_rect(tx, rr, false)
 		var rcol: Color = Cards.RARITY_COLORS[c2[2]]
 		draw_rect(rr, rcol, false, 2.0)
+		if g[1] > 1:
+			txt("x%d" % g[1], rr.end + Vector2(2, 0), 15, Color(1, 0.9, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, true, 4)
 		x += cs + 4
-	if n > max_n:
-		txt("+%d" % (n - max_n), Vector2(r.end.x - 8, y + 22), 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
+	if n > shown.size():
+		txt("+%d" % (n - shown.size()), Vector2(r.end.x - 8, y + 22), 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
+
+## Le carte raggruppate: [[id, quante], ...] nell'ordine in cui sono state prese (l'ultima presa conta).
+static func group_cards(ids: Array) -> Array:
+	var order := []
+	var cnt := {}
+	for id in ids:
+		if cnt.has(id):
+			order.erase(id)
+		cnt[id] = cnt.get(id, 0) + 1
+		order.append(id)
+	var out := []
+	for id in order:
+		out.append([id, cnt[id]])
+	return out
 
 func _play(S: Vector2) -> void:
 	if main.mode == "training":
@@ -576,10 +597,12 @@ func _play(S: Vector2) -> void:
 	var mid := 170.0
 	for i in n:
 		var p = ps[i]
-		var left := i < (n + 1) / 2
+		var half := (n + 1) / 2
+		var left := i < half
 		var x: float
 		if left:
-			x = S.x / 2 - mid / 2 - (i + 1) * (bw + gap) + gap
+			# a sinistra in ordine di lettura: P1 più esterno, poi P2 vicino al centro
+			x = S.x / 2 - mid / 2 - (half - i) * (bw + gap) + gap
 		else:
 			x = S.x / 2 + mid / 2 + (i - (n + 1) / 2) * (bw + gap)
 		_score_box(p, Rect2(Vector2(x, 14), Vector2(bw, 104)))
@@ -648,8 +671,8 @@ func _match_end(S: Vector2) -> void:
 		return
 	var k := clampf(main.state_t / 0.6, 0.0, 1.0)
 	var e := 1.0 - pow(1.0 - k, 3.0)
-	txt("%s VINCE!" % main.pname_of(w), Vector2(S.x / 2, 170 - (1.0 - e) * 80), 110, w.col, HORIZONTAL_ALIGNMENT_CENTER, true, 14)
-	_char_preview(Vector2(S.x / 2, 280), w.shape, w.col, 1.7)
+	txt("%s VINCE!" % main.pname_of(w), Vector2(S.x / 2, 130 - (1.0 - e) * 80), 104, w.col, HORIZONTAL_ALIGNMENT_CENTER, true, 14)
+	_char_preview(Vector2(S.x / 2, 300), w.shape, w.col, 1.5)
 	# coriandoli
 	for i in 40:
 		var ph := fmod(t * 0.25 + i * 0.137, 1.0)
@@ -664,7 +687,7 @@ func _match_end(S: Vector2) -> void:
 	var cx := [0.0, 330.0, 470.0, 620.0, 760.0, 920.0, 1100.0]
 	var tw := 1240.0
 	var x0 := S.x / 2 - tw / 2
-	var y0 := 400.0
+	var y0 := 460.0
 	panel(Rect2(Vector2(x0 - 20, y0 - 50), Vector2(tw + 40, 70 + ps.size() * 64)), Color(0.05, 0.04, 0.08, 0.85))
 	for j in cols.size():
 		txt(cols[j], Vector2(x0 + cx[j], y0 - 12), 22, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
@@ -675,7 +698,7 @@ func _match_end(S: Vector2) -> void:
 			panel(Rect2(Vector2(x0 - 10, y - 38), Vector2(tw + 20, 56)), Color(p.col.r, p.col.g, p.col.b, 0.15), Color(p.col.r, p.col.g, p.col.b, 0.6), 10)
 		txt(main.pname_of(p), Vector2(x0 + 10, y), 30, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var acc := 0
-		if p.st_shots > 0: acc = int(round(100.0 * p.st_hits / p.st_shots))
+		if p.st_shots > 0: acc = mini(100, int(round(100.0 * p.st_hits / p.st_shots)))
 		var vals := [str(p.score), str(p.st_kills), str(int(p.st_dmg)), "%d%%" % acc, str(p.st_perfect), str(p.cards.size())]
 		for j in vals.size():
 			txt(vals[j], Vector2(x0 + cx[j + 1], y), 28, Color(1, 1, 1, 0.92), HORIZONTAL_ALIGNMENT_LEFT)

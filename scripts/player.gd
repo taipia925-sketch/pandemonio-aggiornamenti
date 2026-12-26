@@ -87,6 +87,7 @@ var freeze_cd := 0.0
 var adren_t := 0.0
 var since_hurt := 99.0
 var second_used := false
+var safe := false                 # round già vinto: nessuno ti può più toccare
 var phoenix_used := false
 var env_cd := 0.0
 var env_cd2 := 0.0
@@ -161,6 +162,7 @@ func add_card(id: String) -> Array:
 	return fresh
 
 func reset_round_state() -> void:
+	safe = false
 	second_used = false
 	phoenix_used = false
 
@@ -184,7 +186,15 @@ func spawn_at(p: Vector2) -> void:
 	reset_physics_interpolation()
 
 func center() -> Vector2:
-	return global_position + Vector2(0, -4)
+	return global_position + Vector2(0, -16)
+
+## Distanza tra un segmento (un colpo che viaggia) e il corpo del robot disegnato: una linea dalla testa ai piedi.
+const BODY_R := 24.0
+func body_dist(a: Vector2, b: Vector2) -> float:
+	var top := global_position + Vector2(0, -50)
+	var bot := global_position + Vector2(0, 12)
+	var cp := Geometry2D.get_closest_points_between_segments(a, b, top, bot)
+	return (cp[0] as Vector2).distance_to(cp[1])
 
 func is_live() -> bool:
 	return alive or revive_t > 0.0
@@ -436,12 +446,14 @@ func _statuses(dt: float) -> void:
 	if freeze_t > 0.0:
 		freeze_t -= dt
 		velocity.x = move_toward(velocity.x, 0.0, 3000.0 * dt)
+	if poison_t > 0.0 and safe:
+		poison_t = 0.0
 	if poison_t > 0.0:
 		poison_t -= dt
 		poison_tick -= dt
 		if poison_tick <= 0.0:
 			poison_tick = 0.5
-			var d := poison_dps * 0.5
+			var d := minf(poison_dps * 0.5, maxf(hp, 0.0))
 			hp -= d
 			G.fx.number(center() + Vector2(0, -40), int(round(d)), Color(0.5, 1.0, 0.4), false)
 			if is_instance_valid(poison_src) and poison_src != self:
@@ -545,7 +557,6 @@ func cur_fire_cd() -> float:
 func _fire() -> void:
 	ammo -= 1
 	fire_cd = cur_fire_cd()
-	st_shots += 1
 	burst_q = int(S.burst)
 	burst_t = 0.055
 	_shoot_once(false)
@@ -572,6 +583,7 @@ func _shoot_once(extra: bool) -> void:
 	if crit:
 		dmg *= 2.0
 	var n := int(S.pellets)
+	st_shots += n
 	for i in n:
 		var ang := 0.0
 		if n > 1:
@@ -610,7 +622,7 @@ func _shoot_once(extra: bool) -> void:
 	if S.laser > 0.0:
 		Sfx.play("laser", -3.0)
 	else:
-		Sfx.play("shot_big" if dmg > 35.0 else "shot", -3.0, 1.0 if n == 1 else 0.85)
+		Sfx.play("shot_big" if dmg > 80.0 else "shot", -3.0, 1.0 if n == 1 else 0.85)
 	Pads.rumble(dev, 0.35, 0.05, 0.06)
 
 ## Un proiettile arriva sullo scudo: true se lo riflette.
@@ -676,9 +688,13 @@ func add_poison(total: float, src: Node) -> void:
 	poison_src = src
 
 func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock := 1.0) -> void:
-	if not alive or invuln > 0.0:
+	if not alive or invuln > 0.0 or safe:
+		return
+	# Scatto Fantasma: durante lo scatto nessun attacco ti tocca (esplosioni, fulmini e lame comprese)
+	if dash_t > 0.0 and S.dash_ghost > 0.0 and from != null:
 		return
 	dmg *= 1.0 - S.armor
+	var real := minf(dmg, maxf(hp, 0.0))
 	hp -= dmg
 	hurt_t = 0.18
 	since_hurt = 0.0
@@ -687,11 +703,11 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 		adren_t = 2.0
 	if from != null and from != self:
 		last_from = from
-		from.st_dmg += dmg
-		from.st_hits += 1
+		from.st_dmg += real
 		if from.S.lifesteal > 0.0:
-			from.heal(dmg * from.S.lifesteal)
-	velocity += (dir * (220.0 + dmg * 12.0) * knock + Vector2(0, -180)) * S.kb_resist
+			from.heal(real * from.S.lifesteal)
+	# spinta: cresce col danno ma senza scaraventare fuori mappa con i colpi pesanti
+	velocity += (dir * (220.0 + minf(dmg, 45.0) * 10.0) * knock + Vector2(0, -180)) * S.kb_resist
 	sq = Vector2(1.3, 0.75)
 	var pos := center()
 	G.freeze(clampf(0.05 + dmg * 0.0008, 0.05, 0.08))
@@ -937,26 +953,27 @@ func _draw() -> void:
 func _status_fx(a: float) -> void:
 	var c := center() - global_position
 	if freeze_t > 0.0:
-		draw_rect(Rect2(c - Vector2(34, 40), Vector2(68, 80)), Color(0.7, 0.92, 1.0, 0.55))
-		draw_rect(Rect2(c - Vector2(34, 40), Vector2(68, 80)), Color(1, 1, 1, 0.9), false, 3.0)
-		draw_line(c + Vector2(-26, -30), c + Vector2(-10, -30), Color(1, 1, 1, 0.9), 3.0)
+		var ir := Rect2(c - Vector2(42, 64), Vector2(84, 114))
+		draw_rect(ir, Color(0.7, 0.92, 1.0, 0.55))
+		draw_rect(ir, Color(1, 1, 1, 0.9), false, 3.0)
+		draw_line(ir.position + Vector2(8, 10), ir.position + Vector2(26, 10), Color(1, 1, 1, 0.9), 3.0)
 	if poison_t > 0.0:
 		for k in 3:
 			var ph := fmod(G.sim_time * 1.5 + k * 0.33, 1.0)
-			draw_circle(c + Vector2(-16 + k * 16, -20 - ph * 40), 4.0 * (1.0 - ph), Color(0.5, 1.0, 0.3, 0.8 * a))
+			draw_circle(c + Vector2(-18 + k * 18, -34 - ph * 40), 5.0 * (1.0 - ph), Color(0.5, 1.0, 0.3, 0.8 * a))
 	if slow_t > 0.0 and freeze_t <= 0.0:
-		draw_arc(c, 40.0, 0, TAU, 24, Color(0.6, 0.9, 1.0, 0.5 * a), 3.0, true)
+		draw_arc(c, 58.0, 0, TAU, 24, Color(0.6, 0.9, 1.0, 0.5 * a), 3.0, true)
 	if S.rage > 0.0 and hp < max_hp * 0.4:
-		draw_arc(c, 44.0 + sin(G.sim_time * 12.0) * 3.0, 0, TAU, 28, Color(1, 0.2, 0.15, 0.6 * a), 4.0, true)
+		draw_arc(c, 62.0 + sin(G.sim_time * 12.0) * 3.0, 0, TAU, 28, Color(1, 0.2, 0.15, 0.6 * a), 4.0, true)
 	if adren_t > 0.0:
-		draw_arc(c, 38.0, 0, TAU, 24, Color(1, 0.9, 0.3, 0.4 * a), 2.0, true)
+		draw_arc(c, 56.0, 0, TAU, 24, Color(1, 0.9, 0.3, 0.4 * a), 2.0, true)
 	if S.sight > 0.0 and sight_end != Vector2.ZERO:
 		var m := muzzle() - global_position
 		draw_line(m, sight_end - global_position, Color(col.r, col.g, col.b, 0.35 * a), 1.5, true)
 	if S.jetpack > 0.0:
 		var k2 := jet_fuel / maxf(0.01, S.jetpack)
-		draw_rect(Rect2(c + Vector2(-facing * 26 - 3, -10), Vector2(6, 26)), Color(0, 0, 0, 0.5 * a))
-		draw_rect(Rect2(c + Vector2(-facing * 26 - 3, 16 - 26 * k2), Vector2(6, 26 * k2)), Color(1, 0.6, 0.2, a))
+		draw_rect(Rect2(c + Vector2(-facing * 38 - 4, -14), Vector2(8, 34)), Color(0, 0, 0, 0.6 * a))
+		draw_rect(Rect2(c + Vector2(-facing * 38 - 4, 20 - 34 * k2), Vector2(8, 34 * k2)), Color(1, 0.6, 0.2, a))
 
 func _eyes(r: Rect2, a: float) -> void:
 	var ec := col.lightened(0.55); ec.a = a

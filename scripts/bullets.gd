@@ -134,6 +134,8 @@ func step(dt: float) -> void:
 				if p.parry_t > 0.0 and _seg_dist(from, to, c) < p.S.shield_r + b.r:
 					if p.try_parry(b):
 						to = b.pos
+						if b.life <= 0.0:
+							dead = true     # parata normale: il colpo si spegne subito
 						if p.S.mirror > 0.0:
 							for k in [-0.28, 0.28]:
 								var cp: Dictionary = b.duplicate()
@@ -142,7 +144,7 @@ func step(dt: float) -> void:
 								cp.hits = {}
 								push(cp)
 						break
-				if _seg_dist(from, to, c) < 26.0 + b.r:
+				if p.body_dist(from, to) < p.BODY_R + b.r:
 					if b.hits.has(p.idx):
 						continue
 					impact_player(b, p, to, (b.vel as Vector2).normalized())
@@ -237,10 +239,13 @@ func impact_wall(b: Dictionary, pos: Vector2, n: Vector2, col_obj: Object) -> vo
 	if b.wall_split > 0:
 		var refl: Vector2 = (b.vel as Vector2).bounce(n).normalized()
 		for k in b.wall_split:
-			shard(b, pos + n * 6.0, refl.rotated((k - 1) * 0.35) * 1100.0, 6.0)
+			shard(b, pos + n * 6.0, refl.rotated((k - 1) * 0.35) * 1100.0, b.dmg * 0.3)
 
 func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 	var o: Node = b.owner
+	if is_instance_valid(o) and o != p and not b.shard and not b.get("simple", false) and not b.get("counted", false):
+		o.st_hits += 1
+		b.counted = true
 	p.hurt(b.dmg, dir, o, b.col, "crit" if b.crit else "", b.knock)
 	if b.poison > 0.0:
 		p.add_poison(b.poison, o)

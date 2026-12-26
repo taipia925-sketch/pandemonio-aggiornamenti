@@ -191,18 +191,23 @@ static func lines(c: Array) -> Array:
 ## Statistiche dopo aver applicato le carte (nell'ordine in cui sono state prese).
 static func compute(ids: Array) -> Dictionary:
 	var s: Dictionary = BASE.duplicate()
-	for id in ids:
-		var c := by_id(id)
-		if c.is_empty():
-			continue
-		var mods: Dictionary = c[4]
-		for k in mods.keys():
-			var op: String = mods[k][0]
-			var v: float = mods[k][1]
-			match op:
-				"+": s[k] += v
-				"*": s[k] *= v
-				"=": s[k] = v
+	# prima i valori fissi ("="), poi bonus e moltiplicatori: così Mitragliatrice o Cecchino
+	# non cancellano i caricatori presi prima
+	for pass_ in 2:
+		for id in ids:
+			var c := by_id(id)
+			if c.is_empty():
+				continue
+			var mods: Dictionary = c[4]
+			for k in mods.keys():
+				var op: String = mods[k][0]
+				var v: float = mods[k][1]
+				if (op == "=") != (pass_ == 0):
+					continue
+				match op:
+					"+": s[k] += v
+					"*": s[k] *= v
+					"=": s[k] = v
 	var cb := combos_of(ids)
 	if cb.has("fortezza"):
 		s.armor += 0.15; s.kb_resist = 0.0
@@ -237,6 +242,11 @@ const CARRIED := {"esplosivo": "esplode", "fulmine": "fulmina", "veleno": "avvel
 const MULTI := ["pallettoni", "raffica", "mitragliatrice", "mille_lame", "pandemonio"]
 const SPLITTERS := ["frammenti", "schegge"]
 
+# Carte che presa due volte non darebbero niente di più (o peggiorerebbero l'arma).
+const NO_STACK := ["specchio", "seconda_vita", "fenice", "laser", "torretta", "teletrasporto", "spettro", "mira_fissa",
+	"fantasma", "adrenalina", "ultimo", "contrattacco", "salto_bomba", "buco_nero", "granate", "magnete", "ira",
+	"supernova", "pioggia", "mitragliatrice", "mine", "cecchino"]
+
 static func _name(id: String) -> String:
 	var c := by_id(id)
 	return c[1] if not c.is_empty() else id
@@ -245,7 +255,7 @@ static func _name(id: String) -> String:
 static func synergies(id: String, owned: Array) -> Array:
 	var out := []
 	var n := owned.count(id)
-	if n > 0:
+	if n > 0 and not id in NO_STACK:
 		out.append("Doppia! Si somma a quella che hai (x%d)" % (n + 1))
 	for cb in COMBOS:
 		if (cb[2] == id and owned.has(cb[3])) or (cb[3] == id and owned.has(cb[2])):
@@ -318,8 +328,8 @@ static func offer(rng: RandomNumberGenerator, owned: Array, n := 5, comeback := 
 		if pool.is_empty():
 			continue
 		var id: String = pool[rng.randi() % pool.size()]
-		# carte doppie possibili ma meno probabili
-		if owned.has(id) and rng.randf() < 0.35:
+		# carte doppie possibili ma meno probabili; quelle che non si sommano non tornano
+		if owned.has(id) and (id in NO_STACK or rng.randf() < 0.35):
 			continue
 		out.append(id)
 	return out
