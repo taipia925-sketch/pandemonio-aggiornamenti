@@ -23,8 +23,9 @@ func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 		"life": S.life, "trail": [pos], "reflected": false, "perfect": false, "age": 0.0, "rev_age": 0.0,
 		"grav": S.bgrav, "bounces": int(S.bounces), "homing": S.homing, "explode": S.explode, "poison": S.poison,
 		"slow": S.slow, "wall_split": int(S.wall_split), "frag": int(S.frag), "chain": S.chain,
-		"ghost": S.pierce_walls > 0.0, "boomer": (3 if cb.has("yoyo") else 1) if S.boomerang > 0.0 else 0,
+		"ghost": S.pierce_walls > 0.0, "boomer": int(S.boomerang) + (2 if cb.has("yoyo") else 0) if S.boomerang > 0.0 else 0,
 		"accel": S.accel > 0.0, "wave": S.wave > 0.0, "elastic": S.elastic > 0.0, "smart": S.smart_bounce > 0.0,
+		"accel_k": S.accel, "wave_a": 30.0 * S.wave, "elastic_k": 1.0 + 0.2 * S.elastic,
 		"well": S.well > 0.0, "knock": S.knock, "crit": false, "shard": false, "hits": {}, "portal_cd": 0.0,
 		"pierce": cb.has("poltergeist"), "flipper": cb.has("flipper"), "storm": cb.has("tempesta"), "w": 6.0,
 		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false}
@@ -50,14 +51,15 @@ func fire_simple(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> void:
 	b.r = 6.0; b.life = 1.5; b.grav = 0.0; b.bounces = 0; b.homing = 0.0; b.explode = 0.0; b.poison = 0.0
 	b.slow = 0.0; b.wall_split = 0; b.frag = 0; b.chain = 0.0; b.ghost = false; b.boomer = 0; b.accel = false
 	b.wave = false; b.elastic = false; b.smart = false; b.well = false; b.knock = 0.6; b.shard = true
-	b.pierce = false; b.flipper = false; b.storm = false; b.vel = vel
+	b.pierce = false; b.flipper = false; b.storm = false; b.vel = vel; b.simple = true
 	push(b)
 
 func shard(src: Dictionary, pos: Vector2, vel: Vector2, dmg: float) -> void:
 	var b := src.duplicate()
 	b.pos = pos; b.prev = pos; b.vel = vel; b.dmg = dmg; b.r = maxf(3.0, src.r * 0.55); b.life = 0.5
-	b.trail = [pos]; b.bounces = 0; b.explode = 0.0; b.frag = 0; b.wall_split = 0; b.chain = 0.0; b.well = false
-	b.shard = true; b.boomer = 0; b.wave = false; b.accel = false; b.homing = 0.0; b.hits = {}; b.grav = 300.0
+	b.trail = [pos]; b.bounces = mini(int(src.bounces), 1); b.frag = 0; b.wall_split = 0; b.well = false
+	b.explode = src.explode * 0.5; b.chain = src.chain * 0.5; b.homing = src.homing * 0.5
+	b.shard = true; b.boomer = 0; b.wave = false; b.accel = false; b.hits = {}; b.grav = 300.0
 	b.speed = vel.length(); b.wbase = pos; b.returning = false; b.ghost = false
 	push(b)
 
@@ -74,8 +76,8 @@ func step(dt: float) -> void:
 		b.portal_cd -= dt
 		var o: Node = b.owner
 		# --- comportamenti
-		if b.accel and b.vel.length() < b.speed * 1.8:
-			b.vel *= 1.0 + 4.0 * dt
+		if b.accel and b.vel.length() < b.speed * (1.4 + 0.4 * b.accel_k):
+			b.vel *= 1.0 + 4.0 * b.accel_k * dt
 		if b.homing > 0.0:
 			var tgt: Vector2 = main.nearest_enemy_pos(o, b.pos)
 			if tgt != Vector2.INF:
@@ -117,7 +119,7 @@ func step(dt: float) -> void:
 		if b.wave:
 			b.wbase += b.vel * dt
 			var perp: Vector2 = (b.vel as Vector2).normalized().orthogonal()
-			to = b.wbase + perp * sin(b.age * 16.0) * 30.0
+			to = b.wbase + perp * sin(b.age * 16.0) * b.wave_a
 		else:
 			to = from + b.vel * dt
 		var dead: bool = b.life <= 0.0
@@ -182,7 +184,7 @@ func step(dt: float) -> void:
 					to = hit.position + n * 2.0
 					b.wbase = to
 					if b.elastic:
-						b.dmg *= 1.2
+						b.dmg *= b.elastic_k
 					if b.smart:
 						var tg: Vector2 = main.nearest_enemy_pos(o, to)
 						if tg != Vector2.INF:
@@ -190,10 +192,8 @@ func step(dt: float) -> void:
 					G.fx_add.spark(to, n, 5, b.col, 400.0, 0.7)
 					Sfx.play("bounce", -9.0, 1.0 + (3 - mini(3, b.bounces)) * 0.08)
 					_block_hit(hit.collider, b.dmg * 0.5, to)
-					if b.flipper:
-						main.gadgets.explosion(to, 70.0, b.dmg * 0.4, o, b.col, 0.3)
-					if b.storm:
-						main.gadgets.chain(to, o, 10.0, null, b.col)
+					# ogni rimbalzo attiva gli effetti d'impatto: esplosioni, fulmini, frammenti
+					_effects(b, to, n, null, true)
 				else:
 					dead = true
 					to = hit.position
@@ -231,7 +231,7 @@ func impact_wall(b: Dictionary, pos: Vector2, n: Vector2, col_obj: Object) -> vo
 	G.fx.smoke(pos + n * 6.0, 1)
 	Sfx.play("wall_hit", -10.0)
 	_block_hit(col_obj, b.dmg, pos)
-	if b.shard:
+	if b.get("simple", false):
 		return
 	_effects(b, pos + n * 4.0, n, null)
 	if b.wall_split > 0:
@@ -251,14 +251,28 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 		p.freeze_cd = 3.0
 		Sfx.play("freeze", -2.0)
 	main.on_hit(o, p)
-	if b.shard:
+	if b.get("simple", false):
 		return
 	_effects(b, pos, -dir, p)
 
-func _effects(b: Dictionary, pos: Vector2, n: Vector2, victim: Node) -> void:
+## Effetti d'impatto. bounce = attivati da un rimbalzo (più piccoli, ma a ogni rimbalzo).
+func _effects(b: Dictionary, pos: Vector2, n: Vector2, victim: Node, bounce := false) -> void:
 	var o: Node = b.owner
+	if not is_instance_valid(o):
+		return
 	if b.explode > 0.0:
-		main.gadgets.explosion(pos, b.explode, b.dmg * 0.5, o, b.col)
+		var k := 0.6 if bounce else 1.0
+		if bounce and b.flipper:
+			k = 1.2
+		main.gadgets.explosion(pos, b.explode * k, b.dmg * 0.5 * k, o, b.col, 0.25 if bounce else 0.4)
+	if b.chain > 0.0:
+		main.gadgets.chain(pos, o, b.chain * (2.0 if bounce and b.storm else (0.6 if bounce else 1.0)), victim, b.col)
+	if bounce:
+		if b.frag > 0 and not b.shard:
+			var rb: Vector2 = (b.vel as Vector2).normalized()
+			for k2 in b.frag:
+				shard(b, pos + n * 6.0, rb.rotated((k2 - (b.frag - 1) * 0.5) * 0.5) * 1000.0, b.dmg * 0.25)
+		return
 	if b.frag > 0:
 		var base: Vector2 = (b.vel as Vector2).normalized() if victim != null else (b.vel as Vector2).bounce(n).normalized()
 		for k in b.frag:

@@ -425,6 +425,9 @@ func _quick() -> void:
 	for i in 4:
 		main._make_player(i)
 	var idxs := [2, 1, 4, 3, 0]
+	var builds := [["gomma", "esplosivo"], ["pallettoni", "veleno", "frammenti"], ["cercatore", "caos"], ["mitragliatrice", "fulmine"]]
+	for i in 4:
+		main.players[i].apply_cards(builds[i])
 	for w in 5:
 		var m: Dictionary = Maps.build(w, idxs[w])
 		main.round_n = 0
@@ -435,7 +438,8 @@ func _quick() -> void:
 				p.invuln = 0.1 if p.hp > 30.0 else 0.5
 		shot("q_w%d" % w)
 	main.pick_p = main.players[0]
-	main.offer = ["esplosivo", "supernova", "fulmine", "buco_nero", "gomma"]
+	main.pick_p.apply_cards(["gomma", "pallettoni"])
+	main.offer = ["esplosivo", "frammenti", "veleno", "cercatore", "gomma"]
 	main.pick_sel = 1
 	main.pick_t = 2.0
 	main.pick_done = -1.0

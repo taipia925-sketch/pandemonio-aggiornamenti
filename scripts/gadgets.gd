@@ -36,7 +36,7 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 			p.velocity += dir * 650.0 * f * p.S.kb_resist
 	main.world.damage_area(pos, r, dmg)
 	G.fx_add.flash(pos, r * 1.3, Color(1, 0.9, 0.6, 0.9), 0.14)
-	G.fx_add.ring(pos, r * 0.3, r * 1.1, col.lightened(0.3), 0.35, 8.0, 0.9)
+	G.fx_add.ring(pos, r * 0.3, r * 1.05, col.lightened(0.3), 0.3, 6.0, 0.55)
 	G.fx_add.spark(pos, Vector2.UP, 22, Color(1, 0.7, 0.3), 1000.0, PI)
 	G.fx.smoke(pos, 7)
 	for k in 5:
@@ -63,7 +63,7 @@ func shockwave(p: Node) -> void:
 	for q in main.players:
 		if q != p and q.alive and q.center().distance_to(c) < 270.0:
 			var dir: Vector2 = (q.center() - c).normalized()
-			q.hurt(35.0, dir, p, p.col, "boom")
+			q.hurt(50.0, dir, p, p.col, "boom")
 			q.velocity += dir * 1100.0 * q.S.kb_resist
 	for b in main.bullets.list:
 		if b.owner != p and (b.pos as Vector2).distance_to(c) < 270.0:
@@ -193,7 +193,7 @@ func _step_mines(dt: float) -> void:
 					boom = true
 		if boom:
 			mines.remove_at(i)
-			explosion(m.pos, 170.0 if m.big else 110.0, 55.0 if m.big else 40.0, m.owner, m.owner.col, 0.5)
+			explosion(m.pos, 170.0 if m.big else 110.0, 80.0 if m.big else 60.0, m.owner, m.owner.col, 0.5)
 		i -= 1
 
 func _step_grenades(dt: float) -> void:
@@ -218,7 +218,7 @@ func _step_grenades(dt: float) -> void:
 				near = true
 		if g.fuse <= 0.0 or near:
 			grenades.remove_at(i)
-			explosion(np, 130.0, 60.0, g.owner, g.owner.col, 0.5)
+			explosion(np, 130.0, 75.0, g.owner, g.owner.col, 0.5)
 		i -= 1
 
 func _step_turrets(dt: float) -> void:
@@ -235,7 +235,7 @@ func _step_turrets(dt: float) -> void:
 				var q := PhysicsRayQueryParameters2D.create(tu.pos, tgt.center(), 1)
 				if not G.space.intersect_ray(q):
 					tu.cd = 0.33
-					main.bullets.fire_simple(tu.owner, tu.pos + tu.aim * 26.0, tu.aim * 1500.0, 8.0)
+					main.bullets.fire_simple(tu.owner, tu.pos + tu.aim * 26.0, tu.aim * 1500.0, 18.0)
 					Sfx.play("shot", -10.0, 1.6)
 					G.fx_add.muzzle(tu.pos + tu.aim * 26.0, tu.aim, tu.owner.col)
 		if tu.t <= 0.0 or not is_instance_valid(tu.owner):
@@ -300,7 +300,7 @@ func _step_orbs(dt: float) -> void:
 				continue
 			for q in main.players:
 				if q != p and q.alive and q.center().distance_to(o.pos) < 36.0:
-					q.hurt(10.0, (q.center() - p.center()).normalized(), p, p.col)
+					q.hurt(20.0, (q.center() - p.center()).normalized(), p, p.col)
 					o.cd = 1.2
 
 func _step_rains(dt: float) -> void:

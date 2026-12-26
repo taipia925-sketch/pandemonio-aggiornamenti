@@ -59,10 +59,10 @@ func _draw_far() -> void:
 	var w := 2300.0
 	var h := w * tx.get_height() / tx.get_width()
 	var r := Rect2(Vector2(800 - w / 2, 430 - h / 2), Vector2(w, h))
-	var mod := Color(1, 1, 1) if world >= 0 else Color(0.8, 0.8, 0.85)
+	var mod := Color(0.86, 0.86, 0.9) if world >= 0 else Color(0.8, 0.8, 0.85)
 	far.draw_texture_rect(tx, r, false, mod)
 	# velo scuro: i personaggi e i colpi restano leggibili sul dipinto
-	far.draw_rect(r, Color(0.0, 0.0, 0.02, 0.16 if world >= 0 else 0.2))
+	far.draw_rect(r, Color(0.0, 0.0, 0.03, 0.26 if world >= 0 else 0.2))
 
 func _draw_mid() -> void:
 	pass

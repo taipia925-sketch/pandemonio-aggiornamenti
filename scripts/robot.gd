@@ -11,7 +11,7 @@ const GUN_W := 38.0
 const NECK_Y := -10.0
 const HIP_Y := 9.0
 const FEET_Y := 32.0
-const TINT := 0.42        # quanto il colore del giocatore tinge la corazza bianca
+const TINT := 0.62        # quanto il colore del giocatore tinge la corazza bianca
 
 ## Il colore della corazza per un giocatore.
 static func armor(col: Color) -> Color:

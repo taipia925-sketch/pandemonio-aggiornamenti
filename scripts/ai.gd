@@ -52,7 +52,7 @@ func think(p: Node, dt: float) -> Dictionary:
 	# distanza preferita secondo l'arma
 	want_dist = 420.0
 	if p.S.pellets > 2: want_dist = 260.0
-	if p.S.dmg > 40.0 and p.S.mag <= 3: want_dist = 650.0
+	if p.S.dmg > 90.0 and p.S.mag <= 2: want_dist = 650.0
 	if p.S.dash_blade > 0.0 and p.dash_cd <= 0.0: want_dist = 150.0
 	strafe_t -= dt
 	if strafe_t <= 0.0:

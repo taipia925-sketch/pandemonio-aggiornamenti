@@ -132,6 +132,15 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	cap.height = 64.0
 	cs.shape = cap
 	add_child(cs)
+	# contorno del colore del giocatore, disegnato dietro al robot
+	outline = Node2D.new()
+	outline.show_behind_parent = true
+	var mat := ShaderMaterial.new()
+	mat.shader = OUTLINE_SHADER
+	mat.set_shader_parameter("col", col.lightened(0.15))
+	outline.material = mat
+	add_child(outline)
+	outline.draw.connect(_draw_outline)
 	apply_cards([])
 
 func apply_cards(ids: Array) -> void:
@@ -493,7 +502,7 @@ func _blink(off: Vector2) -> void:
 	if combos.has("quantica"):
 		for q in main.players:
 			if q != self and q.alive and main.bullets._seg_dist(from, best, q.center()) < 50.0:
-				q.hurt(45.0, (best - from).normalized(), self, col)
+				q.hurt(60.0, (best - from).normalized(), self, col)
 		main.gadgets.slash(from + Vector2(0, -4), best + Vector2(0, -4), col)
 	global_position = best
 	reset_physics_interpolation()
@@ -503,7 +512,7 @@ func _blink(off: Vector2) -> void:
 	G.fx_add.flash(center(), 60.0, Color(col.r, col.g, col.b, 0.8), 0.08)
 
 func muzzle() -> Vector2:
-	return hand_pos() + aim * (36.0 - recoil * 8.0)
+	return hand_pos() + aim * (40.0 - recoil * 8.0)
 
 func hand_pos() -> Vector2:
 	return center() + Vector2(0, 2) + aim * 22.0
@@ -586,12 +595,12 @@ func _shoot_once(extra: bool) -> void:
 			var dir2 := aim.rotated(randf_range(-0.35, 0.35))
 			var b2: Dictionary = main.bullets.fire(self, m, dir2 * S.bullet_v * 0.9, dmg * 0.6)
 			match randi() % 6:
-				0: b2.explode = 70.0
+				0: b2.explode = 80.0
 				1: b2.homing = 3.5
 				2: b2.bounces += 3
-				3: b2.poison = 12.0
+				3: b2.poison = 30.0
 				4: b2.slow = 1.0
-				5: b2.chain = 10.0
+				5: b2.chain = 22.0
 			b2.col = Color.from_hsv(randf(), 0.7, 1.0)
 	recoil = 1.0
 	G.fx_add.muzzle(m, aim, col)
@@ -632,10 +641,18 @@ func try_parry(b: Dictionary) -> bool:
 		Sfx.play("perfect", 0.0, 1.0, 0.02)
 		Pads.rumble(dev, 0.6, 0.6, 0.2)
 		mood = "happy"; mood_t = 0.6
-	else:
+	elif S.mirror > 0.0:
 		b.vel = b.vel.bounce(n) if b.vel.dot(n) < 0.0 else b.vel
 		G.fx_add.ring(b.pos, 6.0, 40.0, col, 0.2, 3.0, 0.7)
 		Sfx.play("reflect", -2.0)
+		Pads.rumble(dev, 0.3, 0.3, 0.08)
+	else:
+		# parata normale: il colpo si spegne sullo scudo
+		b.life = 0.0
+		b.vel = Vector2.ZERO
+		b.explode = 0.0; b.frag = 0; b.chain = 0.0; b.well = false; b.wall_split = 0
+		G.fx_add.ring(b.pos, 6.0, 46.0, col, 0.2, 4.0, 0.8)
+		Sfx.play("reflect", -2.0, 0.8)
 		Pads.rumble(dev, 0.3, 0.3, 0.08)
 	G.fx_add.spark(b.pos, n, 10, col, 600.0, 0.9)
 	parry_success(b)
@@ -851,6 +868,25 @@ func body_world_poly() -> PackedVector2Array:
 
 func _process(_d: float) -> void:
 	queue_redraw()
+	if outline:
+		outline.queue_redraw()
+
+const RS := 1.3                                  # il robot è disegnato un po' più grande della capsula
+const R_AT := Vector2(0, 32.0 - 32.0 * RS)        # i piedi restano a terra
+const OUTLINE_W := 3.6
+const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
+var outline: Node2D
+var robot_opts := {}
+
+func _draw_outline() -> void:
+	if not alive or robot_opts.is_empty():
+		return
+	var mat := outline.material as ShaderMaterial
+	mat.set_shader_parameter("col", Color(1, 1, 1) if hurt_t > 0.0 else col.lightened(0.15))
+	for k in 8:
+		var d := Vector2.from_angle(k * TAU / 8.0) * OUTLINE_W
+		Robot.draw(outline, R_AT + d, RS, robot_opts)
+	outline.draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
 	if not alive:
@@ -872,17 +908,18 @@ func _draw() -> void:
 	var flash := hurt_t > 0.0
 	var m := mood if mood_t > 0.0 else ""
 	if hurt_t > 0.0: m = "hurt"
-	Robot.draw(self, Vector2.ZERO, 1.0, {"shape": shape, "col": col, "facing": facing, "walk": walk, "lean": lean,
+	robot_opts = {"shape": shape, "col": col, "facing": facing, "walk": walk, "lean": lean,
 		"sq": sq, "aim": aim, "recoil": recoil, "on_floor": is_on_floor(), "vx": velocity.x, "vy": velocity.y,
 		"mood": m, "blink": blink > 0.0, "a": a, "flash": flash, "t": G.sim_time, "look": aim,
-		"hand": hand_pos() - global_position})
+		"hand": (hand_pos() - global_position - R_AT) / RS}
+	Robot.draw(self, R_AT, RS, robot_opts)
 	# scudo di parata
 	if parry_t > 0.0:
 		var SHIELD_R: float = S.shield_r
 		var perfect = (S.parry_t - parry_t) <= PERFECT
 		var c := center() - gp
 		var k = parry_t / S.parry_t
-		var fill := col; fill.a = 0.16 + (0.14 if perfect else 0.0)
+		var fill := col; fill.a = 0.08 + (0.12 if perfect else 0.0)
 		draw_circle(c, SHIELD_R, fill)
 		var hexp := PackedVector2Array()
 		for i in 7:
@@ -947,12 +984,18 @@ func _eyes(r: Rect2, a: float) -> void:
 
 func _hud(a: float) -> void:
 	# vita, colpi e parata vicino al personaggio
-	var base := Vector2(0, -74)
-	var w := 60.0 * clampf(max_hp / 100.0, 1.0, 2.0)
-	draw_rect(Rect2(base + Vector2(-w / 2 - 2, -2), Vector2(w + 4, 10)), Color(0, 0, 0, 0.6 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 6)), Color(1, 1, 1, 0.9 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 6)), Color(col.r, col.g, col.b, a))
-	var py := base.y + 13.0
+	var base := Vector2(0, -92)
+	var w := 72.0 * clampf(max_hp / 100.0, 1.0, 2.0)
+	draw_rect(Rect2(base + Vector2(-w / 2 - 3, -3), Vector2(w + 6, 15)), Color(0, 0, 0, 0.7 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 9)), Color(1, 1, 1, 0.9 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 9)), Color(col.r, col.g, col.b, a))
+	# nome del giocatore sopra la barra
+	var f: Font = G.font_title
+	var nm: String = main.pname_of(self) if main and main.has_method("pname_of") else pname
+	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	draw_string_outline(f, base + Vector2(-nw / 2, -8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.85 * a))
+	draw_string(f, base + Vector2(-nw / 2, -8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col.r, col.g, col.b, a))
+	var py := base.y + 16.0
 	if reload_t > 0.0:
 		var k := 1.0 - reload_t / maxf(0.01, reload_total)
 		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 4)), Color(0, 0, 0, 0.5 * a))

@@ -342,7 +342,7 @@ func _setup(S: Vector2) -> void:
 # ------------------------------------------------------------------ carte
 
 ## Disegna una carta con la cornice dipinta della sua rarità e l'illustrazione.
-func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false) -> void:
+func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Array = []) -> void:
 	var c: Array = Cards.by_id(id)
 	if c.is_empty():
 		return
@@ -394,6 +394,32 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false) -> void:
 		for part in _wrap(c[5], 21, maxw):
 			txt(part, Vector2(r.get_center().x, y), 21, Color(1, 0.9, 0.65, a), HORIZONTAL_ALIGNMENT_CENTER, false, 3)
 			y += 26
+	# combinazioni con le carte già prese
+	var syn: Array = Cards.synergies(id, owned)
+	if not syn.is_empty():
+		var rows := []
+		for sline in syn:
+			rows.append_array(_wrap_t("✦ " + sline, 17, r.size.x - 24))
+		var hh := rows.size() * 22.0 + 12.0
+		var sr := Rect2(Vector2(r.position.x + 4, r.end.y + 4), Vector2(r.size.x - 8, hh))
+		var pa := 0.75 + 0.25 * sin(t * 6.0)
+		panel(sr, Color(0.25, 0.15, 0.02, 0.92 * a), Color(1, 0.8, 0.3, pa * a), 8)
+		var yy := sr.position.y + 23
+		for row in rows:
+			txt(row, Vector2(r.get_center().x, yy), 17, Color(1, 0.85, 0.35, a), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
+			yy += 22
+
+func _wrap_t(s: String, fs: int, w: float) -> Array:
+	var out := []
+	var cur := ""
+	for word in s.split(" "):
+		var test := word if cur == "" else cur + " " + word
+		if G.font_title.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w and cur != "":
+			out.append(cur); cur = word
+		else:
+			cur = test
+	if cur != "": out.append(cur)
+	return out
 
 func _wrap(s: String, fs: int, w: float) -> Array:
 	var out := []
@@ -427,7 +453,7 @@ func _cards(S: Vector2) -> void:
 	txt("  ·  " + sub, Vector2(lx, 172), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT, false, 4)
 	var n: int = main.offer.size()
 	var cw := 300.0
-	var ch := 540.0
+	var ch := 500.0
 	var gap := 34.0
 	var total := n * cw + (n - 1) * gap
 	for i in n:
@@ -435,7 +461,7 @@ func _cards(S: Vector2) -> void:
 		var e := 1.0 - pow(1.0 - appear, 3.0)
 		var sel: bool = i == main.pick_sel
 		var x0 := S.x / 2 - total / 2 + i * (cw + gap)
-		var y0 := 250.0 + (1.0 - e) * 300.0 - (22.0 if sel else 0.0)
+		var y0 := 232.0 + (1.0 - e) * 300.0 - (22.0 if sel else 0.0)
 		var a := e
 		if main.pick_done >= 0.0:
 			var k := clampf(main.pick_done / 0.5, 0.0, 1.0)
@@ -447,7 +473,7 @@ func _cards(S: Vector2) -> void:
 		var r := Rect2(Vector2(x0, y0), Vector2(cw, ch))
 		if sel and main.pick_done < 0.0:
 			r = r.grow(6)
-		card(r, main.offer[i], sel, a)
+		card(r, main.offer[i], sel, a, false, p.cards)
 	# carte già prese e combo vicine
 	var owned: Array = p.cards
 	if owned.size() > 0:
