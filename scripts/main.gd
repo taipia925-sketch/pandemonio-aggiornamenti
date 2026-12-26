@@ -125,7 +125,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--video")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pads") or args[0].begins_with("--video")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -151,11 +151,19 @@ func _on_dev_connected(dev: int) -> void:
 
 func _on_dev_lost(dev: int) -> void:
 	toast("Joystick scollegato")
-	if state == "lobby":
+	if state in ["lobby", "setup"]:
 		for i in MAXP:
 			if slots[i] != null and not slots[i].cpu and slots[i].dev == dev:
 				slots[i] = null
 				_sync_lobby_players()
+		if state == "setup":
+			if humans() == 0:
+				state = "lobby"; state_t = 0.0
+			elif menu_dev == dev:
+				for i in MAXP:
+					if slots[i] != null and not slots[i].cpu:
+						menu_dev = slots[i].dev
+						break
 	elif state in ["play", "pause", "countdown", "cards", "round_end"]:
 		for p in players:
 			if p.ai == null and p.dev == dev:
@@ -579,7 +587,8 @@ func _lobby() -> void:
 			sl.shape = (sl.shape + 1) % SHAPES.size()
 			Sfx.play("ui_move", -4.0)
 			_sync_lobby_players()
-		if Pads.pressed(dev, "alt"):
+		# colore: Y (Tab); i joystick configurati a mano non hanno Y e usano Su
+		if Pads.pressed(dev, "alt") or (Pads.pressed(dev, "up") and dev != Pads.KB and Pads.map_of(dev).get("alt", []).is_empty()):
 			var d := 1
 			var used := []
 			for s in slots:
@@ -1023,7 +1032,7 @@ func _settings_menu(d: int, in_game: bool) -> void:
 		"nocards":
 			if ok:
 				for q in players:
-					q.apply_cards([]); q.hp = q.max_hp; q.ammo = int(q.S.mag); q.echo_q.clear()
+					q.apply_cards([]); q.hp = q.max_hp; q.ammo = int(q.S.mag)
 				gadgets.clear()       # via anche torrette, mine, nubi e sfere rimaste in campo
 				toast("Carte tolte"); Sfx.play("ui_back", -4.0)
 		"remap":
@@ -1046,17 +1055,41 @@ func _lost() -> void:
 	if lost_player == null:
 		state = lost_return; return
 	if Pads.is_connected_dev(lost_player.dev):
-		state = lost_return; lost_player = null; return
+		state = lost_return; lost_player = null
+		_check_lost()
+		return
 	for dev in Pads.connected():
 		var used := false
 		for p in players:
 			if p.dev == dev: used = true
-		if not used and Pads.any_raw_press(dev) and Pads.is_ready(dev):
-			lost_player.dev = dev
-			slots[lost_player.idx].dev = dev
-			toast("%s ora usa: %s" % [pname_of(lost_player), Pads.dev_name(dev)])
-			lost_player = null
-			state = lost_return
+		if not used and Pads.any_raw_press(dev):
+			if Pads.is_ready(dev):
+				_take_over(dev)
+			else:
+				_wizard_begin(dev, "lost")     # joystick mai visto: prima si configurano i tasti
+			return
+	# anche la tastiera può prendere il posto del joystick perso
+	var kb_used := false
+	for p in players:
+		if p.dev == Pads.KB: kb_used = true
+	if not kb_used and (Pads.pressed(Pads.KB, "jump") or Pads.pressed(Pads.KB, "enter") or Pads.pressed(Pads.KB, "shoot")):
+		_take_over(Pads.KB)
+
+func _take_over(dev: int) -> void:
+	lost_player.dev = dev
+	slots[lost_player.idx].dev = dev
+	Pads.swallow[dev] = true
+	toast("%s ora usa: %s" % [pname_of(lost_player), Pads.dev_name(dev)])
+	lost_player = null
+	state = lost_return
+	_check_lost()
+
+## Se un altro giocatore ha perso il joystick nel frattempo, tocca a lui.
+func _check_lost() -> void:
+	for p in players:
+		if p.ai == null and not Pads.is_connected_dev(p.dev):
+			lost_player = p
+			state = "lost"
 			return
 
 # =================================================================== configurazione comandi
@@ -1163,6 +1196,10 @@ func _wizard_end(ok: bool) -> void:
 		Sfx.play("ui_back", -2.0)
 	wiz = {}
 	match wiz_return:
+		"lost":
+			state = "lost"
+			if ok and lost_player != null:
+				_take_over(dev)
 		"pause": state = "pause"
 		"options": state = "options"
 		"menu": state = "menu"; state_t = 0.0

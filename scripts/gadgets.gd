@@ -13,22 +13,24 @@ var beams: Array = []
 var rains: Array = []
 var orbs := {}            # idx giocatore -> [{ang, cd}]
 var gases: Array = []     # nubi tossiche (Bolla di Gas, Mietitore)
-var walkers: Array = []   # chi sta lasciando una scia di fuoco
 var flames: Array = []    # fiamme a terra
-var teslas: Array = []    # sfere elettriche
 var burn_cd := {}
 var t := 0.0
 
 func clear() -> void:
 	mines.clear(); grenades.clear(); turrets.clear(); wells.clear(); arcs.clear(); beams.clear(); rains.clear(); orbs.clear()
-	gases.clear(); walkers.clear(); flames.clear(); teslas.clear(); burn_cd.clear()
+	gases.clear(); flames.clear(); burn_cd.clear()
 
 func _ready() -> void:
 	z_index = 2
 
 # =================================================================== effetti istantanei
 
-func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self_mul := 0.4) -> void:
+## carry = esplosione di una carta (mina, granata, salto bomba, supernova, fenice): porta gli effetti dei colpi del padrone.
+func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self_mul := 0.4, carry := false) -> void:
+	if carry and is_instance_valid(owner):
+		main.bullets.payload_at(owner, pos, r)
+	G.dbg.boom = G.dbg.get("boom", 0) + 1
 	for p in main.players:
 		if not p.alive:
 			continue
@@ -40,6 +42,9 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 			var dir := (c - pos).normalized() if d > 1.0 else Vector2.UP
 			if dmg_i > 0.5:
 				p.hurt(dmg_i, dir, owner, col, "boom")
+				if carry and p != owner and is_instance_valid(owner) and not p.untouchable(owner):
+					if owner.S.poison > 0.0: p.add_poison(owner.S.poison, owner)
+					if owner.S.slow > 0.0: p.slow_t = maxf(p.slow_t, owner.S.slow)
 			# chi è intoccabile (scatto fantasma, appena rinato) non viene neanche spinto; il salto-bomba sì
 			if p == owner or not p.untouchable(owner):
 				p.velocity += dir * 650.0 * f * p.S.kb_resist
@@ -69,12 +74,15 @@ func shockwave(p: Node) -> void:
 	G.fx_add.flash(c, 260.0, Color(1, 0.9, 0.7, 0.8), 0.15)
 	G.cam.kick(Vector2.ZERO, 0.5)
 	Sfx.play("boom", 0.0, 0.7)
+	main.bullets.payload_at(p, c, 270.0)
 	for q in main.players:
-		if q != p and q.alive and q.center().distance_to(c) < 270.0:
+		if q != p and q.alive and q.center().distance_to(c) < 320.0:
 			var dir: Vector2 = (q.center() - c).normalized()
 			if q.untouchable(p):
 				continue
-			q.hurt(50.0, dir, p, p.col, "boom")
+			q.hurt(70.0, dir, p, p.col, "boom")
+			if p.S.poison > 0.0: q.add_poison(p.S.poison, p)
+			if p.S.slow > 0.0: q.slow_t = maxf(q.slow_t, p.S.slow)
 			q.velocity += dir * 1100.0 * q.S.kb_resist
 	for b in main.bullets.list:
 		if b.owner != p and (b.pos as Vector2).distance_to(c) < 270.0:
@@ -91,7 +99,7 @@ func add_mine(owner: Node, pos: Vector2, big: bool) -> void:
 	var mine := {"pos": pos, "owner": owner, "arm": 0.6, "big": big, "t": 0.0}
 	var mine_list := mines.filter(func(m): return m.owner == owner)
 	# il limite cresce con le copie e con gli echi, così le mine sommate non si cancellano a vicenda
-	var maxn: int = (5 if big else 3) * maxi(1, int(owner.S.mines)) * Cards.reps(owner.S, "reload")
+	var maxn: int = (5 if big else 3) * maxi(1, int(owner.S.mines))
 	if mine_list.size() >= maxn:
 		mines.erase(mine_list[0])
 	# appoggia la mina sul terreno sotto
@@ -117,26 +125,43 @@ func add_turret(owner: Node, k := 0) -> void:
 	Sfx.play("turret", -3.0)
 	G.fx_add.ring(pos, 8.0, 50.0, owner.col, 0.3, 3.0, 0.9)
 
-func add_gas(owner: Node, pos: Vector2, size := 1.0) -> void:
-	if gases.size() > 24:
-		gases.pop_front()
-	gases.append({"pos": pos, "owner": owner, "t": 3.0, "max": 3.0, "r": 105.0 * size, "tick": 0.0, "seed": randf() * 10.0})
-	Sfx.play("well", -6.0, 1.4)
-	G.fx_add.ring(pos, 10.0, 105.0 * size, Color(0.5, 1.0, 0.3), 0.3, 4.0, 0.7)
+## Nube tossica (carta Bolla di Gas). k = grandezza. Una per punto: colpi vicini non la duplicano.
+func add_gas(owner: Node, pos: Vector2, k := 1.0) -> void:
+	var own := 0
+	for g in gases:
+		if g.owner == owner:
+			own += 1
+			if (g.pos as Vector2).distance_to(pos) < 55.0 * k:
+				g.t = g.max            # rinfresca quella che c'è
+				return
+	if own >= 8:
+		for g in gases:
+			if g.owner == owner:
+				gases.erase(g)
+				break
+	var r: float = 95.0 * k * (1.0 + 0.25 * (owner.S.gas - 1.0))
+	gases.append({"pos": pos, "owner": owner, "t": 3.0, "max": 3.0, "r": r, "tick": 0.0, "seed": randf() * 10.0})
+	Sfx.play("well", -10.0, 1.4)
+	G.fx_add.ring(pos, 10.0, r, Color(0.5, 1.0, 0.3), 0.3, 4.0, 0.6)
 
-func add_walker(owner: Node, n: int) -> void:
-	walkers.append({"owner": owner, "t": 0.4, "n": n, "drop": 0.0})
-	Sfx.play("dash", -6.0, 0.7)
-
-func add_tesla(owner: Node, pos: Vector2, vel: Vector2) -> void:
-	if teslas.size() > 12:
-		teslas.pop_front()
-	teslas.append({"pos": pos, "prev": pos, "vel": vel, "owner": owner, "t": 3.0, "zap": 0.2})
-	Sfx.play("zap", -6.0, 1.3)
+## Fuoco a terra (carta Colpi Incendiari): le fiamme cadono sul pavimento sotto l'impatto.
+func add_fire(owner: Node, pos: Vector2, k := 1.0) -> void:
+	var q := PhysicsRayQueryParameters2D.create(pos + Vector2(0, -6), pos + Vector2(0, 260), 1 | 4)
+	var hit := G.space.intersect_ray(q)
+	var ground: Vector2 = hit.position if hit else pos
+	var n := int(round((3.0 + 2.0 * owner.S.fire) * k))
+	for i in n:
+		flames.append({"pos": ground + Vector2((i - (n - 1) * 0.5) * 16.0 + randf_range(-4, 4), -2), "owner": owner, "t": 2.0, "tick": 0.0})
 
 func add_well(owner: Node, pos: Vector2) -> void:
-	if wells.size() > 6:
-		wells.pop_front()
+	var own := []
+	for w in wells:
+		if w.owner == owner:
+			if (w.pos as Vector2).distance_to(pos) < 90.0:
+				return                 # ce n'è già uno lì
+			own.append(w)
+	if own.size() >= 3:
+		wells.erase(own[0])
 	wells.append({"pos": pos, "owner": owner, "t": 1.2, "max": 1.2})
 	Sfx.play("well", -4.0)
 
@@ -219,7 +244,6 @@ func step(dt: float) -> void:
 	_step_rains(dt)
 	_step_gas(dt)
 	_step_fire(dt)
-	_step_tesla(dt)
 	for a in arcs: a.t -= dt
 	arcs = arcs.filter(func(a): return a.t > 0.0)
 	for b in beams: b.t -= dt
@@ -238,7 +262,7 @@ func _step_mines(dt: float) -> void:
 					boom = true
 		if boom:
 			mines.remove_at(i)
-			explosion(m.pos, 170.0 if m.big else 110.0, 80.0 if m.big else 60.0, m.owner, m.owner.col, 0.5)
+			explosion(m.pos, 170.0 if m.big else 110.0, 80.0 if m.big else 60.0, m.owner, m.owner.col, 0.5, true)
 		i -= 1
 
 func _step_grenades(dt: float) -> void:
@@ -263,7 +287,7 @@ func _step_grenades(dt: float) -> void:
 				near = true
 		if g.fuse <= 0.0 or near:
 			grenades.remove_at(i)
-			explosion(np, 130.0, 75.0, g.owner, g.owner.col, 0.5)
+			explosion(np, 130.0, 75.0, g.owner, g.owner.col, 0.5, true)
 		i -= 1
 
 func _step_turrets(dt: float) -> void:
@@ -279,8 +303,11 @@ func _step_turrets(dt: float) -> void:
 			if tu.cd <= 0.0 and d.length() < 1300.0:
 				var q := PhysicsRayQueryParameters2D.create(tu.pos, tgt.center(), 1)
 				if not G.space.intersect_ray(q):
-					tu.cd = 0.33
-					main.bullets.fire_simple(tu.owner, tu.pos + tu.aim * 26.0, tu.aim * 1500.0, 18.0)
+					# spara i colpi del padrone, con tutti i suoi effetti, ma più deboli e più lenti
+					tu.cd = 0.55
+					var o: Node = tu.owner
+					var tb: Dictionary = main.bullets.fire(o, tu.pos + tu.aim * 26.0, tu.aim * maxf(1100.0, o.S.bullet_v), o.S.dmg * 0.35)
+					tb.counted = true
 					Sfx.play("shot", -10.0, 1.6)
 					G.fx_add.muzzle(tu.pos + tu.aim * 26.0, tu.aim, tu.owner.col)
 		if tu.t <= 0.0 or not is_instance_valid(tu.owner):
@@ -359,25 +386,13 @@ func _step_gas(dt: float) -> void:
 			g.tick = 0.3
 			for p in main.players:
 				if p != g.owner and p.alive and p.center().distance_to(g.pos) < g.r:
-					p.dot(4.5, g.owner if is_instance_valid(g.owner) else null, Color(0.55, 1.0, 0.35))
+					p.dot(6.0, g.owner if is_instance_valid(g.owner) else null, Color(0.55, 1.0, 0.35))
 		if g.t <= 0.0:
 			gases.remove_at(i)
 		i -= 1
 
 func _step_fire(dt: float) -> void:
-	var i := walkers.size() - 1
-	while i >= 0:
-		var w: Dictionary = walkers[i]
-		w.t -= dt
-		w.drop -= dt
-		if is_instance_valid(w.owner) and w.owner.alive and w.drop <= 0.0:
-			w.drop = 0.035
-			var base: Vector2 = w.owner.global_position + Vector2(0, 22)
-			for k in w.n:
-				flames.append({"pos": base + Vector2(randf_range(-10, 10), randf_range(-14, 6) - k * 10.0), "owner": w.owner, "t": 1.8, "tick": randf() * 0.2})
-		if w.t <= 0.0:
-			walkers.remove_at(i)
-		i -= 1
+	var i: int
 	if flames.size() > 260:
 		flames = flames.slice(flames.size() - 260)
 	i = flames.size() - 1
@@ -396,33 +411,6 @@ func _step_fire(dt: float) -> void:
 			flames.remove_at(i)
 		i -= 1
 
-func _step_tesla(dt: float) -> void:
-	var i := teslas.size() - 1
-	while i >= 0:
-		var s: Dictionary = teslas[i]
-		s.prev = s.pos
-		s.t -= dt
-		s.zap -= dt
-		var np: Vector2 = s.pos + s.vel * dt
-		var q := PhysicsRayQueryParameters2D.create(s.pos, np, 1)
-		var h := G.space.intersect_ray(q)
-		if h:
-			s.vel = (s.vel as Vector2).bounce(h.normal) * 0.6
-			np = h.position + h.normal * 4.0
-		s.pos = np
-		s.vel *= maxf(0.0, 1.0 - 1.6 * dt)
-		if s.zap <= 0.0:
-			s.zap = 0.35
-			for p in main.players:
-				if p != s.owner and p.alive and p.center().distance_to(s.pos) < 170.0 and _clear_line(s.pos, p.center()):
-					arcs.append({"a": s.pos, "b": p.center(), "t": 0.15, "c": Color(0.6, 0.85, 1.0), "seed": randi()})
-					p.dot(10.0, s.owner if is_instance_valid(s.owner) else null, Color(0.7, 0.9, 1.0))
-					Sfx.play("zap", -8.0)
-		if s.t <= 0.0:
-			G.fx_add.ring(s.pos, 6.0, 40.0, Color(0.6, 0.85, 1.0), 0.25, 3.0, 0.7)
-			teslas.remove_at(i)
-		i -= 1
-
 ## Niente scosse attraverso i muri.
 func _clear_line(a: Vector2, b: Vector2) -> bool:
 	var q := PhysicsRayQueryParameters2D.create(a, b, 1)
@@ -435,7 +423,8 @@ func _step_rains(dt: float) -> void:
 		r.t -= dt
 		if r.t <= 0.0:
 			if is_instance_valid(r.owner):
-				main.bullets.fire_simple(r.owner, Vector2(r.x, 50), Vector2(0, 1900), r.dmg)
+				var rb: Dictionary = main.bullets.fire(r.owner, Vector2(r.x, 50), Vector2(0, 1900), r.dmg)
+				rb.counted = true; rb.homing = 0.0; rb.boomer = 0
 			rains.remove_at(i)
 		i -= 1
 
@@ -461,15 +450,6 @@ func _draw() -> void:
 		var h: float = (14.0 + fl) * (0.5 + k2 * 0.6)
 		draw_colored_polygon(PackedVector2Array([f.pos + Vector2(-7, 0), f.pos + Vector2(0, -h * 2.0), f.pos + Vector2(7, 0)]), Color(1.0, 0.45, 0.1, 0.75 * k2))
 		draw_colored_polygon(PackedVector2Array([f.pos + Vector2(-4, 0), f.pos + Vector2(0, -h * 1.1), f.pos + Vector2(4, 0)]), Color(1.0, 0.9, 0.4, 0.9 * k2))
-	# sfere tesla
-	for s in teslas:
-		var pp: Vector2 = s.pos
-		draw_circle(pp, 26.0, Color(0.4, 0.7, 1.0, 0.18))
-		draw_circle(pp, 13.0 + sin(t * 20.0) * 2.0, Color(0.5, 0.8, 1.0, 0.9))
-		draw_circle(pp, 6.0, Color(1, 1, 1))
-		for k in 3:
-			var d := Vector2.from_angle(t * 9.0 + k * 2.1) * 24.0
-			draw_line(pp, pp + d + Vector2(randf_range(-5, 5), randf_range(-5, 5)), Color(0.8, 0.95, 1.0, 0.8), 2.0, true)
 	for m in mines:
 		var c: Color = m.owner.col if is_instance_valid(m.owner) else Color.WHITE
 		var p: Vector2 = m.pos

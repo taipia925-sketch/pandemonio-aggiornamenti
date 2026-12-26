@@ -156,6 +156,7 @@ func _lost(S: Vector2) -> void:
 		return
 	txt("JOYSTICK DI P%d SCOLLEGATO" % (p.idx + 1), Vector2(S.x / 2, S.y / 2 - 30), 52, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	txt("Ricollegalo, oppure premi un tasto su un altro joystick per continuare con quello", Vector2(S.x / 2, S.y / 2 + 40), 28, Color(1, 1, 1, 0.85))
+	txt("(o Spazio / Invio sulla tastiera)", Vector2(S.x / 2, S.y / 2 + 82), 24, Color(1, 1, 1, 0.6))
 
 # ------------------------------------------------------------------ disegno
 

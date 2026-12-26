@@ -48,6 +48,8 @@ func _ready() -> void:
 		"quick": call_deferred("_quick")
 		"beam": call_deferred("_beam")
 		"mech": call_deferred("_mech")
+		"balance": call_deferred("_balance")
+		"pads": call_deferred("_pads")
 
 func L(s: String) -> void:
 	var line := "[%6.1fs] %s" % [f / 60.0, s]
@@ -429,7 +431,7 @@ func _quick() -> void:
 	for i in 4:
 		main._make_player(i)
 	var idxs := [2, 1, 4, 3, 0]
-	var builds := [["gas", "eco_parata", "gomma", "esplosivo"], ["pallettoni", "veleno", "spine"], ["scia_fuoco", "eco_scatto", "cercatore"], ["sfera_tesla", "granate", "mitragliatrice", "fulmine"]]
+	var builds := [["gas", "gomma", "esplosivo"], ["pallettoni", "veleno", "spine"], ["scia_fuoco", "caos", "cercatore"], ["torretta", "granate", "fulmine", "frammenti"]]
 	for i in 4:
 		main.players[i].apply_cards(builds[i])
 	for w in 5:
@@ -443,7 +445,7 @@ func _quick() -> void:
 		shot("q_w%d" % w)
 	main.pick_p = main.players[0]
 	main.pick_p.apply_cards(["gas", "granate", "pallettoni"])
-	main.offer = ["eco_parata", "gas", "risonanza", "corona", "veleno"]
+	main.offer = ["esplosivo", "gas", "caos", "corona", "veleno"]
 	main.pick_sel = 1
 	main.pick_t = 2.0
 	main.pick_done = -1.0
@@ -481,9 +483,8 @@ func _worlds(montage := false) -> void:
 		["mitragliatrice", "veleno"], ["granate", "torretta"], ["orbite", "pioggia"], ["supernova", "jetpack"]]
 	if montage:
 		# nel video: le abilità che si sommano (copie, Eco, Risonanza)
-		sets = [["gas", "gas", "eco_parata", "gomma"], ["corona", "risonanza", "esplosivo"], ["sfera_tesla", "eco_ricarica", "mitragliatrice"],
-			["spine", "eco_danno", "pallettoni"], ["torretta", "eco_parata", "risonanza"], ["scia_fuoco", "eco_scatto", "veleno"],
-			["granate", "granate", "eco_ricarica"], ["mine", "eco_ricarica", "scarica"]]
+		sets = [["esplosivo", "gomma"], ["gas", "pallettoni"], ["torretta", "veleno", "frammenti"], ["corona", "cercatore", "esplosivo"],
+			["scia_fuoco", "caos"], ["specchio", "esplosivo", "gas"], ["granate", "fulmine", "frammenti"], ["mine", "gas", "buco_nero"]]
 	var k := 0
 	if montage:
 		main.slots.resize(2)
@@ -522,6 +523,178 @@ func _worlds(montage := false) -> void:
 	get_tree().quit()
 
 
+# =================================================================== joystick: tutti i casi
+func _press(d: int, b: int) -> void:
+	btn(d, b, true)
+	await _fly(4)
+	btn(d, b, false)
+	await _fly(3)
+
+func _key_tap(k: Key) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = k; e.keycode = k; e.pressed = true
+	Input.parse_input_event(e)
+	await _fly(4)
+	var e2 := InputEventKey.new()
+	e2.physical_keycode = k; e2.keycode = k; e2.pressed = false
+	Input.parse_input_event(e2)
+	await _fly(3)
+
+func _do_wizard(d: int) -> void:
+	await _fly(20)
+	for a in [0, 1, 3, 4]:
+		axis(d, a, 1.0); await _fly(10)
+		axis(d, a, 0.0); await _fly(12)
+	for b in [2, 7, 6, 1, 3, 9]:
+		await _press(d, b)
+		await _fly(12)
+	await _fly(20)
+
+func _pads() -> void:
+	await _fly(60)
+	await _press(0, JOY_BUTTON_A); await _fly(30)
+	ck("titolo -> menu col joystick Xbox", main.state == "menu", main.state)
+	main.menu_i = 0
+	await _press(0, JOY_BUTTON_A); await _fly(40)
+	ck("menu -> scelta personaggi", main.state == "lobby", main.state)
+	ck("l'Xbox è P1", main.humans() == 1 and main.slots[0].dev == 0, str(main.slots[0]))
+	await _press(1, JOY_BUTTON_A); await _fly(20)
+	ck("entra il DualSense", main.humans() == 2, "giocatori %d" % main.humans())
+	await _press(1, JOY_BUTTON_B); await _fly(10)
+	ck("B premuto un attimo (scatto) non fa uscire", main.humans() == 2, "giocatori %d" % main.humans())
+	var c0: int = main.slots[1].color
+	var s0: int = main.slots[1].shape
+	await _press(1, JOY_BUTTON_Y); await _press(1, JOY_BUTTON_X); await _fly(10)
+	ck("Y cambia colore, X cambia testa", main.slots[1].color != c0 and main.slots[1].shape != s0, str(main.slots[1]))
+	c0 = main.slots[1].color; s0 = main.slots[1].shape
+	axis(1, 0, 1.0); await _fly(40); axis(1, 0, 0.0)
+	axis(1, 1, -1.0); await _fly(20); axis(1, 1, 0.0); await _fly(10)
+	ck("muoversi con la levetta non cambia testa o colore", main.slots[1].color == c0 and main.slots[1].shape == s0, str(main.slots[1]))
+	ck("colori tutti diversi", main.slots[0].color != main.slots[1].color, "%d %d" % [main.slots[0].color, main.slots[1].color])
+	await _press(2, 4); await _fly(15)
+	ck("joystick sconosciuto: parte la configurazione", main.state == "wizard", main.state)
+	await _do_wizard(2)
+	ck("dopo la configurazione il generico è in partita", main.state == "lobby" and main.humans() == 3, "%s %d" % [main.state, main.humans()])
+	var c2: int = main.slots[2].color
+	axis(2, 1, -1.0); await _fly(8); axis(2, 1, 0.0); await _fly(10)
+	ck("generico: Su cambia colore (non ha Y)", main.slots[2].color != c2, "%d -> %d" % [c2, main.slots[2].color])
+	btn(2, 1, true); await _fly(50); btn(2, 1, false); await _fly(5)
+	ck("tenendo premuto Indietro si esce", main.humans() == 2, "giocatori %d" % main.humans())
+	await _press(0, JOY_BUTTON_START); await _fly(25)
+	ck("START -> impostazioni", main.state == "setup", main.state)
+	main.conf.cpu = 0
+	await _press(1, JOY_BUTTON_START); await _fly(30)
+	ck("anche P2 può avviare dalle impostazioni", main.state != "setup", main.state)
+	for k in 2000:
+		await get_tree().physics_frame
+		if main.state == "cards" and main.pick_p != null and main.pick_p.ai == null and main.pick_t > 1.0 and main.pick_done < 0.0:
+			await _press(main.pick_p.dev, JOY_BUTTON_A)
+		if main.state == "play":
+			break
+	ck("partita iniziata (carte scelte col joystick)", main.state == "play", main.state)
+	# P1 si muove e spara col suo joystick
+	var x0: float = main.players[0].global_position.x
+	axis(0, 0, 1.0); await _fly(30); axis(0, 0, 0.0)
+	ck("P1 si muove con la levetta", absf(main.players[0].global_position.x - x0) > 40.0, "dx %.0f" % (main.players[0].global_position.x - x0))
+	var a0: int = main.players[0].ammo
+	axis(0, JOY_AXIS_TRIGGER_RIGHT, 1.0); await _fly(4); axis(0, JOY_AXIS_TRIGGER_RIGHT, 0.0); await _fly(4)
+	ck("P1 spara col grilletto", main.players[0].ammo < a0, "colpi %d -> %d" % [a0, main.players[0].ammo])
+	# P2 perde il joystick: la tastiera prende il suo posto
+	Pads.test_pads.erase(1); Pads._on_joy(1, false); await _fly(5)
+	ck("joystick di P2 staccato: gioco fermo", main.state == "lost" and main.lost_player == main.players[1], main.state)
+	await _key_tap(KEY_SPACE); await _fly(5)
+	ck("Spazio: P2 continua con la tastiera", main.state in ["play", "countdown"] and main.players[1].dev == Pads.KB, "%s dev %d" % [main.state, main.players[1].dev])
+	# P1 perde il joystick e ne collega uno mai visto: lo configura e continua
+	Pads.test_pads.erase(0); Pads._on_joy(0, false); await _fly(5)
+	ck("joystick di P1 staccato: gioco fermo", main.state == "lost" and main.lost_player == main.players[0], main.state)
+	Pads.test_pads[3] = {"name": "Gamepad USB senza nome", "known": false}
+	Pads.clear_custom(3)
+	Pads._on_joy(3, true)
+	await _press(3, 4); await _fly(15)
+	ck("joystick nuovo sconosciuto: configurazione", main.state == "wizard", main.state)
+	await _do_wizard(3)
+	ck("P1 continua col joystick nuovo", main.state in ["play", "countdown"] and main.players[0].dev == 3, "%s dev %d" % [main.state, main.players[0].dev])
+	await _fly(20)
+	await _press(3, 9); await _fly(10)
+	ck("pausa col tasto configurato", main.state == "pause", main.state)
+	await _press(3, 9); await _fly(10)
+	ck("si riprende", main.state == "play", main.state)
+	x0 = main.players[0].global_position.x
+	axis(3, 0, -1.0); await _fly(30); axis(3, 0, 0.0)
+	ck("P1 si muove col joystick nuovo", absf(main.players[0].global_position.x - x0) > 40.0, "dx %.0f" % (main.players[0].global_position.x - x0))
+	# il vecchio joystick ritorna: nessun problema
+	Pads.test_pads[0] = {"name": "Xbox Wireless Controller", "known": true}
+	Pads._on_joy(0, true); await _fly(10)
+	ck("ricollegare un joystick in partita non blocca", main.state == "play", main.state)
+	L("FINE PROVE JOYSTICK: errori %d" % fails)
+	print("PADS ", "OK" if fails == 0 else "FALLITO")
+	save_log()
+	get_tree().quit()
+
+# =================================================================== equilibrio delle carte
+## Tanti duelli CPU contro CPU (difficili), ognuno con 3 carte a caso: per ogni carta quante volte vince chi ce l'ha.
+func _balance() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.conf.rounds = 999
+	main.end_enabled = true
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	var all_ids := []
+	for c in Cards.LIST:
+		all_ids.append(c[0])
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var games := {}
+	var wins := {}
+	var nr := int(OS.get_environment("BAL_N")) if OS.get_environment("BAL_N") != "" else 600
+	var draws := 0
+	for r in nr:
+		var hands := []
+		for p in main.players:
+			var ids := []
+			while ids.size() < 3:
+				var id: String = all_ids[rng.randi() % all_ids.size()]
+				if not ids.has(id):
+					ids.append(id)
+			p.apply_cards(ids)
+			p.score = 0
+			hands.append(ids)
+		main.round_n = 0
+		main.next_round(Maps.build(rng.randi() % 5, rng.randi() % 14))
+		var fr := 0
+		while fr < 60 * 80:
+			await get_tree().physics_frame
+			fr += 1
+			if main.state in ["round_end", "cards", "match_end"]:
+				break
+		var w = main.winner if main.state != "play" else null
+		for k in 2:
+			for id in hands[k]:
+				games[id] = games.get(id, 0) + 1
+				if w != null and w == main.players[k]:
+					wins[id] = wins.get(id, 0) + 1
+		if w == null:
+			draws += 1
+		main.state = "play"
+		if r % 50 == 49:
+			L("round %d/%d" % [r + 1, nr])
+	var rows := []
+	for id in all_ids:
+		var g: int = games.get(id, 0)
+		rows.append([id, float(wins.get(id, 0)) / maxf(1, g), g])
+	rows.sort_custom(func(a, b): return a[1] > b[1])
+	L("EQUILIBRIO: %d duelli, pareggi %d" % [nr, draws])
+	for rw in rows:
+		var c := Cards.by_id(rw[0])
+		L("  %-16s %-12s vince %3d%%  (%d partite)" % [rw[0], Cards.RARITY_NAMES[c[2]], int(round(rw[1] * 100)), rw[2]])
+	save_log()
+	get_tree().quit()
+
 # =================================================================== prova delle meccaniche una per una
 
 class Idle:
@@ -540,7 +713,7 @@ func _mech_setup(ca: Array, cb: Array) -> Array:
 	var a = main.players[0]; var b = main.players[1]
 	for p in [a, b]:
 		p.alive = true; p.visible = true; p.safe = false; p.invuln = 0.0; p.parry_t = 0.0; p.parry_cd = 0.0
-		p.dash_t = 0.0; p.poison_t = 0.0; p.velocity = Vector2.ZERO; p.revive_t = 0.0; p.echo_q.clear()
+		p.dash_t = 0.0; p.poison_t = 0.0; p.velocity = Vector2.ZERO; p.revive_t = 0.0
 	a.apply_cards(ca); b.apply_cards(cb)
 	a.hp = a.max_hp; b.hp = b.max_hp
 	a.global_position = Vector2(1110, 808); b.global_position = Vector2(1400, 808)
@@ -652,77 +825,108 @@ func _mech() -> void:
 	ab = _mech_setup([], [])
 	ab[1].hurt(55.0, Vector2.RIGHT, ab[0], Color.RED)
 	ck("spinta contenuta", ab[1].velocity.x < 700.0, "%.0f" % ab[1].velocity.x)
-	# 13) abilità che si sommano: copie x Eco x Risonanza
-	var cases := [
-		[["gas"], "parry", "gases", 1],
-		[["gas", "gas"], "parry", "gases", 2],
-		[["gas", "eco_parata"], "parry", "gases", 2],
-		[["gas", "gas", "eco_parata"], "parry", "gases", 4],
-		[["gas", "eco_parata", "risonanza"], "parry", "gases", 3],
-		[["torretta", "eco_parata"], "parry", "turrets", 2],
-		[["granate", "granate", "eco_ricarica"], "reload", "grenades", 4],
-		[["mine", "risonanza"], "reload", "mines", 2],
-		[["mine", "mine", "eco_ricarica", "risonanza"], "reload", "mines", 6],
-		[["torretta", "torretta", "eco_parata"], "parry", "turrets", 4],
-		[["sfera_tesla", "eco_ricarica"], "reload", "teslas", 2],
-		[["scia_fuoco", "eco_scatto"], "dash", "walkers", 2],
-		[["corona", "eco_parata"], "parry", "bullets", 12],
-		[["spine", "eco_danno"], "hurt", "bullets", 10],
-	]
-	for cs in cases:
-		ab = _mech_setup(cs[0], [])
-		ab[1].global_position = Vector2(1500, 808)
+	# 13) le carte si concatenano da sole
+	var me
+	var en
+	# a) Esplosivo + Gomma: esplode all'impatto e a ogni rimbalzo
+	for cs in [[["esplosivo"], 1], [["esplosivo", "gomma"], 3]]:
+		ab = _mech_setup(cs[0], []); me = ab[0]; en = ab[1]
+		en.global_position = Vector2(1500, 808)
 		await _fly(5)
-		if cs[2] in ["bullets", "walkers"]:
-			ab[0].global_position = Vector2(800, 380)
-			ab[0].velocity = Vector2.ZERO
-		main.bullets.clear(); main.gadgets.clear()
-		var me = ab[0]
-		match cs[1]:
-			"parry":
-				me.parry_cd = 0.0
-				me.trigger("parry")
-			"reload":
-				me.ammo = 0
-				me._start_reload()
-			"dash":
-				me.trigger("dash")
-			"hurt":
-				me.hurt(5.0, Vector2.RIGHT, ab[1], Color.RED)
-		await _fly(16 if cs[2] in ["bullets", "walkers", "grenades"] else 40)
-		var cnt := 0
-		if cs[2] == "bullets":
-			cnt = main.bullets.list.size()
-		else:
-			cnt = (main.gadgets.get(cs[2]) as Array).size()
-		ck("si sommano: %s -> %s" % [", ".join(cs[0]), cs[2]], cnt == cs[3], "%d (attesi %d) vite %d/%d stato %s pos %s" % [cnt, cs[3], int(me.hp), int(ab[1].hp), main.state, str(ab[1].global_position)])
+		main.bullets.clear(); main.gadgets.clear(); G.dbg.boom = 0
+		var b0: Dictionary = main.bullets.fire(me, Vector2(700, 600), Vector2(-500, 1300), me.S.dmg)
+		b0.life = 6.0
+		await _fly(180)
+		ck("concatena: %s -> esplosioni" % ", ".join(cs[0]), G.dbg.boom >= cs[1], "%d (attese almeno %d)" % [G.dbg.boom, cs[1]])
+	# b) Gas + Pallettoni: una nube per pallino
+	ab = _mech_setup(["gas", "pallettoni"], []); me = ab[0]
+	await _fly(5)
+	main.bullets.clear(); main.gadgets.clear()
+	me.aim = Vector2(-1, 0.25).normalized()
+	me._shoot_once(false)
+	await _fly(50)
+	ck("concatena: gas + pallettoni -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())
+	# c) Torretta + Veleno: la torretta spara colpi velenosi
+	ab = _mech_setup(["torretta", "veleno", "mira_fissa"], []); me = ab[0]; en = ab[1]
+	await _fly(5)
+	main.bullets.clear(); main.gadgets.clear()
+	me.trigger("parry")
+	var got := false
+	for k in 240:
+		await get_tree().physics_frame
+		en.hp = en.max_hp; en.invuln = 0.0
+		if en.poison_t > 0.0:
+			got = true
+			break
+	ck("concatena: torretta + veleno -> la torretta avvelena", got, "veleno %.1f" % en.poison_t)
+	# d) Mine + Gas: la mina lascia la nube
+	ab = _mech_setup(["mine", "gas"], []); me = ab[0]; en = ab[1]
+	await _fly(5)
+	main.bullets.clear(); main.gadgets.clear()
+	main.gadgets.add_mine(me, en.global_position + Vector2(0, 20), false)
+	await _fly(60)
+	ck("concatena: mine + gas -> nube dalla mina", main.gadgets.gases.size() >= 1 and en.hp < en.max_hp, "nubi %d vita %d" % [main.gadgets.gases.size(), int(en.hp)])
+	# e) Specchio + Esplosivo: il colpo rimandato esplode
+	ab = _mech_setup(["specchio", "esplosivo"], []); me = ab[0]; en = ab[1]
+	await _fly(5)
+	main.bullets.clear()
+	var eb: Dictionary = main.bullets.fire(en, me.center() + Vector2(80, 0), Vector2(-1300, 0), 50.0)
+	me.parry_t = me.S.parry_t - 0.2
+	me.try_parry(eb)
+	ck("concatena: specchio + esplosivo -> rimandi bombe", eb.explode > 0.0 and eb.owner == me, "explode %.0f" % eb.explode)
+	# f) Corona + Cercatore: i 6 colpi della corona inseguono
+	ab = _mech_setup(["corona", "cercatore"], []); me = ab[0]
+	await _fly(5)
+	main.bullets.clear()
+	me.trigger("parry")
+	var hom := 0
+	for b2 in main.bullets.list:
+		if b2.homing > 0.0: hom += 1
+	ck("concatena: corona + cercatore -> 8 colpi a ricerca", hom == 8, "%d" % hom)
+	# g) Salto bomba + Fulmine: l'esplosione fulmina
+	ab = _mech_setup(["salto_bomba", "fulmine"], []); me = ab[0]; en = ab[1]
+	en.global_position = me.global_position + Vector2(200, 0)
+	await _fly(5)
+	main.gadgets.clear()
+	en.hp = en.max_hp
+	me.trigger("jump")
+	ck("concatena: salto bomba + fulmine -> fulmina", main.gadgets.arcs.size() > 0 and en.hp < en.max_hp, "archi %d vita %d" % [main.gadgets.arcs.size(), int(en.hp)])
+	# h) Frammenti + Gas: anche i frammenti lasciano nubi
+	ab = _mech_setup(["frammenti", "gas"], []); me = ab[0]
+	await _fly(5)
+	main.bullets.clear(); main.gadgets.clear()
+	main.bullets.fire(me, Vector2(400, 600), Vector2(-1400, 0), me.S.dmg)
+	await _fly(60)
+	ck("concatena: frammenti + gas -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())
+	# i) due Bolle di Gas: nube più grande, non doppia
+	ab = _mech_setup(["gas", "gas"], []); me = ab[0]
+	await _fly(5)
+	main.gadgets.clear()
+	main.gadgets.add_gas(me, Vector2(800, 600), 1.0)
+	main.gadgets.add_gas(me, Vector2(805, 600), 1.0)
+	ck("gas doppio: una nube più grande", main.gadgets.gases.size() == 1 and main.gadgets.gases[0].r > 100.0, "%d nubi r %.0f" % [main.gadgets.gases.size(), main.gadgets.gases[0].r])
 	# 14) nube tossica: fa danno davvero
 	ab = _mech_setup(["gas"], [])
 	await _fly(5)
 	main.gadgets.add_gas(ab[0], ab[1].center(), 1.0)
 	await _fly(100)
 	ck("la nube tossica fa danno", ab[1].hp < ab[1].max_hp - 20.0, "vita %d" % int(ab[1].hp))
-	# 15) eliminazione: Bottino cura
-	ab = _mech_setup(["bottino"], [])
-	ab[0].hp = 20.0
-	ab[0].trigger("kill", {"pos": ab[1].center()})
-	ck("bottino cura", ab[0].hp >= 69.0, "vita %d" % int(ab[0].hp))
-	# 16) scia di fuoco: tante fiamme ma danno limitato (4 ogni 0,25 s)
+	# 16) fuoco: tante fiamme ma danno limitato (4 ogni 0,25 s)
 	ab = _mech_setup(["scia_fuoco"], [])
 	await _fly(5)
 	for k in 60:
-		main.gadgets.flames.append({"pos": ab[1].center() + Vector2(randf_range(-10, 10), 0), "owner": ab[0], "t": 1.8, "tick": randf() * 0.25})
+		main.gadgets.flames.append({"pos": ab[1].center() + Vector2(randf_range(-10, 10), 0), "owner": ab[0], "t": 1.8, "tick": 0.0})
 	await _fly(60)
 	ck("fuoco: danno limitato con tante fiamme", ab[1].hp > 75.0 and ab[1].hp < 95.0, "vita %d" % int(ab[1].hp))
 	# 17) pallettoni su Spine: una raffica sola, non una per pallino
-	ab = _mech_setup(["spine", "eco_danno"], [])
+	ab = _mech_setup(["spine"], [])
 	await _fly(5)
 	ab[0].global_position = Vector2(800, 380); ab[0].velocity = Vector2.ZERO
 	main.bullets.clear()
 	for k in 5:
 		ab[0].hurt(3.0, Vector2.RIGHT, ab[1], Color.RED)
-	await _fly(16)
-	ck("pallettoni: spine una volta (+eco)", main.bullets.list.size() == 10, "%d colpi" % main.bullets.list.size())
+	await _fly(10)
+	ck("pallettoni: spine una volta sola", main.bullets.list.size() == 5, "%d colpi" % main.bullets.list.size())
 	L("FINE PROVE MECCANICHE: errori %d" % fails)
 	print("MECH ", "OK" if fails == 0 else "FALLITO")
 	get_tree().quit()

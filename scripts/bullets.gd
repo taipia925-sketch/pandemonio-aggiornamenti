@@ -28,7 +28,7 @@ func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 		"accel_k": S.accel, "wave_a": 30.0 * S.wave, "elastic_k": 1.0 + 0.2 * S.elastic,
 		"well": S.well > 0.0, "knock": S.knock, "crit": false, "shard": false, "hits": {}, "portal_cd": 0.0,
 		"pierce": cb.has("poltergeist"), "flipper": cb.has("flipper"), "storm": cb.has("tempesta"), "w": 6.0,
-		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false}
+		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false, "gas": S.gas, "fire": S.fire}
 	if b.accel:
 		b.vel = vel * 0.4
 	if b.boomer > 0 or b.wave:
@@ -58,7 +58,7 @@ func fire_simple(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> void:
 	b.r = 6.0; b.life = 1.5; b.grav = 0.0; b.bounces = 0; b.homing = 0.0; b.explode = 0.0; b.poison = 0.0
 	b.slow = 0.0; b.wall_split = 0; b.frag = 0; b.chain = 0.0; b.ghost = false; b.boomer = 0; b.accel = false
 	b.wave = false; b.elastic = false; b.smart = false; b.well = false; b.knock = 0.6; b.shard = true
-	b.pierce = false; b.flipper = false; b.storm = false; b.vel = vel; b.simple = true
+	b.pierce = false; b.flipper = false; b.storm = false; b.vel = vel; b.simple = true; b.gas = 0.0; b.fire = 0.0
 	push(b)
 
 func shard(src: Dictionary, pos: Vector2, vel: Vector2, dmg: float) -> void:
@@ -66,6 +66,7 @@ func shard(src: Dictionary, pos: Vector2, vel: Vector2, dmg: float) -> void:
 	b.pos = pos; b.prev = pos; b.vel = vel; b.dmg = dmg; b.r = maxf(3.0, src.r * 0.55); b.life = 0.5
 	b.trail = [pos]; b.bounces = mini(int(src.bounces), 1); b.frag = 0; b.wall_split = 0; b.well = false
 	b.explode = src.explode * 0.5; b.chain = src.chain * 0.5; b.homing = src.homing * 0.5
+	b.small = true
 	b.shard = true; b.boomer = 0; b.wave = false; b.accel = false; b.hits = {}; b.grav = 300.0
 	b.speed = vel.length(); b.wbase = pos; b.returning = false; b.ghost = false
 	push(b)
@@ -259,8 +260,6 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 	if shielded:
 		G.fx_add.ring(p.center(), 10.0, 50.0, Color(1, 1, 1), 0.2, 3.0, 0.6)
 		return
-	if is_instance_valid(o) and o != p and o.alive and not b.get("simple", false):
-		o.trigger("hit", {"victim": p})
 	if b.poison > 0.0:
 		p.add_poison(b.poison, o)
 	if b.slow > 0.0:
@@ -274,19 +273,54 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 		return
 	_effects(b, pos, -dir, p)
 
+## I colpi rimandati con la parata prendono anche gli effetti di chi para (Specchio + Esplosivo = rimandi bombe).
+func add_payload(b: Dictionary, p: Node) -> void:
+	var S: Dictionary = p.S
+	b.explode = maxf(b.explode, S.explode); b.poison = maxf(b.poison, S.poison); b.slow = maxf(b.slow, S.slow)
+	b.chain = maxf(b.chain, S.chain); b.frag = maxi(b.frag, int(S.frag)); b.well = b.well or S.well > 0.0
+	b.gas = maxf(b.get("gas", 0.0), S.gas); b.fire = maxf(b.get("fire", 0.0), S.fire)
+	b.wall_split = maxi(b.wall_split, int(S.wall_split))
+
+## Gli effetti dei colpi di «p» in un punto, senza colpo (per le esplosioni delle carte): r = raggio dell'esplosione.
+func payload_at(p: Node, pos: Vector2, r: float) -> void:
+	var S: Dictionary = p.S
+	var k := clampf(r / 120.0, 0.8, 1.6)
+	if S.gas > 0.0:
+		main.gadgets.add_gas(p, pos, k)
+	if S.fire > 0.0:
+		main.gadgets.add_fire(p, pos, k)
+	if S.chain > 0.0:
+		main.gadgets.chain(pos, p, S.chain, null, p.col)
+	if S.well > 0.0:
+		main.gadgets.add_well(p, pos)
+	if S.frag > 0.0:
+		var src := make(p, pos, Vector2.RIGHT, S.dmg)
+		var nf := int(S.frag) + 3
+		for i in nf:
+			shard(src, pos, Vector2.from_angle(i * TAU / nf + randf() * 0.3) * 1000.0, S.dmg * 0.3)
+
 ## Effetti d'impatto. bounce = attivati da un rimbalzo (più piccoli, ma a ogni rimbalzo).
 func _effects(b: Dictionary, pos: Vector2, n: Vector2, victim: Node, bounce := false) -> void:
 	var o: Node = b.owner
 	if not is_instance_valid(o):
 		return
+	# nube tossica e fuoco a ogni impatto (più piccoli per rimbalzi, pallini e schegge)
+	var sk := 0.7 if (bounce or b.get("small", false) or b.shard) else 1.0
+	if b.get("gas", 0.0) > 0.0:
+		main.gadgets.add_gas(o, pos + n * 20.0, sk)
+	if b.get("fire", 0.0) > 0.0:
+		main.gadgets.add_fire(o, pos + n * 6.0, sk)
 	if b.explode > 0.0:
 		var k := 0.6 if bounce else 1.0
 		if bounce and b.flipper:
 			k = 1.2
-		main.gadgets.explosion(pos, b.explode * k, b.dmg * 0.5 * k, o, b.col, 0.25 if bounce else 0.4)
+		var rk := k * (0.7 if b.get("small", false) else 1.0)
+		main.gadgets.explosion(pos, b.explode * rk, b.dmg * 0.6 * k, o, b.col, 0.25 if bounce else 0.4)
 	if b.chain > 0.0:
 		main.gadgets.chain(pos, o, b.chain * (2.0 if bounce and b.storm else (0.6 if bounce else 1.0)), victim, b.col)
 	if bounce:
+		if b.well and not b.shard:
+			main.gadgets.add_well(o, pos + n * 10.0)
 		if b.frag > 0 and not b.shard:
 			var rb: Vector2 = (b.vel as Vector2).normalized()
 			for k2 in b.frag:
