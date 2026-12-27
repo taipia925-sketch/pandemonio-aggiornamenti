@@ -280,7 +280,8 @@ func step(dt: float) -> void:
 		global_position.y += 2.0
 
 	# --- scatto
-	if s.press.get("dash", false) and dash_cd <= 0.0 and dash_t <= 0.0:
+	# come nel genere non c'è scatto di base: si sblocca con le carte. Senza, il tasto dello scatto para.
+	if S.dash > 0.0 and s.press.get("dash", false) and dash_cd <= 0.0 and dash_t <= 0.0:
 		_dash(mv)
 
 	if dash_t > 0.0:
@@ -393,7 +394,8 @@ func step(dt: float) -> void:
 			trigger("jump")
 
 	# --- parata
-	if s.press.get("parry", false) and parry_cd <= 0.0 and parry_t <= 0.0:
+	var want_parry: bool = s.press.get("parry", false) or (S.dash <= 0.0 and s.press.get("dash", false))
+	if want_parry and parry_cd <= 0.0 and parry_t <= 0.0:
 		parry_t = S.parry_t
 		parry_cd = S.parry_cd
 		Sfx.play("parry", -4.0)
@@ -439,6 +441,12 @@ func step(dt: float) -> void:
 	velocity /= k
 	velocity -= carry
 	on_floor = is_on_floor()
+	# si spingono le casse camminandoci contro
+	for i in get_slide_collision_count():
+		var cc := get_slide_collision(i)
+		var co := cc.get_collider()
+		if co is RigidBody2D and absf(cc.get_normal().x) > 0.6:
+			(co as RigidBody2D).apply_central_impulse(-cc.get_normal() * 22.0)
 	on_plat = false
 	if on_floor:
 		for i in get_slide_collision_count():
@@ -834,7 +842,7 @@ func die(dir: Vector2, from: Node) -> void:
 	# Fenice e Seconda vita: si torna in campo
 	if S.phoenix > 0.0 and not phoenix_used:
 		phoenix_used = true
-		revive_t = 1.0; revive_hp = max_hp * 0.6; revive_kind = "phoenix"
+		revive_t = 1.0; revive_hp = max_hp * 0.4; revive_kind = "phoenix"
 		main.gadgets.explosion(center(), 220.0, 60.0, self, Color(1.0, 0.6, 0.2), 0.0, true)
 		main.banner("FENICE!", Color(1, 0.6, 0.2), 1.0)
 		return

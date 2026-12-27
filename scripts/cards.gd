@@ -14,9 +14,9 @@ const RARITY_WEIGHTS := [62.0, 27.0, 9.0, 2.0]
 
 ## Statistiche di partenza (valori del documento di progetto).
 const BASE := {
-	"max_hp": 100.0, "run": 290.0, "jump_v": 800.0, "djump_v": 720.0, "air_jumps": 1.0, "grav": 1.0,
-	"dash_cd": 2.0, "dash_v": 950.0, "dash_t": 0.15,
-	"mag": 3.0, "dmg": 55.0, "fire_cd": 0.45, "reload": 1.8, "bullet_v": 900.0, "bgrav": 800.0, "br": 5.0,
+	"max_hp": 100.0, "run": 300.0, "jump_v": 770.0, "djump_v": 680.0, "air_jumps": 1.0, "grav": 1.0,
+	"dash": 0.0, "dash_cd": 2.0, "dash_v": 950.0, "dash_t": 0.15,
+	"mag": 3.0, "dmg": 55.0, "fire_cd": 0.45, "reload": 1.8, "bullet_v": 850.0, "bgrav": 800.0, "br": 5.0,
 	"spread": 0.0, "pellets": 1.0, "burst": 0.0, "bounces": 0.0, "homing": 0.0, "knock": 1.0, "recoil": 1.0,
 	"life": 3.0, "parry_cd": 4.0, "parry_t": 0.3, "shield_r": 30.0,
 	"armor": 0.0, "lifesteal": 0.0, "regen": 0.0, "crit": 0.0, "kb_resist": 1.0,
@@ -62,7 +62,7 @@ const LIST := [
 	["molle", "Molle", 0, "spring", {"jump_v": ["*", 1.17], "djump_v": ["*", 1.17], "run": ["*", 1.06]}, ""],
 	["triplo", "Triplo Salto", 0, "wing", {"air_jumps": ["+", 1], "djump_v": ["*", 1.06], "dash_cd": ["*", 0.9]}, ""],
 	["razzi", "Scarpe a Razzo", 0, "boot", {"run": ["*", 1.18]}, ""],
-	["scatto_lampo", "Scatto Lampo", 0, "dash", {"dash_cd": ["*", 0.5]}, ""],
+	["scatto_lampo", "Scatto Lampo", 0, "dash", {"dash": ["+", 1], "dash_cd": ["*", 0.75]}, "Sblocca lo scatto (tasto B)"],
 	["gomma", "Gomma", 0, "bounce", {"bounces": ["+", 2], "dmg": ["*", 1.1]}, "I colpi rimbalzano sui muri"],
 	["cannone", "Palla di Cannone", 0, "ball", {"br": ["*", 1.9], "dmg": ["+", 30], "bullet_v": ["*", 0.75], "knock": ["*", 1.5]}, ""],
 	["scudo_pronto", "Scudo Pronto", 0, "shield", {"parry_cd": ["*", 0.6]}, ""],
@@ -73,7 +73,7 @@ const LIST := [
 	["fuoco_lento", "Fuoco Lento", 0, "hourglass", {"fire_cd": ["*", 1.45], "dmg": ["*", 1.45]}, ""],
 	["corazza", "Corazza", 0, "armor", {"armor": ["+", 0.15], "run": ["*", 0.92]}, ""],
 	["cerotto", "Cerotto", 0, "plus", {"regen": ["+", 10]}, "Se non ti colpiscono per 2 s ti curi"],
-	["fantasma", "Scatto Fantasma", 0, "ghost", {"dash_ghost": ["+", 1], "dash_t": ["*", 1.2]}, "Durante lo scatto nessun colpo ti tocca"],
+	["fantasma", "Scatto Fantasma", 0, "ghost", {"dash": ["+", 1], "dash_ghost": ["+", 1], "dash_t": ["*", 1.2]}, "Sblocca lo scatto (B): durante lo scatto nessun colpo ti tocca"],
 	["schegge", "Schegge", 0, "shards", {"wall_split": ["+", 3]}, "Sul muro il colpo si spacca in 3 schegge"],
 	["rinculo", "Rinculo Forte", 0, "recoil", {"recoil": ["*", 3.0], "dmg": ["*", 1.3]}, "Sparare ti spinge: usalo per volare"],
 	["ultimo", "Ultimo Colpo", 0, "last", {"last_shot": ["+", 1]}, "L'ultimo colpo del caricatore fa danno x3 e va più veloce"],
@@ -94,9 +94,9 @@ const LIST := [
 	["specchio", "Specchio", 1, "mirror", {"mirror": ["+", 1]}, "La parata rimanda i colpi triplicati, con i tuoi effetti"],
 	["contrattacco", "Contrattacco", 1, "counter", {"counter": ["+", 1]}, "Quando pari: caricatore pieno e 3 colpi x1,5"],
 	["salto_bomba", "Salto Bomba", 1, "blastjump", {"blast_jump": ["+", 1]}, "Quando salti in aria: esplodi sotto di te"],
-	["scatto_lama", "Scatto Tagliente", 1, "blade", {"dash_blade": ["+", 60], "dash_cd": ["*", 0.8]}, "Lo scatto taglia chi attraversi: 60 danni"],
+	["scatto_lama", "Scatto Tagliente", 1, "blade", {"dash": ["+", 1], "dash_blade": ["+", 60], "dash_cd": ["*", 0.8]}, "Sblocca lo scatto (B): taglia chi attraversi, 60 danni"],
 	["elastico", "Elastico", 1, "bounce2", {"bounces": ["+", 2], "elastic": ["+", 1]}, "Ogni rimbalzo: +20% danno"],
-	["accelera", "Proiettile Turbo", 1, "rocket", {"accel": ["+", 1], "dmg": ["*", 1.2]}, "I colpi partono lenti e accelerano"],
+	["accelera", "Proiettile Turbo", 1, "rocket", {"accel": ["+", 1], "dmg": ["*", 1.35]}, "I colpi partono lenti e accelerano"],
 	["frammenti", "Frammentazione", 1, "split", {"frag": ["+", 3], "dmg": ["*", 0.9]}, "All'impatto il colpo si divide in 3"],
 	["fulmine", "Fulmine", 1, "bolt", {"chain": ["+", 18]}, "L'impatto fulmina chi è vicino: 18 danni"],
 	["ferro", "Pelle di Ferro", 1, "iron", {"max_hp": ["+", 50], "kb_resist": ["*", 0.5], "run": ["*", 0.95]}, ""],
@@ -108,10 +108,10 @@ const LIST := [
 	["spine", "Spine", 1, "shards", {"spikes": ["+", 1]}, "Quando ti colpiscono: spari 5 dei tuoi colpi intorno"],
 	# ------------------------------------------------------------------ EPICHE (13)
 	["buco_nero", "Buco Nero", 2, "hole", {"well": ["+", 1]}, "L'impatto apre un vortice che risucchia tutto"],
-	["mitragliatrice", "Mitragliatrice", 2, "minigun", {"mag": ["=", 24], "fire_cd": ["*", 0.3], "dmg": ["*", 0.3], "spread": ["+", 0.08], "reload": ["*", 1.6]}, ""],
-	["cecchino", "Cecchino", 2, "scope", {"dmg": ["*", 2.0], "bullet_v": ["*", 2.2], "mag": ["=", 1], "reload": ["*", 0.9], "bgrav": ["*", 0.0], "sight": ["+", 1]}, "Mirino laser"],
+	["mitragliatrice", "Mitragliatrice", 2, "minigun", {"mag": ["=", 24], "fire_cd": ["*", 0.3], "dmg": ["*", 0.38], "spread": ["+", 0.06], "reload": ["*", 1.3]}, ""],
+	["cecchino", "Cecchino", 2, "scope", {"dmg": ["*", 1.8], "bullet_v": ["*", 2.2], "mag": ["=", 1], "reload": ["*", 0.9], "bgrav": ["*", 0.0], "sight": ["+", 1]}, "Mirino laser"],
 	["torretta", "Torretta", 2, "turret", {"turret": ["+", 1]}, "Quando pari: una torretta spara i tuoi colpi per 5 s"],
-	["teletrasporto", "Teletrasporto", 2, "portal", {"blink": ["+", 290]}, "Lo scatto ti teletrasporta, anche oltre i muri"],
+	["teletrasporto", "Teletrasporto", 2, "portal", {"dash": ["+", 1], "blink": ["+", 290]}, "Sblocca lo scatto (B): ti teletrasporta, anche oltre i muri"],
 	["orbite", "Satelliti", 2, "orbit", {"orbs": ["+", 3]}, "3 sfere ti girano intorno: bloccano i colpi e feriscono"],
 	["seconda_vita", "Seconda Vita", 2, "cross", {"second_life": ["+", 1]}, "Una volta per round torni in vita col 30%"],
 	["pioggia", "Pioggia", 2, "rain", {"rain": ["+", 1]}, "Ogni 3 spari uno dei tuoi colpi cade dal cielo sul nemico"],
@@ -125,7 +125,7 @@ const LIST := [
 	["supernova", "Supernova", 3, "sun", {"nova": ["+", 1], "parry_cd": ["*", 0.8], "shield_r": ["*", 1.1]}, "Quando pari: esplodi, 70 danni e respingi tutto"],
 	["mille_lame", "Mille Lame", 3, "blades", {"pellets": ["+", 3], "homing": ["+", 2.0], "dmg": ["*", 0.25], "spread": ["+", 0.5], "bullet_v": ["*", 0.8], "mag": ["+", 2]}, "4 lame a ricerca per colpo"],
 	["colosso", "Colosso d'Acciaio", 3, "titan", {"max_hp": ["+", 60], "dmg": ["*", 1.2], "br": ["*", 1.4], "run": ["*", 0.78], "jump_v": ["*", 0.88], "kb_resist": ["*", 0.3]}, ""],
-	["fenice", "Fenice", 3, "phoenix", {"phoenix": ["+", 1]}, "Quando muori esplodi e rinasci col 60% (1 volta per round)"],
+	["fenice", "Fenice", 3, "phoenix", {"phoenix": ["+", 1]}, "Quando muori esplodi e rinasci col 40% (1 volta per round)"],
 ]
 
 # Combo segrete: [id, nome, carta A, carta B, descrizione]

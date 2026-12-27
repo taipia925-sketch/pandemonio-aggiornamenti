@@ -133,6 +133,9 @@ func step(dt: float) -> void:
 		else:
 			to = from + b.vel * dt
 		var dead: bool = b.life <= 0.0
+		# fuori dall'arena (i bordi sono aperti): il colpo si perde
+		if not Rect2(Vector2(-500, -700), W.SIZE + Vector2(1000, 1200)).has_point(to):
+			dead = true
 		# --- 1) scudi e personaggi
 		if not dead:
 			for p in main.players:
@@ -205,7 +208,7 @@ func step(dt: float) -> void:
 							b.vel = (tg - to).normalized() * (b.vel as Vector2).length()
 					G.fx_add.spark(to, n, 5, b.col, 400.0, 0.7)
 					Sfx.play("bounce", -9.0, 1.0 + (3 - mini(3, b.bounces)) * 0.08)
-					_block_hit(hit.collider, b.dmg * 0.5, to)
+					_block_hit(hit.collider, b.dmg * 0.5, to, (b.vel as Vector2).normalized())
 					# ogni rimbalzo attiva gli effetti d'impatto: esplosioni, fulmini, frammenti
 					_effects(b, to, n, null, true)
 				else:
@@ -230,8 +233,11 @@ func step(dt: float) -> void:
 			list.remove_at(i)
 		i -= 1
 
-func _block_hit(col_obj: Object, dmg: float, p: Vector2) -> void:
+func _block_hit(col_obj: Object, dmg: float, p: Vector2, dir := Vector2.ZERO) -> void:
 	if col_obj == null:
+		return
+	if col_obj.has_meta("box"):
+		main.world.push_box(col_obj, dir * (160.0 + dmg * 5.0), p)
 		return
 	if col_obj.has_meta("block"):
 		main.world.damage_block(col_obj.get_meta("block"), dmg, p)
@@ -244,7 +250,7 @@ func impact_wall(b: Dictionary, pos: Vector2, n: Vector2, col_obj: Object) -> vo
 	G.fx_add.flash(pos, 26.0, Color(b.col.r, b.col.g, b.col.b, 0.8), 0.07)
 	G.fx.smoke(pos + n * 6.0, 1)
 	Sfx.play("wall_hit", -10.0)
-	_block_hit(col_obj, b.dmg, pos)
+	_block_hit(col_obj, b.dmg, pos, (b.vel as Vector2).normalized())
 	if b.get("simple", false):
 		return
 	_effects(b, pos + n * 4.0, n, null)

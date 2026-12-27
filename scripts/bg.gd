@@ -22,6 +22,8 @@ func _ready() -> void:
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	lights.material = m
 	anim = Node2D.new(); add_child(anim); anim.draw.connect(_draw_anim)
+	anim.modulate = Color(1, 1, 1, 0.45)     # atmosfera discreta: non deve sembrare un colpo
+	lights.modulate = Color(1, 1, 1, 0.5)
 
 func set_world(w: int, s: int) -> void:
 	world = w
@@ -34,8 +36,12 @@ func set_world(w: int, s: int) -> void:
 	queue_redraw()
 	far.queue_redraw(); mid.queue_redraw(); lights.queue_redraw()
 
+## Il fondale è disegnato in uno spazio da 1600×900 e scalato sull'arena (più piccola).
+const ROOM_K := 0.7
+
 func update_parallax(cam_pos: Vector2) -> void:
-	var off := cam_pos - SIZE * 0.5
+	scale = Vector2(ROOM_K, ROOM_K)
+	var off := cam_pos / ROOM_K - SIZE * 0.5
 	far.position = off * 0.82
 	mid.position = off * 0.25
 	lights.position = off * 0.25
@@ -61,8 +67,13 @@ func _draw_far() -> void:
 	var r := Rect2(Vector2(800 - w / 2, 430 - h / 2), Vector2(w, h))
 	var mod := Color(0.86, 0.86, 0.9) if world >= 0 else Color(0.8, 0.8, 0.85)
 	far.draw_texture_rect(tx, r, false, mod)
-	# velo scuro: i personaggi e i colpi restano leggibili sul dipinto
-	far.draw_rect(r, Color(0.0, 0.0, 0.03, 0.26 if world >= 0 else 0.2))
+	# velo del colore del mondo: il dipinto diventa uno sfondo calmo, senza dettagli che confondono colpi e personaggi
+	far.draw_rect(r, VEIL[world] if VEIL.has(world) else Color(0.2, 0.2, 0.24, 0.6))
+
+const VEIL := {
+	0: Color(0.42, 0.2, 0.14, 0.62), 1: Color(0.5, 0.66, 0.8, 0.6), 2: Color(0.2, 0.16, 0.3, 0.62),
+	3: Color(0.2, 0.24, 0.34, 0.6), 4: Color(0.14, 0.32, 0.36, 0.62),
+}
 
 func _draw_mid() -> void:
 	pass

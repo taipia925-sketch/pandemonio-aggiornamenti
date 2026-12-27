@@ -50,7 +50,9 @@ func _ready() -> void:
 		"mech": call_deferred("_mech")
 		"balance": call_deferred("_balance")
 		"pace": call_deferred("_pace")
+		"layouts": call_deferred("_layouts")
 		"pads": call_deferred("_pads")
+		"show": call_deferred("_show")
 		"phonetest": pass
 
 func L(s: String) -> void:
@@ -108,12 +110,10 @@ func _plan_flow() -> void:
 	# un joystick sconosciuto entra: configurazione guidata
 	tap(t, 2, 4); at(t + 20, func(): L("stato " + main.state + " (atteso wizard)"); shot("02_wizard"))
 	t += 40
-	push_axis(t, 2, 0, 1.0); t += 20
-	push_axis(t, 2, 1, 1.0); t += 20
-	push_axis(t, 2, 3, 1.0); t += 20
-	push_axis(t, 2, 4, 1.0); t += 20
+	for a in [0, 1, 3, 4]:
+		push_axis(t, 2, a, 1.0, 12); t += 36      # tempi del wizard vero: la levetta deve tornare ferma
 	for b in [2, 7, 6, 1, 3, 9]:
-		tap(t, 2, b); t += 20
+		tap(t, 2, b); t += 28
 	at(t + 10, func():
 		L("dopo wizard: stato " + main.state + ", giocatori in lobby " + str(main.humans()))
 		L("mappa salvata: " + str(Pads.custom.get(Pads.guid(2), {}).keys())))
@@ -736,6 +736,52 @@ func _balance() -> void:
 
 ## Misura il ritmo: duelli 1 contro 1 tra CPU, senza carte (come l'inizio di una partita).
 ## Salti, scatti, colpi al secondo, velocità media, tempo in aria, durata dei duelli, scosse della camera.
+## Una foto per ognuno degli schemi di mappa, con due CPU che giocano.
+func _layouts() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.conf.rounds = 999
+	main.end_enabled = false
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i * 3, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	var only := int(OS.get_environment("LAYOUT_SECS")) if OS.get_environment("LAYOUT_SECS") != "" else 4
+	var from_li := int(OS.get_environment("LAYOUT_FROM")) if OS.get_environment("LAYOUT_FROM") != "" else 0
+	for li in range(from_li, Maps.LAYOUTS.size()):
+		var w := -1
+		var idx := -1
+		for w2 in 5:
+			for k in 14:
+				if idx < 0 and Maps.layout_of(w2, k) == li:
+					idx = k; w = w2
+		if idx < 0:
+			continue
+		var m: Dictionary = Maps.build(w, idx)
+		for p in main.players:
+			p.apply_cards([])
+			p.score = 0
+		main.round_n = li
+		main.round_won = true
+		main.next_round(m)
+		var oob := 0
+		for fr in 60 * (2 + only):
+			await get_tree().physics_frame
+			if OS.get_environment("LAYOUT_TRACE") != "" and fr % 30 == 0:
+				print("  fr ", fr, " ms ", Time.get_ticks_msec(), " ", main.state, " ", main.players.map(func(q): return q.global_position.round()), " casse ", main.world.boxes.map(func(bx): return [bx.global_position.round(), snappedf(bx.rotation, 0.01), bx.freeze]))
+			for p in main.players:
+				p.invuln = 0.2
+				p.hp = maxf(p.hp, 50.0)
+			if main.state == "round_end":
+				break
+		L("schema %2d %-14s mondo %d · spawn %s" % [li, m.arch, w, str(m.spawns)])
+		shot("lay_%02d" % li)
+		main.state = "play"
+	save_log()
+	get_tree().quit()
+
 func _pace() -> void:
 	main._stop_demo()
 	main.mode = "cpu"
@@ -819,6 +865,7 @@ func _pace() -> void:
 	L("  scossa camera media: %.3f" % (trauma / maxf(1.0, t_tot * 60.0)))
 	L("  perché le CPU saltano: " + str(AIS.jr))
 	L("  che fine fanno i colpi: " + str(main.bullets.fate))
+	L("  uscite dai bordi (rimbalzo con danno): %d" % G.dbg.get("oob", 0))
 	save_log()
 	get_tree().quit()
 
@@ -853,7 +900,7 @@ func _mech_setup(ca: Array, cb: Array) -> Array:
 		p.dash_t = 0.0; p.poison_t = 0.0; p.velocity = Vector2.ZERO; p.revive_t = 0.0
 	a.apply_cards(ca); b.apply_cards(cb)
 	a.hp = a.max_hp; b.hp = b.max_hp
-	a.global_position = Vector2(1110, 808); b.global_position = Vector2(1400, 808)
+	a.global_position = Vector2(600, 486); b.global_position = Vector2(890, 486)
 	a.reset_physics_interpolation(); b.reset_physics_interpolation()
 	return [a, b]
 
@@ -890,7 +937,7 @@ func _mech() -> void:
 	var head_y: float = ab[1].global_position.y - 24.0
 	await _fly(10)
 	head_y = ab[1].global_position.y - 24.0
-	var bb: Dictionary = main.bullets.fire(ab[0], Vector2(1250, head_y), Vector2(1800, 0), 20.0)
+	var bb: Dictionary = main.bullets.fire(ab[0], Vector2(740, head_y), Vector2(1800, 0), 20.0)
 	bb.grav = 0.0
 	await _fly(30)
 	ck("il colpo in testa conta", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
@@ -905,7 +952,7 @@ func _mech() -> void:
 	# 4) parata perfetta: rimanda e colpisce chi ha sparato
 	ab = _mech_setup([], [])
 	await _fly(10)
-	main.bullets.fire(ab[0], Vector2(1300, ab[1].center().y), Vector2(1200, 0), 55.0).grav = 0.0
+	main.bullets.fire(ab[0], Vector2(790, ab[1].center().y), Vector2(1200, 0), 55.0).grav = 0.0
 	ab[1].parry_t = ab[1].S.parry_t
 	await _fly(60)
 	ck("parata perfetta rimanda", ab[0].hp < ab[0].max_hp and ab[1].hp == ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
@@ -931,6 +978,7 @@ func _mech() -> void:
 	ab[0].hurt(50.0, Vector2.RIGHT, ab[1], Color.RED)
 	await _fly(5)
 	ck("round chiuso", main.state == "round_end", main.state)
+	main.timer = 99.0      # la prova resta nel poligono: niente passaggio al duello dopo
 	await _fly(120)
 	ck("il vincitore non muore di veleno dopo il round", ab[1].alive, "vita %d" % int(ab[1].hp))
 	main.state = "play"
@@ -968,10 +1016,10 @@ func _mech() -> void:
 	# a) Esplosivo + Gomma: esplode all'impatto e a ogni rimbalzo
 	for cs in [[["esplosivo"], 1], [["esplosivo", "gomma"], 3]]:
 		ab = _mech_setup(cs[0], []); me = ab[0]; en = ab[1]
-		en.global_position = Vector2(1500, 808)
+		en.global_position = Vector2(1040, 486)
 		await _fly(5)
 		main.bullets.clear(); main.gadgets.clear(); G.dbg.boom = 0
-		var b0: Dictionary = main.bullets.fire(me, Vector2(700, 600), Vector2(-500, 1300), me.S.dmg)
+		var b0: Dictionary = main.bullets.fire(me, Vector2(480, 300), Vector2(-500, 1300), me.S.dmg)
 		b0.life = 6.0
 		await _fly(180)
 		ck("concatena: %s -> esplosioni" % ", ".join(cs[0]), G.dbg.boom >= cs[1], "%d (attese almeno %d)" % [G.dbg.boom, cs[1]])
@@ -979,7 +1027,7 @@ func _mech() -> void:
 	ab = _mech_setup(["gas", "pallettoni"], []); me = ab[0]
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
-	me.global_position = Vector2(900, 450); me.velocity = Vector2.ZERO; me.reset_physics_interpolation()
+	me.global_position = Vector2(640, 300); me.velocity = Vector2.ZERO; me.reset_physics_interpolation()
 	me.aim = Vector2(-1, -0.2).normalized()      # in aria, lontano dalle casse
 	me._shoot_once(false)
 	await _fly(150)
@@ -1033,15 +1081,15 @@ func _mech() -> void:
 	ab = _mech_setup(["frammenti", "gas"], []); me = ab[0]
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
-	main.bullets.fire(me, Vector2(400, 600), Vector2(-1400, 0), me.S.dmg)
+	main.bullets.fire(me, Vector2(480, 360), Vector2(-1400, 0), me.S.dmg)
 	await _fly(60)
 	ck("concatena: frammenti + gas -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())
 	# i) due Bolle di Gas: nube più grande, non doppia
 	ab = _mech_setup(["gas", "gas"], []); me = ab[0]
 	await _fly(5)
 	main.gadgets.clear()
-	main.gadgets.add_gas(me, Vector2(800, 600), 1.0)
-	main.gadgets.add_gas(me, Vector2(805, 600), 1.0)
+	main.gadgets.add_gas(me, Vector2(560, 400), 1.0)
+	main.gadgets.add_gas(me, Vector2(565, 400), 1.0)
 	ck("gas doppio: una nube più grande", main.gadgets.gases.size() == 1 and main.gadgets.gases[0].r > 100.0, "%d nubi r %.0f" % [main.gadgets.gases.size(), main.gadgets.gases[0].r])
 	# 14) nube tossica: fa danno davvero
 	ab = _mech_setup(["gas"], [])
@@ -1059,7 +1107,7 @@ func _mech() -> void:
 	# 17) pallettoni su Spine: una raffica sola, non una per pallino
 	ab = _mech_setup(["spine"], [])
 	await _fly(5)
-	ab[0].global_position = Vector2(800, 380); ab[0].velocity = Vector2.ZERO
+	ab[0].global_position = Vector2(1000, 120); ab[0].velocity = Vector2.ZERO
 	main.bullets.clear()
 	for k in 5:
 		ab[0].hurt(3.0, Vector2.RIGHT, ab[1], Color.RED)
@@ -1071,7 +1119,8 @@ func _mech() -> void:
 	var pil := Pilot.new()
 	var old_ai = pl.ai
 	pl.ai = pil
-	ab[1].global_position = Vector2(300, 808)
+	ab[1].global_position = Vector2(200, 486)
+	pl.global_position = Vector2(1000, 486); pl.reset_physics_interpolation()     # niente piattaforme sopra la testa
 	await _fly(20)
 	var y0: float = pl.global_position.y
 	pil.jump = true; await _fly(16); pil.jump = false; await _fly(1)
@@ -1084,12 +1133,12 @@ func _mech() -> void:
 	var wb := StaticBody2D.new()
 	wb.collision_layer = 1
 	var wcs := CollisionShape2D.new()
-	var wr := RectangleShape2D.new(); wr.size = Vector2(40, 900)
+	var wr := RectangleShape2D.new(); wr.size = Vector2(40, 700)
 	wcs.shape = wr; wb.add_child(wcs)
-	wb.position = Vector2(760, 450)
+	wb.position = Vector2(520, 160)
 	main.add_child(wb)
 	await _fly(2)
-	pl.global_position = Vector2(700, 420); pl.velocity = Vector2.ZERO
+	pl.global_position = Vector2(460, 380); pl.velocity = Vector2.ZERO
 	pl.reset_physics_interpolation()
 	pil.move = Vector2(1, 0)
 	for fr in 14:
@@ -1148,3 +1197,27 @@ func _phonetest_tick() -> void:
 				"padaxis": axis(int(c[1]), int(c[2]), float(c[3]))
 				"quit": save_log(); get_tree().quit()
 		_cmd_seen = lines.size()
+
+
+## Partita vera tra due CPU dal flusso normale (carte comprese), per il video di prova.
+func _show() -> void:
+	main._stop_demo()
+	main.mode = "duel"
+	main.slots = [null, null, null, null]
+	main.conf.cpu = 2
+	main.conf.lvl = 2
+	main.conf.rounds = int(OS.get_environment("SHOW_ROUNDS")) if OS.get_environment("SHOW_ROUNDS") != "" else 3
+	main.conf.world = -1
+	main.start_match()
+	var last := ""
+	while f < 60 * 600:
+		await get_tree().physics_frame
+		if main.state != last:
+			last = main.state
+			L("stato " + last)
+		if main.state == "match_end":
+			await _fly(240)
+			break
+	L("FINE SHOW")
+	save_log()
+	get_tree().quit()

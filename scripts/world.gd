@@ -4,7 +4,7 @@ extends Node2D
 ## tutto con lo stile del mondo.
 
 const Maps := preload("res://scripts/maps.gd")
-const SIZE := Vector2(1600, 900)
+const SIZE := Maps.SIZE
 const L_SOLID := 1
 const L_PLAT := 4
 
@@ -16,6 +16,7 @@ var pieces: Array = []     # pezzi solidi {body, poly, rect, kind, alive, fall, 
 var plats: Array = []      # {body, rect, kind:"plat"/"mover"/"crumble", ...}
 var blocks: Array = []     # {body, rect, hp, max, alive}
 var barrels: Array = []    # {body, pos, hp, alive}
+var boxes: Array = []      # casse fisiche (RigidBody2D): i colpi e le esplosioni le spingono
 var feats: Array = []
 var rocks: Array = []      # stalattiti e detriti che cadono
 var t := 0.0
@@ -66,10 +67,16 @@ func clear_world() -> void:
 	for a in [pieces, plats, blocks, barrels]:
 		for o in a:
 			if is_instance_valid(o.body):
+				o.body.collision_layer = 0     # subito fuori dalla fisica: chi nasce sulla mappa nuova non resta "dentro" quella vecchia
 				o.body.queue_free()
 		a.clear()
 	feats.clear()
 	rocks.clear()
+	for bx in boxes:
+		if is_instance_valid(bx):
+			bx.collision_layer = 0
+			bx.queue_free()
+	boxes.clear()
 
 func build(m: Dictionary) -> void:
 	clear_world()
@@ -91,6 +98,8 @@ func build(m: Dictionary) -> void:
 		o.body = _body(L_SOLID, Maps.rect_poly(r), false)
 		o.body.set_meta("block", o)
 		blocks.append(o)
+	for c in m.get("boxes", []):
+		_add_box(c)
 	for p in m.barrels:
 		var r := Rect2(p - Vector2(22, 28), Vector2(44, 56))
 		var o := {"pos": p, "rect": r, "hp": 20.0, "alive": true, "hit": 0.0}
@@ -159,6 +168,33 @@ func _plat_body(r: Rect2) -> StaticBody2D:
 	b.position = r.position
 	add_child(b)
 	return b
+
+func _add_box(c: Vector2) -> void:
+	var b := RigidBody2D.new()
+	b.collision_layer = L_SOLID
+	b.collision_mask = L_SOLID | 2
+	b.mass = 1.6
+	b.gravity_scale = 1.6
+	b.linear_damp = 0.4
+	b.angular_damp = 1.5
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.8
+	pm.bounce = 0.1
+	b.physics_material_override = pm
+	var cs := CollisionShape2D.new()
+	var sh := RectangleShape2D.new()
+	sh.size = Vector2(Maps.BOX, Maps.BOX)
+	cs.shape = sh
+	b.add_child(cs)
+	b.position = c
+	b.set_meta("box", true)
+	add_child(b)
+	boxes.append(b)
+
+## Spinta su una cassa (colpi, esplosioni, personaggi).
+func push_box(b: Object, imp: Vector2, at: Vector2) -> void:
+	if b is RigidBody2D and is_instance_valid(b) and b.has_meta("box"):
+		(b as RigidBody2D).apply_impulse(imp, at - (b as RigidBody2D).global_position)
 
 func _set_body_on(b: Variant, on: bool) -> void:
 	if not is_instance_valid(b):
@@ -292,6 +328,11 @@ func damage_block(o: Dictionary, dmg: float, from: Vector2) -> void:
 		Sfx.play("wall_hit", -8.0, 0.8)
 
 func damage_area(pos: Vector2, rad: float, dmg: float) -> void:
+	for bx in boxes:
+		if is_instance_valid(bx):
+			var d: Vector2 = bx.global_position - pos
+			if d.length() < rad + 30.0:
+				bx.apply_central_impulse(d.normalized() * (300.0 + dmg * 6.0) * (1.0 - d.length() / (rad + 30.0) * 0.5))
 	for o in blocks:
 		if o.alive and (o.rect as Rect2).grow(rad * 0.6).has_point(pos):
 			damage_block(o, dmg * 2.0, pos)
@@ -333,6 +374,17 @@ func step(dt: float, round_live: bool) -> void:
 			sudden = true
 			main.banner("MORTE IMPROVVISA", Color(1, 0.3, 0.3), 2.0)
 	_hazards(dt)
+	# casse: ferme durante pausa e scelta delle carte; quelle cadute nel vuoto spariscono
+	var live: bool = main.state in ["play", "round_end", "countdown"]
+	for bx in boxes.duplicate():
+		if not is_instance_valid(bx):
+			boxes.erase(bx); continue
+		bx.freeze = not live
+		if bx.global_position.y > SIZE.y + 300.0 or absf(bx.global_position.x - SIZE.x * 0.5) > SIZE.x:
+			bx.queue_free(); boxes.erase(bx)
+	for o in oob_fx:
+		o[1] += dt
+	oob_fx = oob_fx.filter(func(o): return o[1] < 0.6)
 	for pc in pieces:
 		if pc.fall >= 0.0:
 			pc.fall += dt
@@ -535,9 +587,8 @@ func _hazards(dt: float) -> void:
 		p.env_cd -= dt
 		var c: Vector2 = p.center()
 		var feet: Vector2 = p.global_position + Vector2(0, p.FEET + 1.0)
-		# caduta nel vuoto
-		if c.y > SIZE.y + 60.0:
-			p.die(Vector2.DOWN, null)
+		# bordi aperti: chi esce dallo schermo rimbalza dentro e perde vita
+		if _out_of_bounds(p, c):
 			continue
 		if pk in ["lava", "acid", "spikes"] and (data.pit.rect as Rect2).has_point(feet + Vector2(0, 4)):
 			_env_hit(p, 30.0, Vector2(0, -1), _pit_col(pk), true)
@@ -616,6 +667,39 @@ func _hazards(dt: float) -> void:
 			f.on = c4 >= 6.3
 			if f.on and not was:
 				Sfx.play("laser", -6.0, 0.7)
+
+var oob_fx: Array = []    # lampi sui bordi: [punto, tempo, colore]
+
+func _out_of_bounds(p: Node, c: Vector2) -> bool:
+	var dir := Vector2.ZERO
+	if c.y > SIZE.y + 24.0:
+		dir = Vector2.UP
+	elif c.x < -20.0:
+		dir = Vector2.RIGHT
+	elif c.x > SIZE.x + 20.0:
+		dir = Vector2.LEFT
+	elif c.y < -260.0:
+		p.velocity.y = maxf(p.velocity.y, 250.0)
+		return false
+	if dir == Vector2.ZERO:
+		return false
+	if dir == Vector2.UP:
+		p.velocity = Vector2(p.velocity.x * 0.5, -1150.0)
+	else:
+		p.velocity = Vector2(dir.x * 820.0, minf(p.velocity.y, -420.0))
+	p.air_jumps = int(p.S.air_jumps)
+	p.global_position += dir * 6.0
+	if p.env_cd <= 0.0:
+		p.env_cd = 0.35
+		G.dbg["oob"] = G.dbg.get("oob", 0) + 1
+		p.hurt(OOB_DMG, dir, null, Color(1, 0.3, 0.3))
+		Sfx.play("boing", -2.0, 0.8)
+		G.cam.kick(dir, 0.25)
+	var edge := Vector2(clampf(c.x, 0.0, SIZE.x), clampf(c.y, 0.0, SIZE.y))
+	oob_fx.append([edge, 0.0, p.col])
+	return not p.alive
+
+const OOB_DMG := 25.0
 
 func _env_hit(p: Node, dmg: float, dir: Vector2, col: Color, bounce: bool, cd := 0.6) -> void:
 	if p.env_cd > 0.0:
@@ -703,41 +787,35 @@ func _wi() -> int:
 func _is_rect(poly: PackedVector2Array) -> bool:
 	return poly.size() == 4 and is_equal_approx(poly[0].y, poly[1].y) and is_equal_approx(poly[1].x, poly[2].x)
 
+## Terreno in stile piatto e leggibile: sagome scure e pulite con il bordo superiore acceso del colore del mondo.
+const FLAT := {
+	-1: [Color(0.16, 0.17, 0.2), Color(0.09, 0.09, 0.11), Color(0.85, 0.85, 0.9)],
+	0: [Color(0.2, 0.1, 0.08), Color(0.09, 0.04, 0.04), Color(1.0, 0.55, 0.2)],
+	1: [Color(0.13, 0.2, 0.3), Color(0.06, 0.1, 0.17), Color(0.85, 0.97, 1.0)],
+	2: [Color(0.13, 0.08, 0.2), Color(0.06, 0.03, 0.1), Color(0.4, 1.0, 0.6)],
+	3: [Color(0.14, 0.16, 0.22), Color(0.06, 0.07, 0.11), Color(0.4, 0.95, 1.0)],
+	4: [Color(0.08, 0.17, 0.2), Color(0.03, 0.08, 0.1), Color(0.45, 1.0, 0.85)],
+}
+
 func _draw_piece(poly: PackedVector2Array, r: Rect2, kind: String) -> void:
-	var wi := _wi()
-	var tx: Texture2D = Tex.t("block_%d" % wi)
-	var mt: Dictionary = Tex.m("block_%d" % wi)
-	var surf: float = mt.get("surf", 0)
-	# ombra
-	if kind != "wall":
-		var sh := PackedVector2Array()
-		for p in poly: sh.append(p + Vector2(10, 14))
-		_safe_poly(self, sh, Color(0, 0, 0, 0.3))
-	if _is_rect(poly):
-		var dr := Rect2(r.position.x, r.position.y - surf * BS, r.size.x, r.size.y + surf * BS)
-		Tex.nine(self, tx, dr, [46, surf + 46, 46, 34], BS)
-		return
-	# collina: riempimento ripetuto + striscia del bordo sopra le facce in salita
-	var fill: Texture2D = Tex.t("fill_%d" % wi)
-	var fs := fill.get_size() * BS
-	var uvs := PackedVector2Array()
-	for p in poly: uvs.append(p / fs)
-	draw_polygon(poly, PackedColorArray([Color.WHITE]), uvs, fill)
-	var cap: Texture2D = Tex.t("cap_%d" % wi)
-	var cm: Dictionary = Tex.m("cap_%d" % wi)
-	var csurf: float = cm.get("surf", 0) * BS
-	var ch: float = cap.get_height() * BS
-	var cw: float = cap.get_width() * BS
+	var fc: Array = FLAT[world if FLAT.has(world) else -1]
+	var sh := PackedVector2Array()
+	for p in poly: sh.append(p + Vector2(7, 9))
+	_safe_poly(self, sh, Color(0, 0, 0, 0.35))
+	_grad_poly(poly, fc[0], fc[1], r.position.y, r.position.y + 260.0)
+	# bordo: scuro tutto intorno, acceso sopra (dove si cammina)
+	var cl := poly.duplicate()
+	cl.append(poly[0])
+	draw_polyline(cl, Color(0.01, 0.01, 0.02, 0.95), 4.0, true)
 	for e in _edges(poly):
-		var a: Vector2 = e[0]
-		var b: Vector2 = e[1]
-		if e[2].y < -0.3:
-			var l := a.distance_to(b)
-			var q := PackedVector2Array([a + Vector2(0, -csurf), b + Vector2(0, -csurf), b + Vector2(0, ch - csurf), a + Vector2(0, ch - csurf)])
-			var u := l / cw
-			draw_polygon(q, PackedColorArray([Color.WHITE]), PackedVector2Array([Vector2(0, 0), Vector2(u, 0), Vector2(u, 1), Vector2(0, 1)]), cap)
-		else:
-			draw_line(a, b, Color(0.03, 0.02, 0.03, 0.9), 3.0, true)
+		var n: Vector2 = e[2]
+		if n.y < -0.3:
+			var a2: Vector2 = e[0]
+			var b2: Vector2 = e[1]
+			draw_line(a2 + Vector2(0, 3), b2 + Vector2(0, 3), Color(fc[2].r, fc[2].g, fc[2].b, 0.22), 10.0, true)
+			draw_line(a2 + Vector2(0, 1.5), b2 + Vector2(0, 1.5), fc[2], 4.0, true)
+		elif absf(n.x) > 0.7:
+			draw_line(e[0], e[1], Color(fc[2].r, fc[2].g, fc[2].b, 0.12), 2.0, true)
 
 func _draw_block(r: Rect2) -> void:
 	var tx: Texture2D = Tex.t("crate_%d" % _wi())
@@ -763,6 +841,22 @@ func _draw_back() -> void:
 	if data.is_empty():
 		return
 	var ci := back
+	var fcb: Array = FLAT[world if FLAT.has(world) else -1]
+	for bx in boxes:
+		if not is_instance_valid(bx):
+			continue
+		var h := Maps.BOX / 2.0
+		ci.draw_set_transform(bx.global_position + Vector2(5, 7), bx.rotation)
+		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), Color(0, 0, 0, 0.3))
+		ci.draw_set_transform(bx.global_position, bx.rotation)
+		var bc: Color = fcb[2].darkened(0.45)
+		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), bc)
+		ci.draw_rect(Rect2(-h + 7, -h + 7, h * 2 - 14, h * 2 - 14), bc.darkened(0.25))
+		ci.draw_line(Vector2(-h + 7, -h + 7), Vector2(h - 7, h - 7), bc, 6.0)
+		ci.draw_line(Vector2(h - 7, -h + 7), Vector2(-h + 7, h - 7), bc, 6.0)
+		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), Color(0.01, 0.01, 0.02), false, 3.0)
+		ci.draw_line(Vector2(-h, -h + 1.5), Vector2(h, -h + 1.5), fcb[2], 3.0)
+	ci.draw_set_transform(Vector2.ZERO, 0.0)
 	# pezzi che crollano o lampeggiano
 	for o in pieces:
 		if o.get("warn", 0.0) > 0.0 and o.fall < 0.0:
@@ -940,6 +1034,19 @@ func _draw_front() -> void:
 	if data.is_empty():
 		return
 	var ci := front
+	# lampi sui bordi dove qualcuno è rimbalzato fuori
+	for o in oob_fx:
+		var k: float = 1.0 - o[1] / 0.6
+		var pt: Vector2 = o[0]
+		var horiz: bool = pt.y >= SIZE.y - 1.0 or pt.y <= 1.0
+		var c: Color = o[2]
+		for w in [34.0, 16.0, 6.0]:
+			var al := k * (0.25 if w > 20 else (0.5 if w > 10 else 0.95))
+			if horiz:
+				ci.draw_line(pt + Vector2(-140, 0), pt + Vector2(140, 0), Color(1, 0.3, 0.3, al), w)
+			else:
+				ci.draw_line(pt + Vector2(0, -120), pt + Vector2(0, 120), Color(1, 0.3, 0.3, al), w)
+		ci.draw_circle(pt, 26.0 * k, Color(c.r, c.g, c.b, 0.5 * k))
 	var pit: Dictionary = data.get("pit", {})
 	if pit.has("kind") and pit.kind in ["lava", "acid", "spikes"]:
 		var r: Rect2 = pit.rect

@@ -29,6 +29,28 @@ var climb_t := 0.0          # sta scavalcando un ostacolo: doppio salto e salto 
 var jump_again := false
 var jump_cd := 0.0          # pausa minima tra due salti: niente saltelli a raffica
 
+## C'è terreno sotto questo punto entro "depth"?
+func _ground(from: Vector2, depth: float) -> bool:
+	var q := PhysicsRayQueryParameters2D.create(from, from + Vector2(0, depth), 1 | 4)
+	return not G.space.intersect_ray(q).is_empty()
+
+## Dall'altra parte del vuoto c'è un punto dove atterrare con salto e doppio salto?
+func _landing(from: Vector2, dir: float) -> bool:
+	for d in [90.0, 140.0, 190.0, 240.0, 290.0]:
+		var p := from + Vector2(dir * d, -250.0)
+		if _ground(p, 430.0):
+			return true
+	return false
+
+## La x del terreno più vicino (per tornare indietro dal vuoto).
+func _nearest_ground_x(from: Vector2) -> float:
+	for d in [60.0, 120.0, 180.0, 240.0, 320.0, 400.0, 500.0, 620.0]:
+		for sgn in [1.0, -1.0]:
+			var p := from + Vector2(sgn * d, -40.0)
+			if _ground(p, 700.0):
+				return p.x
+	return main.world.SIZE.x * 0.5
+
 static var jr := {}      # solo per le misure: perché la CPU salta
 func _jr(k: String) -> void:
 	jr[k] = jr.get(k, 0) + 1
@@ -57,7 +79,7 @@ func think(p: Node, dt: float) -> Dictionary:
 		if p.S.pierce_walls > 0.0 or p.S.laser > 0.0 and p.S.bounces > 0.0:
 			los = los or dist < 700.0
 	# distanza preferita secondo l'arma
-	want_dist = 420.0
+	want_dist = 340.0
 	if p.S.pellets > 2: want_dist = 260.0
 	if p.S.dmg > 90.0 and p.S.mag <= 2: want_dist = 650.0
 	if p.S.dash_blade > 0.0 and p.dash_cd <= 0.0: want_dist = 150.0
@@ -78,10 +100,23 @@ func think(p: Node, dt: float) -> Dictionary:
 				goal.y = tc.y
 		else:
 			goal = tc
-	goal.x = clampf(goal.x, 80.0, 1520.0)
+	goal.x = clampf(goal.x, 60.0, W.SIZE.x - 60.0)
 	var dx := goal.x - me.x
 	if absf(dx) > 36.0:
 		mv.x = signf(dx)
+	# --- bordi aperti: sotto c'è il vuoto. Non si cammina oltre il bordo se dall'altra parte non c'è dove atterrare,
+	# e in aria senza terreno sotto si torna verso il terreno.
+	var gap_jump := false
+	if on_floor and mv.x != 0.0 and not _ground(p.global_position + Vector2(mv.x * 34.0, 0), 300.0):
+		if _landing(p.global_position, mv.x) and (goal.y <= me.y + 60.0 or absf(dx) > 140.0):
+			gap_jump = true
+		elif not (goal.y > me.y + 100.0 and _ground(p.global_position + Vector2(mv.x * 60.0, 0), 520.0)):
+			mv.x = 0.0
+	if not on_floor and not _ground(p.global_position, 900.0):
+		var land := _nearest_ground_x(p.global_position)
+		mv.x = signf(land - me.x) if absf(land - me.x) > 10.0 else 0.0
+		if p.velocity.y > 40.0 and p.air_jumps > 0:
+			climb_t = maxf(climb_t, 0.2)
 	# --- salti
 	var want_jump := false
 	if goal.y < me.y - 110.0:
@@ -99,14 +134,9 @@ func think(p: Node, dt: float) -> Dictionary:
 			want_jump = true; _jr("scavalca"); jump_cd = 0.0
 		elif p.air_jumps == 0 and p.wall != 0 and p.velocity.y > 60.0:
 			want_jump = true; _jr("muro"); jump_cd = 0.0     # doppio salto finito: riprova dal muro
-	if on_floor and mv.x != 0.0:
-		# buco o pericolo davanti
-		var ahead: Vector2 = p.global_position + Vector2(mv.x * 70.0, 0)
-		var q2 := PhysicsRayQueryParameters2D.create(ahead, ahead + Vector2(0, 260), 1 | 4)
-		var hit := G.space.intersect_ray(q2)
-		if not hit or W.danger_at(hit.position + Vector2(0, -10)):
-			if W.danger_at(ahead + Vector2(0, 200)) or not hit:
-				want_jump = true; _jr("buco")
+	if gap_jump:
+		want_jump = true; _jr("buco"); jump_cd = 0.0
+		climb_t = 1.0
 	# bloccato?
 	if on_floor and mv.x != 0.0 and absf(p.velocity.x) < 30.0:      # solo da terra: in aria non sprecare il doppio salto
 		stuck += dt
@@ -198,7 +228,7 @@ func think(p: Node, dt: float) -> Dictionary:
 				b[key] = randf()
 			if b[key] < L.parry and p.parry_cd <= 0.0:
 				threat_t = minf(threat_t, tc3)
-			elif b[key] < L.parry + L.dodge and p.dash_cd <= 0.0 and tc3 < 0.2:
+			elif b[key] < L.parry + L.dodge and p.S.dash > 0.0 and p.dash_cd <= 0.0 and tc3 < 0.2:
 				var perp := v.normalized().orthogonal()
 				if perp.y > 0.0: perp = -perp
 				react_q.append([t + L.react * 0.5, "dash", perp])
@@ -233,7 +263,7 @@ func think(p: Node, dt: float) -> Dictionary:
 			react_q.remove_at(i)
 		i -= 1
 	# scatto per avvicinarsi con la lama, o per scappare dal pericolo
-	if danger and p.dash_cd <= 0.0 and randf() < 0.05:
+	if danger and p.S.dash > 0.0 and p.dash_cd <= 0.0 and randf() < 0.05:
 		btn.dash = true
 		mv = (goal - me).normalized()
 	if p.S.dash_blade > 0.0 and tgt != null and dist < 300.0 and p.dash_cd <= 0.0 and randf() < 0.08:

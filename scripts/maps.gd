@@ -2,8 +2,8 @@ extends RefCounted
 ## Le 70 mappe: 5 mondi × 14. Ogni mappa è simmetrica (stessa possibilità per tutti) e nasce da uno di
 ## 7 schemi di base in 2 varianti, con gli elementi interattivi del suo mondo.
 
-const SIZE := Vector2(1600, 900)
-const FLOOR := 840.0
+const SIZE := Vector2(1120, 600)
+const FLOOR := 520.0
 
 const WORLDS := [
 	{"id": "fonderia", "name": "Fonderia", "end": "LA COLATA", "end_desc": "la lava sale!",
@@ -42,166 +42,126 @@ static func mirror_v(p: Vector2) -> Vector2:
 static func rect_poly(r: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 
+## Gli schemi delle mappe, in caselle da 40 px (arena 28 × 15 caselle, sotto c'è il vuoto).
+## "s" x,y,l,a = blocco a sinistra (con il gemello a destra) · "c" y,l,a = blocco al centro
+## "p" [x,y,...] = sagoma a sinistra (con la gemella) · "pc" [x,y,...] = sagoma al centro (già simmetrica)
+const T := 40.0
+const BOX := 56.0
+const LAYOUTS := [
+	["Due Rocce", [["s", 1, 11, 8, 6], ["b", 7, 11], ["c", 7, 8, 1], ["s", 3, 5, 3, 1]]],
+	["Ponte", [["c", 11, 20, 2], ["b", 8, 11], ["s", 2, 7, 4, 1], ["c", 6, 2, 5]]],
+	["Torri", [["s", 3, 8, 3, 9], ["c", 12, 8, 1], ["s", 9, 5, 3, 1], ["c", 3, 4, 1]]],
+	["Scalini", [["s", 0, 12, 5, 5], ["s", 5, 10, 3, 1], ["s", 8, 8, 3, 1], ["c", 6, 6, 1], ["c", 12, 6, 1]]],
+	["Conca", [["p", [0, 10, 9, 13, 9, 17, 0, 17]], ["c", 13, 10, 4], ["s", 3, 5, 3, 1], ["c", 7, 4, 1]]],
+	["Arco", [["s", 7, 8, 6, 2], ["s", 1, 12, 6, 5], ["c", 4, 4, 1], ["c", 13, 6, 1]]],
+	["Pilastro", [["c", 7, 2, 10], ["s", 1, 11, 9, 6], ["s", 5, 7, 3, 1]]],
+	["Gradoni", [["s", 0, 12, 3, 5], ["s", 3, 10, 3, 7], ["s", 6, 8, 3, 9], ["c", 5, 4, 1]]],
+	["Sospesi", [["s", 2, 10, 3, 3], ["s", 8, 6, 3, 3], ["c", 10, 4, 2], ["s", 1, 4, 2, 1]]],
+	["Fossa", [["s", 0, 10, 10, 7], ["b", 7, 10], ["c", 12, 4, 1], ["s", 4, 5, 3, 1]]],
+	["Muro", [["c", 13, 28, 4], ["b", 6, 13], ["c", 8, 1, 5], ["s", 4, 9, 4, 1], ["c", 5, 6, 1]]],
+	["Gabbia", [["c", 13, 22, 4], ["b", 5, 13], ["c", 5, 10, 1], ["s", 8, 6, 1, 4], ["s", 2, 9, 3, 1]]],
+	["Collina", [["b", 4, 12], ["pc", [8, 17, 8, 14, 14, 10, 20, 14, 20, 17]], ["s", 1, 12, 5, 5], ["s", 3, 7, 4, 1]]],
+	["Scogli", [["p", [0, 12, 3, 11, 7, 12, 8, 17, 0, 17]], ["s", 10, 9, 2, 2], ["c", 5, 6, 1], ["s", 2, 6, 2, 1]]],
+	["Doppio Piano", [["c", 12, 24, 1], ["b", 6, 12], ["c", 7, 12, 1], ["s", 1, 7, 4, 1]]],
+	["Cubi", [["s", 1, 12, 3, 5], ["s", 5, 13, 2, 4], ["s", 9, 10, 2, 2], ["s", 12, 13, 2, 4], ["c", 6, 2, 2]]],
+	["Ponte Rotto", [["s", 0, 11, 12, 1], ["s", 4, 12, 2, 5], ["c", 6, 8, 1], ["s", 2, 6, 3, 1]]],
+	["Imbuto", [["p", [0, 5, 11, 10, 11, 11, 0, 6]], ["s", 0, 13, 6, 4], ["c", 14, 6, 3], ["c", 4, 4, 1]]],
+	["Torre", [["c", 8, 6, 9], ["b", 6, 12], ["s", 1, 12, 7, 5], ["s", 4, 6, 3, 1], ["c", 4, 2, 1]]],
+	["Gradini", [["s", 2, 13, 3, 4], ["s", 5, 11, 3, 1], ["s", 8, 9, 3, 1], ["s", 11, 7, 2, 1], ["c", 4, 4, 1]]],
+	["Lastrone", [["c", 10, 18, 4], ["b", 8, 10], ["s", 2, 6, 4, 1], ["c", 5, 4, 1]]],
+]
+
+static func layout_of(world: int, idx: int) -> int:
+	return (idx + world * 4) % LAYOUTS.size()
+
+static func _poly_t(a: Array, mirror: bool) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in range(0, a.size(), 2):
+		var x: float = float(a[i]) * T
+		out.append(Vector2(SIZE.x - x if mirror else x, float(a[i + 1]) * T))
+	if mirror:
+		out.reverse()
+	return out
+
 ## Costruisce i dati di una mappa. world = 0..4, idx = 0..13
 static func build(world: int, idx: int) -> Dictionary:
 	var W: Dictionary = WORLDS[world]
-	var arch := idx % 7
-	var v := idx / 7
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("pandemonio-%d-%d" % [world, idx])
-	var L := {"solids": [], "plats": [], "blocks": [], "barrels": [], "hills": [], "spawn_plat": Vector2.ZERO,
-		"floor_segs": [], "pit": Rect2(), "block_spots": [], "barrel_spots": [], "center_solids": [], "center_plats": []}
-	# pavimento a pezzi (così può crollare nella stazione) e sagoma
-	var floor_full := [Rect2(40, FLOOR, 380, 60), Rect2(420, FLOOR, 380, 60)]
-	match arch:
-		0:  # Arena
-			L.floor_segs = floor_full
-			L.plats = [Rect2(190, 690, 230, 20), Rect2(430, 540, 190, 20)]
-			L.center_plats = [Rect2(680, 385, 240, 20)]
-			L.spawn_plat = Vector2(305, 650)
-			L.block_spots = [Rect2(560, 780, 60, 60)]
-			L.barrel_spots = [Vector2(470, 812)]
-			if v == 1:
-				L.center_solids = [Rect2(730, 770, 140, 70)]
-				L.solids = [Rect2(140, 300, 36, 230)]
-				L.plats.append(Rect2(230, 380, 150, 20))
-				L.block_spots = [Rect2(600, 780, 60, 60), Rect2(600, 720, 60, 60)]
-		1:  # Torri
-			L.floor_segs = floor_full
-			L.solids = [Rect2(300, 600 if v == 0 else 530, 120, 240 if v == 0 else 310)]
-			L.center_plats = [Rect2(600, 450 if v == 0 else 400, 400, 20)]
-			L.plats = [Rect2(80, 420 if v == 0 else 340, 160, 20), Rect2(470, 700, 130, 20)]
-			if v == 1:
-				L.center_plats.append(Rect2(720, 250, 160, 20))
-			L.spawn_plat = Vector2(360, 560 if v == 0 else 490)
-			L.block_spots = [Rect2(640, 780, 60, 60), Rect2(700, 780, 60, 60)]
-			L.barrel_spots = [Vector2(120, 812)]
-		2:  # Fossa
-			L.floor_segs = [Rect2(40, FLOOR, 260, 60), Rect2(300, FLOOR, 260, 60)]
-			L.pit = Rect2(560, 860, 480, 40)
-			L.center_plats = [Rect2(700, 650, 200, 20)]
-			L.plats = [Rect2(370, 520, 160, 20), Rect2(150, 380, 160, 20)]
-			if v == 1:
-				L.center_solids = [Rect2(735, 470, 130, 40)]
-				L.plats.append(Rect2(560, 380, 120, 20))
-				L.center_plats = [Rect2(690, 680, 220, 20)]
-			L.spawn_plat = Vector2(450, 480)
-			L.block_spots = [Rect2(470, 780, 60, 60)]
-			L.barrel_spots = [Vector2(230, 352)]
-		3:  # Scale
-			L.floor_segs = floor_full
-			if v == 0:
-				L.plats = [Rect2(150, 710, 150, 20), Rect2(320, 590, 150, 20), Rect2(490, 470, 150, 20)]
-				L.center_plats = [Rect2(710, 350, 180, 20)]
-				L.center_solids = [Rect2(745, 790, 110, 50)]
-				L.spawn_plat = Vector2(395, 550)
-			else:
-				L.plats = [Rect2(80, 470, 150, 20), Rect2(250, 590, 150, 20), Rect2(420, 710, 150, 20)]
-				L.center_plats = [Rect2(650, 560, 300, 20), Rect2(720, 330, 160, 20)]
-				L.spawn_plat = Vector2(325, 550)
-			L.block_spots = [Rect2(600, 780, 60, 60)]
-			L.barrel_spots = [Vector2(110, 812)]
-		4:  # Gabbia
-			L.floor_segs = floor_full
-			L.center_solids = [Rect2(620, 520, 360, 28)]
-			L.solids = [Rect2(620, 548, 28, 120)]
-			L.plats = [Rect2(160, 650, 200, 20), Rect2(260, 420, 180, 20)]
-			L.center_plats = [Rect2(730, 330, 140, 20)]
-			if v == 1:
-				L.solids.append(Rect2(470, 230, 30, 200))
-				L.center_plats = [Rect2(700, 260, 200, 20)]
-			L.spawn_plat = Vector2(260, 610)
-			L.block_spots = [Rect2(520, 780, 60, 60)]
-			L.barrel_spots = [Vector2(760, 812)]
-		5:  # Ponti
-			L.floor_segs = [Rect2(40, FLOOR, 300, 60)]
-			L.pit = Rect2(340, 860, 920, 40)
-			L.plats = [Rect2(340, 720, 300, 20), Rect2(430, 460, 180, 20)]
-			L.center_plats = [Rect2(690, 600, 220, 20), Rect2(720, 300, 160, 20)]
-			if v == 1:
-				L.solids = [Rect2(600, 740, 40, 160)]
-				L.plats.append(Rect2(110, 560, 150, 20))
-			L.spawn_plat = Vector2(490, 680)
-			L.block_spots = [Rect2(260, 780, 60, 60)]
-			L.barrel_spots = [Vector2(520, 432)]
-		6:  # Collina
-			L.floor_segs = floor_full
-			if v == 0:
-				L.hills = [PackedVector2Array([Vector2(470, FLOOR), Vector2(800, 690), Vector2(1130, FLOOR)])]
-				L.plats = [Rect2(150, 650, 200, 20), Rect2(420, 480, 170, 20)]
-				L.center_plats = [Rect2(720, 410, 160, 20)]
-				L.spawn_plat = Vector2(250, 610)
-			else:
-				L.hills = [PackedVector2Array([Vector2(250, FLOOR), Vector2(420, 735), Vector2(590, FLOOR)]),
-					PackedVector2Array([Vector2(1010, FLOOR), Vector2(1180, 735), Vector2(1350, FLOOR)])]
-				L.center_plats = [Rect2(690, 590, 220, 20), Rect2(720, 340, 160, 20)]
-				L.plats = [Rect2(110, 520, 170, 20), Rect2(400, 440, 150, 20)]
-				L.spawn_plat = Vector2(195, 480)
-			L.block_spots = [Rect2(620, 780, 60, 60)] if v == 0 else [Rect2(700, 780, 60, 60)]
-			L.barrel_spots = [Vector2(110, 812)]
-
-	var m := {"name": W.maps[idx], "world": world, "idx": idx, "arch": ARCH_NAMES[arch],
-		"solids": [], "plats": [], "blocks": [], "barrels": [], "spawns": [], "pit": {}, "feats": [], "targets": []}
-	# muri e soffitto
-	for r in [Rect2(0, 0, SIZE.x, 40), Rect2(0, 0, 40, SIZE.y), Rect2(SIZE.x - 40, 0, 40, SIZE.y)]:
-		m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "wall"})
-	var floor_list := []
-	for r in L.floor_segs:
-		floor_list.append(r); floor_list.append(mirror_r(r))
-	for r in floor_list:
-		m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "floor"})
-	for r in L.solids:
-		for rr in [r, mirror_r(r)]:
-			m.solids.append({"poly": rect_poly(rr), "rect": rr, "kind": "solid"})
-	for r in L.center_solids:
-		m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "solid"})
-	for h in L.hills:
-		var mirrored := PackedVector2Array()
-		for p in h: mirrored.append(mirror_v(p))
-		m.solids.append({"poly": h, "rect": _bounds(h), "kind": "hill"})
-		if not _same(h, mirrored):
-			mirrored.reverse()
-			m.solids.append({"poly": mirrored, "rect": _bounds(mirrored), "kind": "hill"})
-	for r in L.plats:
-		m.plats.append(r); m.plats.append(mirror_r(r))
-	for r in L.center_plats:
-		m.plats.append(r)
-	# pozzo con il pericolo del mondo
-	if L.pit.size.x > 0.0:
-		var k: String = W.pit
-		m.pit = {"rect": Rect2(L.pit.position.x, FLOOR - (30 if k != "void" else -200), L.pit.size.x, SIZE.y - FLOOR + 60), "kind": k}
-		if k == "void":
-			m.pit.rect = Rect2(L.pit.position.x, SIZE.y + 40, L.pit.size.x, 100)
-		if k == "water":
-			m.pit.rect = Rect2(L.pit.position.x, FLOOR - 160, L.pit.size.x, SIZE.y - FLOOR + 200)
-		# sotto il pozzo un fondo, così niente cade fuori (tranne il vuoto della stazione)
-		if k != "void":
-			var bottom := Rect2(L.pit.position.x, SIZE.y - 10, L.pit.size.x, 10)
-			m.solids.append({"poly": rect_poly(bottom), "rect": bottom, "kind": "floor"})
-	# punti di partenza: pavimento ai lati + piattaforme
-	var sx := 190.0
-	var floor_y := FLOOR - 40.0
-	m.spawns = [Vector2(sx, floor_y), mirror_v(Vector2(sx, floor_y)), L.spawn_plat, mirror_v(L.spawn_plat)]
-	# blocchi distruttibili e barili
-	var nb := 1 + rng.randi() % 2 if L.block_spots.size() > 0 else 0
-	for i in mini(nb, L.block_spots.size()):
-		var r: Rect2 = L.block_spots[i]
-		m.blocks.append(r); m.blocks.append(mirror_r(r))
-	if v == 1 or idx % 3 == 0:
-		for p in L.barrel_spots:
-			m.barrels.append(p); m.barrels.append(mirror_v(p))
-	# elementi interattivi del mondo: ognuno compare in molte mappe
-	var F: Array = W.feats
-	var chosen := [F[idx % F.size()], F[(idx * 3 + 1) % F.size()]]
-	if chosen[0] == chosen[1]:
-		chosen[1] = F[(idx + 2) % F.size()]
-	for f in chosen:
-		_place(m, f, L, rng)
-	if world == 1:
-		m.feats.append({"k": "ice"})
-	if world == 4 and not chosen.has("water"):
-		_place(m, "water", L, rng)
+	var li := layout_of(world, idx)
+	var lay: Array = LAYOUTS[li]
+	var m := {"name": W.maps[idx], "world": world, "idx": idx, "arch": lay[0],
+		"solids": [], "plats": [], "blocks": [], "barrels": [], "spawns": [], "pit": {}, "feats": [], "targets": [], "boxes": []}
+	for e in lay[1]:
+		match e[0]:
+			"s":
+				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, e[4] * T)
+				for rr in [r, mirror_r(r)]:
+					m.solids.append({"poly": rect_poly(rr), "rect": rr, "kind": "solid"})
+			"c":
+				var r := Rect2(SIZE.x / 2.0 - e[2] * T / 2.0, e[1] * T, e[2] * T, e[3] * T)
+				m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "solid"})
+			"p":
+				for mir in [false, true]:
+					var pp := _poly_t(e[1], mir)
+					m.solids.append({"poly": pp, "rect": _bounds(pp), "kind": "hill"})
+			"pc":
+				var pp := _poly_t(e[1], false)
+				m.solids.append({"poly": pp, "rect": _bounds(pp), "kind": "hill"})
+			"b":
+				# cassa fisica: si appoggia sulla superficie della casella indicata (e la gemella a destra)
+				var c := Vector2(e[1] * T + T / 2.0, e[2] * T - BOX / 2.0)
+				m.boxes.append(c); m.boxes.append(mirror_v(c))
+	m.spawns = find_spawns(m)
+	# niente casse dove nasce qualcuno
+	m.boxes = m.boxes.filter(func(c): return m.spawns.all(func(sp): return absf(sp.x - c.x) > 60.0 or absf(sp.y - c.y) > 80.0))
 	return m
+
+static func _solid_at(m: Dictionary, p: Vector2) -> bool:
+	for s in m.solids:
+		if (s.rect as Rect2).has_point(p) and Geometry2D.is_point_in_polygon(p, s.poly):
+			return true
+	return false
+
+## Punti di partenza: sopra i blocchi della metà sinistra (e i gemelli a destra), con spazio libero sopra.
+static func find_spawns(m: Dictionary) -> Array:
+	var found := []     # [punto, è il terreno più basso in quella colonna]
+	for tx in [3, 2, 4, 5, 6, 1, 7, 8, 9, 10, 11, 12]:
+		var x: float = (tx + 0.5) * T
+		var tops := []
+		var y := 8.0
+		var inside := false
+		while y < SIZE.y - 30.0:
+			var sol := _solid_at(m, Vector2(x, y))
+			if sol and not inside:
+				tops.append(y)
+			inside = sol
+			y += 4.0
+		for i in tops.size():
+			var top: float = tops[i]
+			if top < 120.0:
+				continue
+			var clear := true
+			for dy in [12.0, 40.0, 80.0, 110.0]:
+				for dx in [-18.0, 0.0, 18.0]:
+					if _solid_at(m, Vector2(x + dx, top - dy)):
+						clear = false
+			if not _solid_at(m, Vector2(x - 18, top + 6)) or not _solid_at(m, Vector2(x + 18, top + 6)):
+				clear = false
+			if clear:
+				found.append([Vector2(x, top - 34.0), i == tops.size() - 1])
+	if found.is_empty():
+		return [Vector2(160, 200), mirror_v(Vector2(160, 200)), Vector2(160, 200), mirror_v(Vector2(160, 200))]
+	# come nel genere si parte a terra ai due lati; i giocatori 3 e 4 su un punto diverso
+	var a: Vector2 = found[0][0]
+	for f in found:
+		if f[1]:
+			a = f[0]
+			break
+	var b: Vector2 = a
+	for f in found:
+		if absf(f[0].y - a.y) > 60.0 or absf(f[0].x - a.x) > 150.0:
+			b = f[0]
+			break
+	return [a, mirror_v(a), b, mirror_v(b)]
 
 static func _bounds(p: PackedVector2Array) -> Rect2:
 	var r := Rect2(p[0], Vector2.ZERO)
@@ -344,15 +304,10 @@ static func _place(m: Dictionary, f: String, L: Dictionary, rng: RandomNumberGen
 ## Stanza grigia dell'allenamento (con i bersagli).
 static func training() -> Dictionary:
 	var m := {"name": "Poligono", "world": -1, "idx": 0, "arch": "Allenamento", "solids": [], "plats": [], "blocks": [],
-		"barrels": [Vector2(560, 812), Vector2(1040, 812)], "spawns": [Vector2(330, 780), Vector2(1270, 780), Vector2(800, 600), Vector2(520, 440)],
+		"barrels": [], "spawns": [Vector2(220, FLOOR - 34), Vector2(SIZE.x - 220, FLOOR - 34), Vector2(560, 246), Vector2(300, FLOOR - 34)],
 		"pit": {}, "feats": [],
-		"targets": [Vector2(800, 560), Vector2(520, 400), Vector2(1080, 400), Vector2(1330, 780), Vector2(800, 230), Vector2(320, 600)]}
-	var rects := [Rect2(0, 840, 1600, 60), Rect2(0, 0, 1600, 40), Rect2(0, 0, 40, 900), Rect2(1560, 0, 40, 900),
-		Rect2(140, 290, 40, 250), Rect2(1420, 290, 40, 250)]
+		"targets": [Vector2(560, 200), Vector2(330, 260), Vector2(790, 260), Vector2(960, 470), Vector2(560, 90), Vector2(160, 360)]}
+	var rects := [Rect2(40, FLOOR, SIZE.x - 80, 120), Rect2(200, 340, 200, 40), Rect2(SIZE.x - 400, 340, 200, 40), Rect2(460, 280, 200, 40)]
 	for r in rects:
-		m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "floor" if r.position.y == 840 else "wall"})
-	m.solids.append({"poly": PackedVector2Array([Vector2(40, 840), Vector2(40, 760), Vector2(160, 840)]), "rect": Rect2(40, 760, 120, 80), "kind": "hill"})
-	m.solids.append({"poly": PackedVector2Array([Vector2(1560, 840), Vector2(1440, 840), Vector2(1560, 760)]), "rect": Rect2(1440, 760, 120, 80), "kind": "hill"})
-	m.plats = [Rect2(200, 680, 240, 20), Rect2(1160, 680, 240, 20), Rect2(660, 650, 280, 20), Rect2(420, 480, 200, 20), Rect2(980, 480, 200, 20), Rect2(690, 310, 220, 20)]
-	m.blocks = [Rect2(760, 780, 80, 60)]
+		m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "floor" if r.position.y == FLOOR else "solid"})
 	return m

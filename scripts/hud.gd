@@ -740,7 +740,7 @@ func _play(S: Vector2) -> void:
 			panel(Rect2(Vector2(16, y0), Vector2(470, 96)), Color(0.05, 0.04, 0.08, 0.72), Color(p.col.r, p.col.g, p.col.b, 0.35), 10)
 			txt("P%d" % (p.idx + 1), Vector2(34, y0 + 58), 26, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
 			hint_row(Vector2(88, y0 + 40), p.dev, ["jump", "shoot", "parry"], 25.0)
-			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "reload", "start"], 25.0)
+			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "reload", "start"] if p.S.dash > 0.0 else ["reload", "start"], 25.0)
 			y0 += 106.0
 		return
 	var ps: Array = main.players
@@ -787,7 +787,7 @@ func _play(S: Vector2) -> void:
 				continue
 			var x0 := 20.0 + k * 700.0
 			panel(Rect2(Vector2(x0, y0 - 46), Vector2(680, 60)), Color(0.05, 0.04, 0.08, 0.7 * a2), Color(p.col.r, p.col.g, p.col.b, 0.35 * a2), 10)
-			hint_row(Vector2(x0 + 16, y0), p.dev, ["jump", "shoot", "parry", "dash", "reload"], 22.0, a2)
+			hint_row(Vector2(x0 + 16, y0), p.dev, ["jump", "shoot", "parry", "dash", "reload"] if p.S.dash > 0.0 else ["jump", "shoot", "parry", "reload"], 22.0, a2)
 			k += 1
 	if main.state == "countdown":
 		var n2 := ceili(main.timer / 0.5)

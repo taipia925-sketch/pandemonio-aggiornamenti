@@ -61,6 +61,7 @@ var training_pick := false
 var pause_dev := -1
 # configurazione comandi
 var wiz := {}
+var wiz_ms := 0          # orologio del wizard in tempo di gioco (uguale al reale mentre si gioca, coerente nelle prove)
 var wiz_return := "lobby"
 # controller scollegato
 var lost_player: Node = null
@@ -131,7 +132,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--pads") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -237,6 +238,7 @@ func mouse_list(cur: int) -> Array:
 # =================================================================== ciclo
 
 func _physics_process(delta: float) -> void:
+	wiz_ms += int(round(delta * 1000.0))
 	G.space = get_world_2d().direct_space_state
 	Pads.poll()
 	for to in toasts:
@@ -439,10 +441,11 @@ func on_death(victim: Node, from: Node) -> void:
 				round_won = true
 			winner.mood = "happy"; winner.mood_t = 3.0
 		state = "round_end"
-		timer = 2.6
-		Music.stop_for(1.6)
+		# tra un duello e l'altro si riparte in fretta; dopo il round c'è tempo per festeggiare
+		timer = 2.6 if round_won or winner == null else 1.7
+		Music.stop_for(1.6 if round_won else 0.8)
 		var tw := create_tween()
-		tw.tween_interval(0.9)
+		tw.tween_interval(0.9 if round_won else 0.5)
 		tw.tween_callback(func():
 			if winner != null and round_won:
 				banner("%s VINCE IL ROUND" % pname_of(winner), winner.col, 1.6)
@@ -777,7 +780,6 @@ func setup_items() -> Array:
 			items.append(["lvl", "Difficoltà CPU: " + AIS.LEVELS[conf.lvl].name])
 	items.append(["rounds", "Round per vincere: %d" % conf.rounds])
 	items.append(["duels", "Ogni round: " + ("al meglio di 3 duelli" if int(conf.get("duels", 1)) >= 2 else "un duello solo")])
-	items.append(["end", "Fine del mondo dopo 35 s: " + ("sì" if conf.end else "no")])
 	items.append(["go", "INIZIA LA PARTITA"])
 	return items
 
@@ -857,7 +859,7 @@ func start_match() -> void:
 		p.duel_w = 0
 		p.apply_cards([])
 		p.st_dmg = 0.0; p.st_kills = 0; p.st_perfect = 0; p.st_hits = 0; p.st_shots = 0
-	end_enabled = conf.end
+	end_enabled = false     # niente "fine del mondo": arena pulita come nel genere
 	round_n = 0
 	duel_n = 1
 	round_won = true
@@ -913,13 +915,13 @@ func next_round(force_map: Dictionary = {}) -> void:
 		var p: Node = players[order[i]]
 		p.reset_round_state()
 		p.spawn_at(sp[i % sp.size()])
-		p.facing = 1.0 if p.global_position.x < 800 else -1.0
+		p.facing = 1.0 if p.global_position.x < Maps.SIZE.x * 0.5 else -1.0
 		p.aim = Vector2(p.facing, 0)
 		p.invuln = 0.0
 		p.locked = true
 	play_time = 0.0
 	state = "countdown"
-	timer = 2.0
+	timer = 2.0 if duel_n <= 1 else 1.3
 	var title := "ROUND %d" % round_n
 	if int(conf.get("duels", 1)) >= 2:
 		title += "  ·  DUELLO %d" % duel_n
@@ -1241,7 +1243,7 @@ const WIZ_STEPS := [
 	["btn", "jump", "Premi il tasto per SALTARE"],
 	["btn", "shoot", "Premi il tasto per SPARARE (grilletto destro)"],
 	["btn", "parry", "Premi il tasto per PARARE (grilletto sinistro)"],
-	["btn", "dash", "Premi il tasto per lo SCATTO"],
+	["btn", "dash", "Premi il secondo tasto di PARATA (B; con la carta diventa SCATTO)"],
 	["btn", "reload", "Premi il tasto per RICARICARE"],
 	["btn", "start", "Premi il tasto di PAUSA (Start)"],
 ]
@@ -1257,7 +1259,7 @@ func _wizard_begin(dev: int, ret: String) -> void:
 		rest.append(Input.get_joy_axis(dev, i))
 	# per un attimo si osservano gli assi a riposo: quelli che si muovono da soli (sensori, assi ballerini) si ignorano
 	wiz = {"dev": dev, "step": 0, "rest": rest, "map": {}, "used_axes": [], "need_release": true, "prev": {},
-		"settle_until": Time.get_ticks_msec() + 450, "lo": rest.duplicate(), "hi": rest.duplicate(), "noisy": []}
+		"settle_until": wiz_ms + 450, "lo": rest.duplicate(), "hi": rest.duplicate(), "noisy": []}
 	Pads.capture_dev = dev
 	state = "wizard"
 	Sfx.play("ui_ok", -4.0)
@@ -1273,7 +1275,7 @@ func _wizard() -> void:
 	var dev: int = wiz.dev
 	if Input.is_physical_key_pressed(KEY_ESCAPE):
 		_wizard_end(false); return
-	if Time.get_ticks_msec() < int(wiz.settle_until):
+	if wiz_ms < int(wiz.settle_until):
 		for i in JOY_AXIS_MAX:
 			var v0 := Input.get_joy_axis(dev, i)
 			wiz.lo[i] = minf(wiz.lo[i], v0); wiz.hi[i] = maxf(wiz.hi[i], v0)
@@ -1285,7 +1287,7 @@ func _wizard() -> void:
 			if float(wiz.hi[i]) - float(wiz.lo[i]) > 0.25:
 				wiz.noisy.append(i)
 	var btns := _raw_buttons(dev)
-	var now := Time.get_ticks_msec()
+	var now := wiz_ms
 	var cur := []
 	for i in JOY_AXIS_MAX:
 		cur.append(Input.get_joy_axis(dev, i))
@@ -1360,7 +1362,7 @@ func _wizard() -> void:
 		Pads.rumble(dev, 0.3, 0.0, 0.06)
 		wiz.step += 1
 		wiz.need_release = true
-		wiz.still_since = Time.get_ticks_msec()
+		wiz.still_since = wiz_ms
 		if wiz.step >= WIZ_STEPS.size():
 			_wizard_end(true)
 
