@@ -787,53 +787,29 @@ func _wi() -> int:
 func _is_rect(poly: PackedVector2Array) -> bool:
 	return poly.size() == 4 and is_equal_approx(poly[0].y, poly[1].y) and is_equal_approx(poly[1].x, poly[2].x)
 
-## Terreno in stile piatto e leggibile: sagome scure e pulite con il bordo superiore acceso del colore del mondo.
+## Terreno piatto: sagome piene di un solo colore scuro per mondo, senza bordi né decorazioni.
 const FLAT := {
-	-1: [Color(0.16, 0.17, 0.2), Color(0.09, 0.09, 0.11), Color(0.85, 0.85, 0.9)],
-	0: [Color(0.2, 0.1, 0.08), Color(0.09, 0.04, 0.04), Color(1.0, 0.55, 0.2)],
-	1: [Color(0.13, 0.2, 0.3), Color(0.06, 0.1, 0.17), Color(0.85, 0.97, 1.0)],
-	2: [Color(0.13, 0.08, 0.2), Color(0.06, 0.03, 0.1), Color(0.4, 1.0, 0.6)],
-	3: [Color(0.14, 0.16, 0.22), Color(0.06, 0.07, 0.11), Color(0.4, 0.95, 1.0)],
-	4: [Color(0.08, 0.17, 0.2), Color(0.03, 0.08, 0.1), Color(0.45, 1.0, 0.85)],
+	# [sagoma, cassa]
+	-1: [Color(0.36, 0.2, 0.1), Color(0.55, 0.33, 0.17)],
+	0: [Color(0.36, 0.12, 0.08), Color(0.58, 0.24, 0.14)],
+	1: [Color(0.13, 0.22, 0.38), Color(0.25, 0.38, 0.58)],
+	2: [Color(0.17, 0.3, 0.13), Color(0.3, 0.48, 0.22)],
+	3: [Color(0.34, 0.14, 0.2), Color(0.55, 0.26, 0.34)],
+	4: [Color(0.07, 0.26, 0.3), Color(0.16, 0.42, 0.46)],
 }
 
-func _draw_piece(poly: PackedVector2Array, r: Rect2, kind: String) -> void:
+func _draw_piece(poly: PackedVector2Array, _r: Rect2, _kind: String) -> void:
 	var fc: Array = FLAT[world if FLAT.has(world) else -1]
-	var sh := PackedVector2Array()
-	for p in poly: sh.append(p + Vector2(7, 9))
-	_safe_poly(self, sh, Color(0, 0, 0, 0.35))
-	_grad_poly(poly, fc[0], fc[1], r.position.y, r.position.y + 260.0)
-	# bordo: scuro tutto intorno, acceso sopra (dove si cammina)
-	var cl := poly.duplicate()
-	cl.append(poly[0])
-	draw_polyline(cl, Color(0.01, 0.01, 0.02, 0.95), 4.0, true)
-	for e in _edges(poly):
-		var n: Vector2 = e[2]
-		if n.y < -0.3:
-			var a2: Vector2 = e[0]
-			var b2: Vector2 = e[1]
-			draw_line(a2 + Vector2(0, 3), b2 + Vector2(0, 3), Color(fc[2].r, fc[2].g, fc[2].b, 0.22), 10.0, true)
-			draw_line(a2 + Vector2(0, 1.5), b2 + Vector2(0, 1.5), fc[2], 4.0, true)
-		elif absf(n.x) > 0.7:
-			draw_line(e[0], e[1], Color(fc[2].r, fc[2].g, fc[2].b, 0.12), 2.0, true)
+	_safe_poly(self, poly, fc[0])
 
 func _draw_block(r: Rect2) -> void:
-	var tx: Texture2D = Tex.t("crate_%d" % _wi())
-	draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.28))
-	draw_texture_rect(tx, r.grow(2), false)
+	var fc: Array = FLAT[world if FLAT.has(world) else -1]
+	draw_rect(r, fc[1])
 
 func _draw_plat(r: Rect2, a: float, ci: CanvasItem = null) -> void:
 	var c := ci if ci != null else self
-	var wi := _wi()
-	var tx: Texture2D = Tex.t("plat_%d" % wi)
-	var mt: Dictionary = Tex.m("plat_%d" % wi)
-	var surf: float = mt.get("surf", 0)
-	var sp := 26.0 / maxf(10.0, mt.get("bottom", 100) - surf)
-	c.draw_rect(Rect2(r.position + Vector2(6, 12), Vector2(r.size.x, 14)), Color(0, 0, 0, 0.22 * a))
-	var dr := Rect2(r.position.x - 4, r.position.y - surf * sp, r.size.x + 8, tx.get_height() * sp)
-	var ml: float = mt.get("left", 0) + 80
-	var mr: float = mt.get("w", 1400) - mt.get("right", 1400) + 80
-	Tex.nine(c, tx, dr, [ml, 0, mr, 0], sp, Color(1, 1, 1, a))
+	var fc: Array = FLAT[world if FLAT.has(world) else -1]
+	c.draw_rect(Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 14.0))), Color(fc[0].r, fc[0].g, fc[0].b, a))
 
 # =================================================================== disegno animato (dietro ai personaggi)
 
@@ -846,16 +822,8 @@ func _draw_back() -> void:
 		if not is_instance_valid(bx):
 			continue
 		var h := Maps.BOX / 2.0
-		ci.draw_set_transform(bx.global_position + Vector2(5, 7), bx.rotation)
-		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), Color(0, 0, 0, 0.3))
 		ci.draw_set_transform(bx.global_position, bx.rotation)
-		var bc: Color = fcb[2].darkened(0.45)
-		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), bc)
-		ci.draw_rect(Rect2(-h + 7, -h + 7, h * 2 - 14, h * 2 - 14), bc.darkened(0.25))
-		ci.draw_line(Vector2(-h + 7, -h + 7), Vector2(h - 7, h - 7), bc, 6.0)
-		ci.draw_line(Vector2(h - 7, -h + 7), Vector2(-h + 7, h - 7), bc, 6.0)
-		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), Color(0.01, 0.01, 0.02), false, 3.0)
-		ci.draw_line(Vector2(-h, -h + 1.5), Vector2(h, -h + 1.5), fcb[2], 3.0)
+		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), fcb[1])
 	ci.draw_set_transform(Vector2.ZERO, 0.0)
 	# pezzi che crollano o lampeggiano
 	for o in pieces:

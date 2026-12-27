@@ -1,37 +1,26 @@
 extends RefCounted
-## Le 70 mappe: 5 mondi × 14. Ogni mappa è simmetrica (stessa possibilità per tutti) e nasce da uno di
-## 7 schemi di base in 2 varianti, con gli elementi interattivi del suo mondo.
+## Le 40 mappe: 5 mondi × 8, ognuna disegnata a mano attorno a un'idea diversa (tools/mappe2.py).
+## Ogni mappa è simmetrica, così nessun lato è avvantaggiato.
 
 const SIZE := Vector2(1120, 600)
 const FLOOR := 520.0
 
 const WORLDS := [
-	{"id": "fonderia", "name": "Fonderia", "end": "LA COLATA", "end_desc": "la lava sale!",
-		"feats": ["conveyor", "crusher", "vent", "mover"], "pit": "lava",
-		"maps": ["Altoforno", "Colata Rossa", "Crogiolo", "Forgia Nera", "La Pressa", "Nastro 7", "Scorie",
-			"Fusione", "Incudine", "Camino", "Tempra", "Lingotto", "Fornace", "Getto Rovente"]},
-	{"id": "ghiacciaio", "name": "Ghiacciaio", "end": "LA BUFERA", "end_desc": "la tormenta chiude i lati!",
-		"feats": ["icicle", "wind", "crumble", "pad"], "pit": "spikes",
-		"maps": ["Crepaccio", "Lastra", "Grotta Blu", "Stalattiti", "Vetta", "Brina", "Ghiaccio Nero",
-			"Valanga", "Cristallo", "Tormenta", "Morena", "Iceberg", "Polo", "Seracco"]},
-	{"id": "giungla", "name": "Giungla al neon", "end": "SPORE TOSSICHE", "end_desc": "la nube si stringe!",
-		"feats": ["pad", "portal", "mover", "vine"], "pit": "acid",
-		"maps": ["Sottobosco", "Liana Viola", "Spore", "Fungaia", "Canopia", "Radici", "Palude Fluo",
-			"Orchidea", "Serra", "Liane", "Bioluce", "Tempio", "Felci", "Nido"]},
-	{"id": "stazione", "name": "Stazione orbitale", "end": "CEDIMENTO", "end_desc": "la stazione va in pezzi!",
-		"feats": ["lowg", "portal", "laser", "mover"], "pit": "void",
-		"maps": ["Hangar", "Modulo A", "Attracco", "Anello", "Serra Zero", "Reattore", "Ponte Comando",
-			"Camera Stagna", "Orbita Bassa", "Pannelli", "Laboratorio", "Cargo", "Antenna", "Gravità Zero"]},
-	{"id": "citta", "name": "Città sommersa", "end": "LA MAREA", "end_desc": "l'acqua sale!",
-		"feats": ["current", "bubbles", "debris", "water"], "pit": "water",
-		"maps": ["Piazza Annegata", "Campanile", "Acquedotto", "Metrò Allagato", "Faro", "Porto", "Mercato",
-			"Cattedrale", "Canali", "Teatro", "Biblioteca", "Banchina", "Torre d'Orologio", "Abisso"]},
+	{"id": "fonderia", "name": "Il Forno", "end": "LA COLATA", "end_desc": "la lava sale!",
+		"feats": ["conveyor", "crusher", "vent", "mover"], "pit": "lava"},
+	{"id": "ghiacciaio", "name": "Il Frigorifero", "end": "LA BUFERA", "end_desc": "la tormenta chiude i lati!",
+		"feats": ["icicle", "wind", "crumble", "pad"], "pit": "spikes"},
+	{"id": "giungla", "name": "L'Orto", "end": "SPORE TOSSICHE", "end_desc": "la nube si stringe!",
+		"feats": ["pad", "portal", "mover", "vine"], "pit": "acid"},
+	{"id": "stazione", "name": "La Tavola", "end": "CEDIMENTO", "end_desc": "la stazione va in pezzi!",
+		"feats": ["lowg", "portal", "laser", "mover"], "pit": "void"},
+	{"id": "citta", "name": "Il Lavello", "end": "LA MAREA", "end_desc": "l'acqua sale!",
+		"feats": ["current", "bubbles", "debris", "water"], "pit": "water"},
 ]
 
-const ARCH_NAMES := ["Arena", "Torri", "Fossa", "Scale", "Gabbia", "Ponti", "Collina"]
 
 static func count() -> int:
-	return WORLDS.size() * 14
+	return WORLDS.size() * N
 
 static func mirror_r(r: Rect2) -> Rect2:
 	return Rect2(SIZE.x - r.end.x, r.position.y, r.size.x, r.size.y)
@@ -47,32 +36,61 @@ static func rect_poly(r: Rect2) -> PackedVector2Array:
 ## "p" [x,y,...] = sagoma a sinistra (con la gemella) · "pc" [x,y,...] = sagoma al centro (già simmetrica)
 const T := 40.0
 const BOX := 56.0
-const LAYOUTS := [
-	["Due Rocce", [["s", 1, 11, 8, 6], ["b", 7, 11], ["c", 7, 8, 1], ["s", 3, 5, 3, 1]]],
-	["Ponte", [["c", 11, 20, 2], ["b", 8, 11], ["s", 2, 7, 4, 1], ["c", 6, 2, 5]]],
-	["Torri", [["s", 3, 8, 3, 9], ["c", 12, 8, 1], ["s", 9, 5, 3, 1], ["c", 3, 4, 1]]],
-	["Scalini", [["s", 0, 12, 5, 5], ["s", 5, 10, 3, 1], ["s", 8, 8, 3, 1], ["c", 6, 6, 1], ["c", 12, 6, 1]]],
-	["Conca", [["p", [0, 10, 9, 13, 9, 17, 0, 17]], ["c", 13, 10, 4], ["s", 3, 5, 3, 1], ["c", 7, 4, 1]]],
-	["Arco", [["s", 7, 8, 6, 2], ["s", 1, 12, 6, 5], ["c", 4, 4, 1], ["c", 13, 6, 1]]],
-	["Pilastro", [["c", 7, 2, 10], ["s", 1, 11, 9, 6], ["s", 5, 7, 3, 1]]],
-	["Gradoni", [["s", 0, 12, 3, 5], ["s", 3, 10, 3, 7], ["s", 6, 8, 3, 9], ["c", 5, 4, 1]]],
-	["Sospesi", [["s", 2, 10, 3, 3], ["s", 8, 6, 3, 3], ["c", 10, 4, 2], ["s", 1, 4, 2, 1]]],
-	["Fossa", [["s", 0, 10, 10, 7], ["b", 7, 10], ["c", 12, 4, 1], ["s", 4, 5, 3, 1]]],
-	["Muro", [["c", 13, 28, 4], ["b", 6, 13], ["c", 8, 1, 5], ["s", 4, 9, 4, 1], ["c", 5, 6, 1]]],
-	["Gabbia", [["c", 13, 22, 4], ["b", 5, 13], ["c", 5, 10, 1], ["s", 8, 6, 1, 4], ["s", 2, 9, 3, 1]]],
-	["Collina", [["b", 4, 12], ["pc", [8, 17, 8, 14, 14, 10, 20, 14, 20, 17]], ["s", 1, 12, 5, 5], ["s", 3, 7, 4, 1]]],
-	["Scogli", [["p", [0, 12, 3, 11, 7, 12, 8, 17, 0, 17]], ["s", 10, 9, 2, 2], ["c", 5, 6, 1], ["s", 2, 6, 2, 1]]],
-	["Doppio Piano", [["c", 12, 24, 1], ["b", 6, 12], ["c", 7, 12, 1], ["s", 1, 7, 4, 1]]],
-	["Cubi", [["s", 1, 12, 3, 5], ["s", 5, 13, 2, 4], ["s", 9, 10, 2, 2], ["s", 12, 13, 2, 4], ["c", 6, 2, 2]]],
-	["Ponte Rotto", [["s", 0, 11, 12, 1], ["s", 4, 12, 2, 5], ["c", 6, 8, 1], ["s", 2, 6, 3, 1]]],
-	["Imbuto", [["p", [0, 5, 11, 10, 11, 11, 0, 6]], ["s", 0, 13, 6, 4], ["c", 14, 6, 3], ["c", 4, 4, 1]]],
-	["Torre", [["c", 8, 6, 9], ["b", 6, 12], ["s", 1, 12, 7, 5], ["s", 4, 6, 3, 1], ["c", 4, 2, 1]]],
-	["Gradini", [["s", 2, 13, 3, 4], ["s", 5, 11, 3, 1], ["s", 8, 9, 3, 1], ["s", 11, 7, 2, 1], ["c", 4, 4, 1]]],
-	["Lastrone", [["c", 10, 18, 4], ["b", 8, 10], ["s", 2, 6, 4, 1], ["c", 5, 4, 1]]],
+## Generato da tools/mappe2.py: [nome, idea, elementi] per mondo.
+const MAPS := [
+	[
+		["Margherita", "una grande pizza sospesa sopra la fossa del forno", [["s", 2, 12, 8, 5], ["c", 8, 14, 1], ["s", 0, 5, 4, 1], ["c", 4, 4, 1]]],
+		["Diavola", "due fette inclinate che scivolano verso la fossa al centro", [["p", [0, 9, 12, 13, 12, 17, 0, 17]], ["c", 5, 4, 1], ["s", 4, 5, 4, 1], ["s", 8, 9, 2, 1]]],
+		["Pala", "un'unica lunga pala sul vuoto, con un riparo in mezzo", [["c", 10, 20, 1], ["c", 7, 2, 3], ["s", 1, 6, 4, 1], ["s", 7, 4, 3, 1]]],
+		["Forno a Legna", "si combatte dentro la cupola del forno o sopra il tetto", [["c", 12, 26, 5], ["pc", [6, 9, 7.5, 6, 10, 4, 14, 3.2, 18, 4, 20.5, 6, 22, 9, 21, 9, 19.6, 6.6, 17.6, 5, 14, 4.3, 10.4, 5, 8.4, 6.6, 7, 9]], ["b", 10, 12], ["s", 0, 7, 3, 1]]],
+		["Calzone", "una gobba enorme in mezzo: i colpi passano sopra la cresta", [["pc", [4, 17, 4, 13, 7, 10.6, 10, 9.3, 14, 8.8, 18, 9.3, 21, 10.6, 24, 13, 24, 17]], ["s", 0, 7, 3, 1], ["c", 4, 4, 1]]],
+		["Brace", "carboni ardenti sparsi nel vuoto: niente pavimento, solo salti", [["s", 2, 11, 3, 2], ["s", 7, 13, 2, 2], ["s", 9, 8, 2, 2], ["s", 4, 6, 2, 2], ["c", 11, 2, 2], ["c", 4, 2, 2]]],
+		["Focaccia", "un pavimento pieno di buchi in cui si può cadere", [["s", 0, 12, 5, 5], ["s", 7, 12, 4, 5], ["c", 12, 2, 5], ["s", 3, 8, 3, 1], ["c", 6, 6, 1]]],
+		["Lievito", "una piramide di pasta al centro: chi tiene la cima comanda", [["s", 0, 13, 6, 4], ["c", 13, 12, 4], ["c", 10, 8, 3], ["c", 7, 4, 3], ["s", 1, 8, 3, 1]]],
+	],
+	[
+		["Ripiano Alto", "tre ripiani sottili, con i buchi in punti diversi", [["s", 1, 13, 10, 1], ["s", 0, 9, 5, 1], ["c", 9, 10, 1], ["s", 3, 5, 6, 1]]],
+		["Cassetto Verdure", "un cassetto aperto ai due lati: si passa dentro o sopra", [["c", 9, 16, 1], ["c", 13, 16, 1], ["s", 0, 11, 4, 1], ["s", 3, 5, 3, 1], ["b", 9, 13]]],
+		["Cubetti", "la vaschetta del ghiaccio: un pavimento a scomparti", [["c", 12, 22, 5], ["s", 6, 10, 1, 2], ["s", 10, 10, 1, 2], ["c", 10, 1, 2], ["s", 2, 6, 3, 1], ["c", 6, 4, 1]]],
+		["Barattoli", "barattoli di altezze diverse con il coperchio che sporge", [["s", 2, 10, 2, 7], ["s", 1.5, 9.5, 3, 0.5], ["s", 6, 7, 2, 10], ["s", 5.5, 6.5, 3, 0.5], ["s", 10, 11, 2, 6], ["s", 9.5, 10.5, 3, 0.5], ["c", 4, 4, 1]]],
+		["Sportello", "due muri appesi: si passa sotto o si salta sopra", [["c", 13, 24, 4], ["s", 9, 4, 1, 6], ["c", 8, 4, 1], ["s", 3, 9, 3, 1]]],
+		["Freezer", "un soffitto basso e una colonna in mezzo: i colpi rimbalzano", [["c", 13, 22, 4], ["c", 4, 16, 1], ["c", 9, 2, 4], ["s", 3, 9, 3, 1]]],
+		["Panetto di Burro", "un grosso panetto al centro e i bordi bassi ai lati", [["c", 8, 10, 6], ["s", 0, 12, 7, 5], ["s", 3, 7, 3, 1], ["c", 4, 2, 1]]],
+		["Portauova", "un pavimento a onde come il portauova", [["p", [0, 11, 2, 13, 4, 11, 6, 13, 8, 11, 10, 13, 12, 11, 12, 17, 0, 17]], ["c", 11, 4, 6], ["c", 6, 6, 1], ["s", 3, 6, 2, 1], ["sp", 3.5, 11, 7.5, 11]]],
+	],
+	[
+		["Lattughe", "colline morbide da una parte all'altra", [["p", [0, 12, 3, 10.5, 6, 11, 9, 12.5, 12, 11.5, 14, 11, 14, 17, 0, 17]], ["s", 4, 6, 3, 1], ["c", 4, 3, 1]]],
+		["Carote", "punte di carota che spuntano dal terreno e ciuffi di foglie sospesi", [["c", 13, 26, 4], ["p", [4, 13, 5.5, 10.5, 7, 13]], ["p", [9, 13, 10, 11.5, 11, 13]], ["pc", [12.5, 13, 14, 9.5, 15.5, 13]], ["s", 3, 7, 3, 1], ["c", 5, 4, 1]]],
+		["Spaventapasseri", "una grande croce in mezzo divide il campo", [["c", 13, 26, 4], ["c", 4, 2, 9], ["c", 6, 10, 1], ["s", 1, 9, 3, 1]]],
+		["Zucca", "una zucca enorme al centro del campo", [["c", 13, 26, 4], ["pc", [10.5, 13, 9, 11.5, 9.5, 9.5, 11.5, 8.2, 16.5, 8.2, 18.5, 9.5, 19, 11.5, 17.5, 13]], ["s", 2, 7, 4, 1], ["c", 7, 1, 1]]],
+		["Recinto", "una staccionata bassa da scavalcare e due rami sopra", [["c", 13, 26, 4], ["c", 10.5, 16, 0.5], ["s", 6, 11, 1, 2], ["s", 10, 11, 1, 2], ["s", 1, 7, 3, 1], ["c", 6, 4, 1]]],
+		["Serra", "il tetto spiovente della serra: dentro al riparo o sopra a scivolare", [["c", 13, 22, 4], ["pc", [5, 8, 14, 3.5, 23, 8, 22, 8.6, 14, 4.4, 6, 8.6]], ["c", 10, 6, 1], ["s", 0, 9, 3, 1]]],
+		["Fagiolo Magico", "una pianta di fagioli che sale: tutto si gioca in verticale", [["s", 0, 13, 6, 4], ["c", 13, 4, 4], ["s", 9, 10, 2, 1], ["c", 8, 3, 1], ["s", 9, 6, 2, 1], ["c", 3, 3, 1], ["s", 2, 8, 3, 1]]],
+		["Zucchine", "zucchine giganti inclinate verso il centro", [["p", [0, 6, 1, 5.2, 10, 9.2, 9, 10]], ["s", 0, 13, 9, 4], ["c", 12, 4, 1], ["c", 5, 2, 1]]],
+	],
+	[
+		["Tovaglia", "il tavolo apparecchiato: sopra, sotto e sulle sedie", [["c", 8, 20, 1], ["s", 5, 9, 1, 8], ["s", 0, 11, 3, 1], ["s", 0, 8, 1, 3]]],
+		["Torta a Piani", "una torta a tre piani con le candeline in cima", [["c", 12, 14, 5], ["c", 9, 10, 3], ["c", 6, 6, 3], ["s", 12, 4, 1, 2], ["s", 0, 10, 3, 1]]],
+		["Candeline", "candele alte nel vuoto: si salta da una cima all'altra", [["s", 1, 10, 2, 7], ["s", 5, 8, 2, 9], ["s", 9, 11, 2, 6], ["c", 6, 2, 11]]],
+		["Brindisi", "due bicchieri e una bottiglia in mezzo", [["c", 13, 26, 4], ["s", 3, 10, 1, 3], ["s", 8, 10, 1, 3], ["c", 9, 2, 4], ["c", 5, 4, 1], ["s", 4, 6, 3, 1]]],
+		["Antipasto", "piattini disposti in cerchio attorno al centro", [["c", 3, 4, 1], ["s", 7, 5, 3, 1], ["s", 4, 9, 3, 1], ["s", 7, 13, 3, 1], ["c", 14, 4, 1], ["c", 9, 2, 1]]],
+		["Festoni", "due festoni appesi a V e una fossa sotto", [["p", [0, 4, 14, 9, 14, 9.8, 0, 4.8]], ["s", 0, 13, 10, 4], ["c", 12, 2, 1]]],
+		["Tazzina", "una tazzina sul piattino in mezzo al vuoto", [["c", 12, 10, 1], ["s", 10, 8, 1, 4], ["s", 0, 10, 4, 1], ["s", 2, 6, 3, 1], ["c", 4, 4, 1]]],
+		["Vassoio", "un vassoio largo sorretto da un solo piede", [["c", 10, 16, 1], ["c", 11, 2, 6], ["s", 0, 13, 5, 4], ["s", 1, 7, 3, 1], ["c", 6, 6, 1]]],
+	],
+	[
+		["Lavandino", "una vasca a scodella: si scivola verso il fondo", [["p", [1, 6, 2.2, 6, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["c", 6, 4, 1]]],
+		["Tappo", "la vasca con lo scarico aperto in mezzo", [["p", [1, 6, 2.2, 6, 4, 11.8, 12.8, 11.8, 12.8, 13, 3, 13]], ["s", 6, 8, 2, 1], ["c", 5, 3, 1]]],
+		["Scolapiatti", "piatti in piedi sulla griglia: ripari sottili da scavalcare", [["c", 10, 16, 1], ["s", 7, 7.5, 0.5, 2.5], ["s", 10, 7.5, 0.5, 2.5], ["c", 7.5, 0.5, 2.5], ["s", 0, 13, 5, 4], ["s", 1, 6, 3, 1]]],
+		["Rubinetto", "un grosso rubinetto appeso al centro", [["c", 13, 24, 4], ["c", 0, 2, 4], ["c", 4, 8, 1], ["s", 5, 9, 3, 1], ["s", 0, 6, 2, 1]]],
+		["Pentolone", "una pentola larga e bassa: dentro ci si ripara", [["c", 13, 24, 4], ["s", 8, 10, 1, 3], ["s", 2, 7, 3, 1], ["s", 7, 5, 2, 1], ["c", 4, 2, 1]]],
+		["Piatti Sporchi", "piatti inclinati uno sull'altro", [["p", [1, 8, 9, 10, 9, 11, 1, 9]], ["p", [5, 12, 13, 14, 13, 15, 5, 13]], ["c", 5, 4, 1]]],
+		["Spugna", "una spugna piena di fessure in cui si può cadere", [["s", 4, 9, 4, 5], ["s", 10, 9, 3, 5], ["s", 1, 5, 3, 1], ["c", 4, 4, 1], ["s", 0, 12, 2, 1], ["sp", 6, 9, 11.5, 9]]],
+		["Bolle", "bolle tonde di grandezze diverse sospese nel vuoto", [["p", [6.48, 11.61, 5.61, 12.48, 4.39, 12.48, 3.52, 11.61, 3.52, 10.39, 4.39, 9.52, 5.61, 9.52, 6.48, 10.39]], ["p", [10.7, 7.5, 10, 8.2, 9, 8.2, 8.3, 7.5, 8.3, 6.5, 9, 5.8, 10, 5.8, 10.7, 6.5]], ["pc", [16.03, 12.34, 14.84, 13.53, 13.16, 13.53, 11.97, 12.34, 11.97, 10.66, 13.16, 9.47, 14.84, 9.47, 16.03, 10.66]], ["pc", [14.92, 3.88, 14.38, 4.42, 13.62, 4.42, 13.08, 3.88, 13.08, 3.12, 13.62, 2.58, 14.38, 2.58, 14.92, 3.12]], ["p", [3.83, 5.34, 3.34, 5.83, 2.66, 5.83, 2.17, 5.34, 2.17, 4.66, 2.66, 4.17, 3.34, 4.17, 3.83, 4.66]], ["sp", 5, 9.55, 9.5, 5.8]]],
+	],
 ]
 
-static func layout_of(world: int, idx: int) -> int:
-	return (idx + world * 4) % LAYOUTS.size()
+const N := 8
 
 static func _poly_t(a: Array, mirror: bool) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -86,11 +104,10 @@ static func _poly_t(a: Array, mirror: bool) -> PackedVector2Array:
 ## Costruisce i dati di una mappa. world = 0..4, idx = 0..13
 static func build(world: int, idx: int) -> Dictionary:
 	var W: Dictionary = WORLDS[world]
-	var li := layout_of(world, idx)
-	var lay: Array = LAYOUTS[li]
-	var m := {"name": W.maps[idx], "world": world, "idx": idx, "arch": lay[0],
+	var lay: Array = MAPS[world][idx]
+	var m := {"name": lay[0], "idea": lay[1], "world": world, "idx": idx, "arch": lay[0],
 		"solids": [], "plats": [], "blocks": [], "barrels": [], "spawns": [], "pit": {}, "feats": [], "targets": [], "boxes": []}
-	for e in lay[1]:
+	for e in lay[2]:
 		match e[0]:
 			"s":
 				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, e[4] * T)
@@ -111,6 +128,11 @@ static func build(world: int, idx: int) -> Dictionary:
 				var c := Vector2(e[1] * T + T / 2.0, e[2] * T - BOX / 2.0)
 				m.boxes.append(c); m.boxes.append(mirror_v(c))
 	m.spawns = find_spawns(m)
+	for e in lay[2]:
+		if e[0] == "sp":      # punti di partenza fissati a mano (superficie della casella)
+			var a := Vector2((e[1] + 0.5) * T, e[2] * T - 34.0)
+			var b := Vector2((e[3] + 0.5) * T, e[4] * T - 34.0)
+			m.spawns = [a, mirror_v(a), b, mirror_v(b)]
 	# niente casse dove nasce qualcuno
 	m.boxes = m.boxes.filter(func(c): return m.spawns.all(func(sp): return absf(sp.x - c.x) > 60.0 or absf(sp.y - c.y) > 80.0))
 	return m
@@ -302,11 +324,14 @@ static func _place(m: Dictionary, f: String, L: Dictionary, rng: RandomNumberGen
 			m.feats.append({"k": "water", "level": FLOOR - 70.0})
 
 ## Stanza grigia dell'allenamento (con i bersagli).
-static func training() -> Dictionary:
+## lobby = sala d'attesa: un solo bersaglio, al centro del campo libero sotto i riquadri dei giocatori.
+static func training(lobby := false) -> Dictionary:
 	var m := {"name": "Poligono", "world": -1, "idx": 0, "arch": "Allenamento", "solids": [], "plats": [], "blocks": [],
 		"barrels": [], "spawns": [Vector2(220, FLOOR - 34), Vector2(SIZE.x - 220, FLOOR - 34), Vector2(560, 246), Vector2(300, FLOOR - 34)],
 		"pit": {}, "feats": [],
 		"targets": [Vector2(560, 200), Vector2(330, 260), Vector2(790, 260), Vector2(960, 470), Vector2(560, 90), Vector2(160, 360)]}
+	if lobby:
+		m.targets = [Vector2(560, 440)]
 	var rects := [Rect2(40, FLOOR, SIZE.x - 80, 120), Rect2(200, 340, 200, 40), Rect2(SIZE.x - 400, 340, 200, 40), Rect2(460, 280, 200, 40)]
 	for r in rects:
 		m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "floor" if r.position.y == FLOOR else "solid"})

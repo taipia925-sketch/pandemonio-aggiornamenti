@@ -8,9 +8,12 @@ extends RefCounted
 ## Ogni carta cambia le statistiche del personaggio ("+" somma, "*" moltiplica, "=" imposta) e/o
 ## accende un effetto speciale (statistiche-interruttore come "explode", "mines", "laser"...).
 
-const RARITY_NAMES := ["COMUNE", "RARA", "EPICA", "LEGGENDARIA"]
-const RARITY_COLORS := [Color(0.82, 0.84, 0.9), Color(0.3, 0.68, 1.0), Color(0.78, 0.4, 1.0), Color(1.0, 0.76, 0.2)]
-const RARITY_WEIGHTS := [62.0, 27.0, 9.0, 2.0]
+# Niente rarità: ogni carta è piccola, quasi sempre con un difetto, e tutte si sommano.
+# Il terzo campo è solo la FAMIGLIA (colore della carta): colpi, corpo, parata, effetti.
+const KIND_NAMES := ["COLPI", "CORPO", "PARATA", "EFFETTO"]
+const KIND_COLORS := [Color(0.95, 0.32, 0.22), Color(0.36, 0.78, 0.32), Color(1.0, 0.78, 0.2), Color(0.66, 0.42, 0.95)]
+const RARITY_NAMES := KIND_NAMES       # nomi vecchi tenuti per compatibilità
+const RARITY_COLORS := KIND_COLORS
 
 ## Statistiche di partenza (valori del documento di progetto).
 const BASE := {
@@ -51,97 +54,98 @@ static func trig_of(id: String) -> String:
 				return ev
 	return ""
 
-# [id, nome, rarità, icona, modifiche, descrizione dell'effetto speciale]
+# [id, nome, famiglia, icona, modifiche, descrizione dell'effetto speciale]
+# Famiglie: 0 colpi · 1 corpo · 2 parata · 3 effetto. Tutte valgono uguale: la forza viene dal sommarle.
 const LIST := [
-	# ------------------------------------------------------------------ COMUNI (26)
-	["canna_lunga", "Canna Lunga", 0, "barrel", {"bullet_v": ["*", 1.3]}, ""],
-	["caricatore", "Caricatore Gigante", 0, "mag", {"mag": ["+", 3], "reload": ["*", 1.2]}, ""],
-	["mani_svelte", "Mani Svelte", 0, "hand", {"reload": ["*", 0.55]}, ""],
-	["grilletto", "Grilletto Nervoso", 0, "trigger", {"fire_cd": ["*", 0.7], "dmg": ["*", 0.9]}, ""],
-	["cuore", "Cuore di Latta", 0, "heart", {"max_hp": ["+", 40]}, ""],
-	["molle", "Molle", 0, "spring", {"jump_v": ["*", 1.17], "djump_v": ["*", 1.17], "run": ["*", 1.06]}, ""],
-	["triplo", "Triplo Salto", 0, "wing", {"air_jumps": ["+", 1], "djump_v": ["*", 1.06], "dash_cd": ["*", 0.9]}, ""],
-	["razzi", "Scarpe a Razzo", 0, "boot", {"run": ["*", 1.18]}, ""],
-	["scatto_lampo", "Scatto Lampo", 0, "dash", {"dash": ["+", 1], "dash_cd": ["*", 0.75]}, "Sblocca lo scatto (tasto B)"],
-	["gomma", "Gomma", 0, "bounce", {"bounces": ["+", 2], "dmg": ["*", 1.1]}, "I colpi rimbalzano sui muri"],
-	["cannone", "Palla di Cannone", 0, "ball", {"br": ["*", 1.9], "dmg": ["+", 30], "bullet_v": ["*", 0.75], "knock": ["*", 1.5]}, ""],
-	["scudo_pronto", "Scudo Pronto", 0, "shield", {"parry_cd": ["*", 0.6]}, ""],
-	["scudo_largo", "Scudo Largo", 0, "shield_big", {"shield_r": ["*", 1.5], "parry_t": ["+", 0.12], "parry_cd": ["*", 0.85]}, ""],
-	["spintone", "Spintone", 0, "fist", {"knock": ["*", 2.6], "dmg": ["*", 1.22]}, "I colpi scaraventano lontano"],
-	["piuma", "Piuma", 0, "feather", {"grav": ["*", 0.75], "dash_cd": ["*", 0.85]}, "Cadi più piano"],
-	["piombo", "Piombo", 0, "anvil", {"bgrav": ["*", 1.6], "dmg": ["*", 1.35], "knock": ["*", 1.3]}, ""],
-	["fuoco_lento", "Fuoco Lento", 0, "hourglass", {"fire_cd": ["*", 1.45], "dmg": ["*", 1.45]}, ""],
-	["corazza", "Corazza", 0, "armor", {"armor": ["+", 0.15], "run": ["*", 0.92]}, ""],
-	["cerotto", "Cerotto", 0, "plus", {"regen": ["+", 10]}, "Se non ti colpiscono per 2 s ti curi"],
-	["fantasma", "Scatto Fantasma", 0, "ghost", {"dash": ["+", 1], "dash_ghost": ["+", 1], "dash_t": ["*", 1.2]}, "Sblocca lo scatto (B): durante lo scatto nessun colpo ti tocca"],
-	["schegge", "Schegge", 0, "shards", {"wall_split": ["+", 3]}, "Sul muro il colpo si spacca in 3 schegge"],
-	["rinculo", "Rinculo Forte", 0, "recoil", {"recoil": ["*", 3.0], "dmg": ["*", 1.3]}, "Sparare ti spinge: usalo per volare"],
-	["ultimo", "Ultimo Colpo", 0, "last", {"last_shot": ["+", 1]}, "L'ultimo colpo del caricatore fa danno x3 e va più veloce"],
-	["mira_fissa", "Mira Fissa", 0, "line", {"bgrav": ["*", 0.0], "bullet_v": ["*", 1.1]}, "I colpi vanno dritti, senza cadere"],
-	["fortuna", "Quadrifoglio", 0, "clover", {"crit": ["+", 0.3]}, "Un colpo su 3 è critico: danno x2"],
-	["adrenalina", "Adrenalina", 0, "pulse", {"adren": ["+", 1]}, "Quando ti colpiscono: +30% velocità e cadenza per 3 s"],
-	["cura_ricarica", "Ricarica Curativa", 0, "plus", {"heal_reload": ["+", 1]}, "Quando ricarichi: +15 vita"],
-	# ------------------------------------------------------------------ RARE (22)
-	["pallettoni", "Pallettoni", 1, "shotgun", {"pellets": ["+", 3], "spread": ["+", 0.22], "dmg": ["*", 0.46], "bullet_v": ["*", 0.9]}, "Spari 4 colpi a ventaglio"],
-	["cercatore", "Cercatore", 1, "eye", {"homing": ["+", 2.0]}, "I colpi inseguono il nemico"],
-	["esplosivo", "Esplosivo", 1, "boom", {"explode": ["+", 85], "fire_cd": ["*", 1.1]}, "I colpi esplodono e rompono il terreno"],
-	["veleno", "Veleno", 1, "drop", {"poison": ["+", 40]}, "Avvelena: 40 danni in 3 s"],
-	["gelo", "Gelo", 1, "snow", {"slow": ["+", 2.0]}, "Chi colpisci rallenta del 40% per 2 s"],
-	["sanguisuga", "Sanguisuga", 1, "fang", {"lifesteal": ["+", 0.45]}, ""],
-	["spettro", "Spettro", 1, "ghost2", {"pierce_walls": ["+", 1], "bullet_v": ["*", 1.15]}, "I colpi attraversano i muri"],
-	["boomerang", "Boomerang", 1, "boomerang", {"boomerang": ["+", 1], "dmg": ["*", 1.25]}, "I colpi tornano indietro"],
-	["mine", "Mine", 1, "mine", {"mines": ["+", 1]}, "Quando ricarichi: lasci una mina con i tuoi effetti"],
-	["specchio", "Specchio", 1, "mirror", {"mirror": ["+", 1]}, "La parata rimanda i colpi triplicati, con i tuoi effetti"],
-	["contrattacco", "Contrattacco", 1, "counter", {"counter": ["+", 1]}, "Quando pari: caricatore pieno e 3 colpi x1,5"],
-	["salto_bomba", "Salto Bomba", 1, "blastjump", {"blast_jump": ["+", 1]}, "Quando salti in aria: esplodi sotto di te"],
-	["scatto_lama", "Scatto Tagliente", 1, "blade", {"dash": ["+", 1], "dash_blade": ["+", 60], "dash_cd": ["*", 0.8]}, "Sblocca lo scatto (B): taglia chi attraversi, 60 danni"],
-	["elastico", "Elastico", 1, "bounce2", {"bounces": ["+", 2], "elastic": ["+", 1]}, "Ogni rimbalzo: +20% danno"],
-	["accelera", "Proiettile Turbo", 1, "rocket", {"accel": ["+", 1], "dmg": ["*", 1.35]}, "I colpi partono lenti e accelerano"],
-	["frammenti", "Frammentazione", 1, "split", {"frag": ["+", 3], "dmg": ["*", 0.9]}, "All'impatto il colpo si divide in 3"],
-	["fulmine", "Fulmine", 1, "bolt", {"chain": ["+", 18]}, "L'impatto fulmina chi è vicino: 18 danni"],
-	["ferro", "Pelle di Ferro", 1, "iron", {"max_hp": ["+", 50], "kb_resist": ["*", 0.5], "run": ["*", 0.95]}, ""],
-	["rimbalzo_furbo", "Rimbalzo Furbo", 1, "target", {"bounces": ["+", 1], "smart_bounce": ["+", 1], "dmg": ["*", 0.85]}, "Dopo il rimbalzo il colpo punta il nemico"],
-	["raffica", "Raffica", 1, "burst", {"burst": ["+", 2], "dmg": ["*", 0.45]}, "Ogni colpo è una raffica di 3"],
-	["jetpack", "Jetpack", 1, "jet", {"jetpack": ["+", 0.8]}, "Tieni premuto Salto in aria per volare"],
-	["gas", "Bolla di Gas", 1, "drop", {"gas": ["+", 1]}, "Dove arriva il colpo lascia una nube tossica"],
-	["scia_fuoco", "Colpi Incendiari", 1, "flame", {"fire": ["+", 1]}, "Dove arriva il colpo il terreno prende fuoco"],
-	["spine", "Spine", 1, "shards", {"spikes": ["+", 1]}, "Quando ti colpiscono: spari 5 dei tuoi colpi intorno"],
-	# ------------------------------------------------------------------ EPICHE (13)
-	["buco_nero", "Buco Nero", 2, "hole", {"well": ["+", 1]}, "L'impatto apre un vortice che risucchia tutto"],
-	["mitragliatrice", "Mitragliatrice", 2, "minigun", {"mag": ["=", 24], "fire_cd": ["*", 0.3], "dmg": ["*", 0.38], "spread": ["+", 0.06], "reload": ["*", 1.3]}, ""],
-	["cecchino", "Cecchino", 2, "scope", {"dmg": ["*", 1.8], "bullet_v": ["*", 2.2], "mag": ["=", 1], "reload": ["*", 0.9], "bgrav": ["*", 0.0], "sight": ["+", 1]}, "Mirino laser"],
-	["torretta", "Torretta", 2, "turret", {"turret": ["+", 1]}, "Quando pari: una torretta spara i tuoi colpi per 5 s"],
-	["teletrasporto", "Teletrasporto", 2, "portal", {"dash": ["+", 1], "blink": ["+", 290]}, "Sblocca lo scatto (B): ti teletrasporta, anche oltre i muri"],
-	["orbite", "Satelliti", 2, "orbit", {"orbs": ["+", 3]}, "3 sfere ti girano intorno: bloccano i colpi e feriscono"],
-	["seconda_vita", "Seconda Vita", 2, "cross", {"second_life": ["+", 1]}, "Una volta per round torni in vita col 30%"],
-	["pioggia", "Pioggia", 2, "rain", {"rain": ["+", 1]}, "Ogni 3 spari uno dei tuoi colpi cade dal cielo sul nemico"],
-	["laser", "Raggio", 2, "laser", {"laser": ["+", 1], "dmg": ["*", 0.7], "fire_cd": ["*", 1.6]}, "Spari raggi istantanei che rimbalzano"],
-	["ira", "Ira", 2, "flame", {"rage": ["+", 1]}, "Sotto il 50% di vita: danno x1,6 e cadenza +50%"],
-	["caos", "Caos Rimbalzante", 2, "chaos", {"bounces": ["+", 8], "life": ["+", 2.0], "dmg": ["*", 0.8]}, "8 rimbalzi in più"],
-	["granate", "Granate", 2, "grenade", {"grenade": ["+", 1]}, "Quando ricarichi: lanci una granata con i tuoi effetti"],
-	["magnete", "Repulsore", 2, "magnet", {"repel": ["+", 1]}, "I colpi nemici vicini vengono deviati"],
-	["corona", "Corona di Colpi", 2, "burst", {"corona": ["+", 1], "parry_cd": ["*", 0.85]}, "Quando pari: spari 8 dei tuoi colpi tutt'intorno"],
-	# ------------------------------------------------------------------ LEGGENDARIE (5)
-	["supernova", "Supernova", 3, "sun", {"nova": ["+", 1], "parry_cd": ["*", 0.8], "shield_r": ["*", 1.1]}, "Quando pari: esplodi, 70 danni e respingi tutto"],
-	["mille_lame", "Mille Lame", 3, "blades", {"pellets": ["+", 3], "homing": ["+", 2.0], "dmg": ["*", 0.25], "spread": ["+", 0.5], "bullet_v": ["*", 0.8], "mag": ["+", 2]}, "4 lame a ricerca per colpo"],
-	["colosso", "Colosso d'Acciaio", 3, "titan", {"max_hp": ["+", 60], "dmg": ["*", 1.2], "br": ["*", 1.4], "run": ["*", 0.78], "jump_v": ["*", 0.88], "kb_resist": ["*", 0.3]}, ""],
-	["fenice", "Fenice", 3, "phoenix", {"phoenix": ["+", 1]}, "Quando muori esplodi e rinasci col 40% (1 volta per round)"],
+	# ------------------------------------------------------------------ COLPI
+	["canna_lunga", "Grissino Lungo", 0, "barrel", {"bullet_v": ["*", 1.35], "fire_cd": ["*", 1.1]}, ""],
+	["caricatore", "Cesto di Polpette", 0, "mag", {"mag": ["+", 2], "reload": ["*", 1.2]}, ""],
+	["mani_svelte", "Mani da Pizzaiolo", 0, "hand", {"reload": ["*", 0.65], "dmg": ["*", 0.9]}, ""],
+	["grilletto", "Peperoncino Nervoso", 0, "trigger", {"fire_cd": ["*", 0.72], "dmg": ["*", 0.85]}, ""],
+	["gomma", "Gnocco di Gomma", 0, "bounce", {"bounces": ["+", 2], "dmg": ["*", 0.9]}, "I colpi rimbalzano"],
+	["cannone", "Polpettone", 0, "ball", {"br": ["*", 1.6], "dmg": ["+", 22], "bullet_v": ["*", 0.85], "fire_cd": ["*", 1.1]}, ""],
+	["spintone", "Mattarello", 0, "fist", {"knock": ["*", 2.0], "dmg": ["*", 1.1], "reload": ["*", 1.15]}, "I colpi spingono forte"],
+	["piombo", "Gnocchi Pesanti", 0, "anvil", {"bgrav": ["*", 1.6], "dmg": ["*", 1.3], "bullet_v": ["*", 0.9]}, ""],
+	["fuoco_lento", "Cottura Lenta", 0, "hourglass", {"fire_cd": ["*", 1.4], "dmg": ["*", 1.33]}, ""],
+	["schegge", "Cracker", 0, "shards", {"wall_split": ["+", 2], "dmg": ["*", 1.05]}, "Sul muro il colpo si sbriciola in 2 schegge"],
+	["rinculo", "Starnuto al Pepe", 0, "recoil", {"recoil": ["*", 2.0], "dmg": ["*", 1.3]}, "Sparare ti spinge indietro"],
+	["ultimo", "Ultima Fetta", 0, "last", {"last_shot": ["+", 1], "reload": ["*", 1.1]}, "L'ultimo colpo del caricatore fa danno doppio"],
+	["mira_fissa", "Spaghetto Teso", 0, "line", {"bgrav": ["*", 0.0], "bullet_v": ["*", 1.1], "dmg": ["*", 0.92]}, "I colpi vanno dritti"],
+	["fortuna", "Biscotto della Fortuna", 0, "clover", {"crit": ["+", 0.25]}, "Colpo critico: danno doppio"],
+	["pallettoni", "Chicchi di Mais", 0, "shotgun", {"pellets": ["+", 2], "spread": ["+", 0.2], "dmg": ["*", 0.55], "bullet_v": ["*", 0.9]}, "Spari 3 chicchi a ventaglio"],
+	["cercatore", "Naso da Tartufo", 0, "eye", {"homing": ["+", 1.4], "bullet_v": ["*", 0.8], "dmg": ["*", 0.9]}, "I colpi annusano il nemico"],
+	["spettro", "Brodo Trasparente", 0, "ghost2", {"pierce_walls": ["+", 1], "dmg": ["*", 0.75]}, "I colpi passano i muri"],
+	["boomerang", "Banana Boomerang", 0, "boomerang", {"boomerang": ["+", 1], "dmg": ["*", 1.25]}, "I colpi tornano indietro"],
+	["elastico", "Mozzarella Filante", 0, "bounce2", {"bounces": ["+", 1], "elastic": ["+", 1], "dmg": ["*", 0.9]}, "Ogni rimbalzo: +20% danno"],
+	["accelera", "Pop-corn Turbo", 0, "rocket", {"accel": ["+", 1], "dmg": ["*", 1.2]}, "I colpi partono piano e accelerano"],
+	["frammenti", "Melagrana", 0, "split", {"frag": ["+", 3], "dmg": ["*", 0.95]}, "All'impatto il colpo sparge 3 chicchi"],
+	["rimbalzo_furbo", "Polpetta Furba", 0, "target", {"bounces": ["+", 1], "smart_bounce": ["+", 1], "dmg": ["*", 0.85]}, "Dopo il rimbalzo punta il nemico"],
+	["raffica", "Raffica di Piselli", 0, "burst", {"burst": ["+", 1], "dmg": ["*", 0.6], "reload": ["*", 1.1]}, "Ogni colpo è una raffica"],
+	["mitragliatrice", "Frullatore", 0, "minigun", {"mag": ["+", 4], "fire_cd": ["*", 0.55], "dmg": ["*", 0.68], "spread": ["+", 0.04], "reload": ["*", 1.1]}, ""],
+	["cecchino", "Spiedino Lungo", 0, "scope", {"dmg": ["*", 1.45], "bullet_v": ["*", 1.5], "fire_cd": ["*", 1.35], "mag": ["+", -1], "sight": ["+", 1]}, "Mirino"],
+	["laser", "Raggio Microonde", 0, "laser", {"laser": ["+", 1], "dmg": ["*", 0.7], "fire_cd": ["*", 1.5]}, "Raggi istantanei"],
+	["caos", "Rimbalzo Pazzo", 0, "chaos", {"bounces": ["+", 4], "life": ["+", 1.5], "dmg": ["*", 1.05]}, ""],
+	["mille_lame", "Forchettine", 0, "blades", {"pellets": ["+", 1], "homing": ["+", 0.8], "dmg": ["*", 0.68], "spread": ["+", 0.25]}, "2 forchettine che annusano il nemico"],
+	# ------------------------------------------------------------------ CORPO
+	["cuore", "Cuore di Panettone", 1, "heart", {"max_hp": ["+", 30], "run": ["*", 0.95]}, ""],
+	["molle", "Molle di Gelatina", 1, "spring", {"jump_v": ["*", 1.15], "djump_v": ["*", 1.15], "run": ["*", 1.05]}, ""],
+	["triplo", "Ali di Pollo", 1, "wing", {"air_jumps": ["+", 1], "jump_v": ["*", 0.94]}, ""],
+	["razzi", "Pattini al Burro", 1, "boot", {"run": ["*", 1.18], "kb_resist": ["*", 1.2]}, ""],
+	["piuma", "Zucchero Filato", 1, "feather", {"grav": ["*", 0.8], "max_hp": ["+", -10]}, "Cadi più piano"],
+	["corazza", "Crosta di Pane", 1, "armor", {"armor": ["+", 0.12], "run": ["*", 0.92]}, ""],
+	["cerotto", "Camomilla", 1, "plus", {"regen": ["+", 6]}, "Se non ti colpiscono per 2 s ti curi"],
+	["adrenalina", "Caffè Doppio", 1, "pulse", {"adren": ["+", 1], "max_hp": ["+", -10]}, "Quando ti colpiscono: più veloce per 3 s"],
+	["ferro", "Grana Stagionato", 1, "iron", {"max_hp": ["+", 40], "run": ["*", 0.9], "jump_v": ["*", 0.96]}, ""],
+	["colosso", "Anguria Gigante", 1, "titan", {"max_hp": ["+", 45], "dmg": ["*", 1.1], "run": ["*", 0.82], "jump_v": ["*", 0.92], "kb_resist": ["*", 0.6]}, "Grossa e lenta"],
+	["jetpack", "Fagioli Propulsori", 1, "jet", {"jetpack": ["+", 0.5], "max_hp": ["+", -10]}, "Tieni premuto Salto in aria per volare"],
+	["seconda_vita", "Avanzi Riscaldati", 1, "cross", {"second_life": ["+", 1], "max_hp": ["+", -25]}, "Una volta per round torni in campo col 25%"],
+	["fenice", "Risotto Risorto", 1, "phoenix", {"phoenix": ["+", 1], "max_hp": ["+", -30]}, "Quando muori esplodi e torni col 30% (1 volta per round)"],
+	["sanguisuga", "Sugo di Vampiro", 1, "fang", {"lifesteal": ["+", 0.2], "max_hp": ["+", -15]}, ""],
+	["scatto_lampo", "Scatto al Peperoncino", 1, "dash", {"dash": ["+", 1], "max_hp": ["+", -10]}, "Sblocca lo scatto (tasto B)"],
+	["fantasma", "Budino Fantasma", 1, "ghost", {"dash": ["+", 1], "dash_ghost": ["+", 1], "max_hp": ["+", -15]}, "Sblocca lo scatto (B): mentre scatti non ti colpiscono"],
+	["scatto_lama", "Affettatrice", 1, "blade", {"dash": ["+", 1], "dash_blade": ["+", 35]}, "Sblocca lo scatto (B): affetta chi attraversi, 35 danni"],
+	["teletrasporto", "Spaghetto Quantico", 1, "portal", {"dash": ["+", 1], "blink": ["+", 220], "dash_cd": ["*", 1.3], "max_hp": ["+", -10]}, "Sblocca lo scatto (B): ti teletrasporta"],
+	# ------------------------------------------------------------------ PARATA
+	["scudo_pronto", "Coperchio Rapido", 2, "shield", {"parry_cd": ["*", 0.65]}, ""],
+	["scudo_largo", "Padella Larga", 2, "shield_big", {"shield_r": ["*", 1.4], "parry_t": ["+", 0.12]}, ""],
+	["contrattacco", "Contro-Polpetta", 2, "counter", {"counter": ["+", 1]}, "Quando pari: ricarichi e i prossimi 3 colpi fanno +50%"],
+	["specchio", "Padella a Specchio", 2, "mirror", {"mirror": ["+", 1], "parry_cd": ["*", 1.15]}, "La parata rimanda i colpi"],
+	["torretta", "Tostapane Torretta", 2, "turret", {"turret": ["+", 1], "parry_cd": ["*", 1.1]}, "Quando pari: un tostapane spara per te per 5 s"],
+	["corona", "Corona di Ciambelle", 2, "burst", {"corona": ["+", 1], "parry_cd": ["*", 1.1]}, "Quando pari: spari 8 colpi tutt'intorno"],
+	["supernova", "Esplosione di Panna", 2, "sun", {"nova": ["+", 1], "parry_cd": ["*", 1.3]}, "Quando pari: esplodi e respingi tutto"],
+	["magnete", "Calamita da Frigo", 2, "magnet", {"repel": ["+", 1], "dmg": ["*", 0.9]}, "Devia i colpi nemici vicini"],
+	["orbite", "Olive in Orbita", 2, "orbit", {"orbs": ["+", 2], "run": ["*", 0.95]}, "2 olive ti girano intorno e bloccano i colpi"],
+	# ------------------------------------------------------------------ EFFETTI
+	["esplosivo", "Fagiolo Esplosivo", 3, "boom", {"explode": ["+", 60], "fire_cd": ["*", 1.15], "dmg": ["*", 0.9]}, "I colpi esplodono"],
+	["veleno", "Uovo Marcio", 3, "drop", {"poison": ["+", 20], "dmg": ["*", 0.92]}, "Avvelena: 20 danni in 3 s"],
+	["gelo", "Ghiacciolo", 3, "snow", {"slow": ["+", 1.8], "dmg": ["*", 1.05]}, "Chi colpisci rallenta"],
+	["fulmine", "Limone Elettrico", 3, "bolt", {"chain": ["+", 12]}, "Fulmina chi è vicino al colpo: 12 danni"],
+	["gas", "Cavolo Puzzolente", 3, "drop", {"gas": ["+", 1], "dmg": ["*", 0.9]}, "Dove arriva il colpo lascia una puzza tossica"],
+	["scia_fuoco", "Salsa Piccante", 3, "flame", {"fire": ["+", 1], "dmg": ["*", 0.9]}, "Dove arriva il colpo il terreno brucia"],
+	["buco_nero", "Mulinello di Spaghetti", 3, "hole", {"well": ["+", 1], "fire_cd": ["*", 1.25]}, "L'impatto apre un mulinello che risucchia"],
+	["ira", "Pomodoro Arrabbiato", 3, "flame", {"rage": ["+", 1]}, "Sotto metà vita: più danno e più cadenza"],
+	["pioggia", "Pioggia di Polpette", 3, "rain", {"rain": ["+", 1], "fire_cd": ["*", 1.1]}, "Ogni tanto una polpetta cade dal cielo sul nemico"],
+	["mine", "Patate Mina", 3, "mine", {"mines": ["+", 1], "reload": ["*", 1.1]}, "Quando ricarichi: lasci una patata mina"],
+	["granate", "Uova Granata", 3, "grenade", {"grenade": ["+", 1], "reload": ["*", 1.15]}, "Quando ricarichi: lanci un uovo che esplode"],
+	["salto_bomba", "Salto Fagiolo", 3, "blastjump", {"blast_jump": ["+", 1], "max_hp": ["+", -15]}, "Quando salti in aria: esplodi sotto di te"],
+	["spine", "Castagna Spinosa", 3, "shards", {"spikes": ["+", 1]}, "Quando ti colpiscono: spari 5 colpi intorno"],
+	["cura_ricarica", "Brodino", 3, "plus", {"heal_reload": ["+", 1], "reload": ["*", 1.1]}, "Quando ricarichi: +15 vita"],
 ]
 
 # Combo segrete: [id, nome, carta A, carta B, descrizione]
 const COMBOS := [
-	["flipper", "Flipper Atomico", "gomma", "esplosivo", "Esplosioni a ogni rimbalzo grandi il doppio"],
-	["sciame", "Sciame", "cercatore", "pallettoni", "Pallettoni a ricerca tripla"],
-	["zero", "Zero Assoluto", "veleno", "gelo", "Il bersaglio si congela"],
-	["poltergeist", "Poltergeist", "spettro", "cercatore", "Attraversa muri e nemici"],
-	["yoyo", "Yo-yo", "boomerang", "elastico", "Il boomerang torna 3 volte"],
-	["campo", "Campo Minato", "mine", "esplosivo", "Mine giganti, fino a 5"],
-	["quantica", "Lama Quantica", "teletrasporto", "scatto_lama", "Il teletrasporto taglia: 60 danni"],
-	["vampiro", "Vampiro Rotante", "sanguisuga", "mitragliatrice", "Furto di vita +25% e cura"],
-	["tempesta", "Tempesta", "fulmine", "gomma", "Fulmini a ogni rimbalzo, danno doppio"],
-	["oltre", "Oltre il Muro", "cecchino", "spettro", "Cecchino che vede e passa i muri"],
-	["razzo", "Razzo Umano", "jetpack", "salto_bomba", "Il jetpack lascia esplosioni"],
-	["fortezza", "Fortezza", "cuore", "corazza", "Difesa +15% e nessuna spinta"],
+	["flipper", "Flipper di Gnocchi", "gomma", "esplosivo", "Esplosioni a ogni rimbalzo grandi il doppio"],
+	["sciame", "Sciame di Mais", "cercatore", "pallettoni", "Pallettoni a ricerca tripla"],
+	["zero", "Frittata Surgelata", "veleno", "gelo", "Il bersaglio si congela"],
+	["poltergeist", "Minestra Fantasma", "spettro", "cercatore", "Attraversa muri e nemici"],
+	["yoyo", "Banana Yo-yo", "boomerang", "elastico", "Il boomerang torna 3 volte"],
+	["campo", "Campo di Patate", "mine", "esplosivo", "Mine giganti, fino a 5"],
+	["quantica", "Affettato Quantico", "teletrasporto", "scatto_lama", "Il teletrasporto taglia: 60 danni"],
+	["vampiro", "Frullato di Vampiro", "sanguisuga", "mitragliatrice", "Furto di vita +25% e cura"],
+	["tempesta", "Temporale al Limone", "fulmine", "gomma", "Fulmini a ogni rimbalzo, danno doppio"],
+	["oltre", "Spiedino Passamuro", "cecchino", "spettro", "Cecchino che vede e passa i muri"],
+	["razzo", "Razzo di Fagioli", "jetpack", "salto_bomba", "Il jetpack lascia esplosioni"],
+	["fortezza", "Castello di Panettone", "cuore", "corazza", "Difesa +15% e nessuna spinta"],
 ]
 
 # Etichette per descrivere le modifiche: [testo, formato, più basso è meglio]
@@ -149,7 +153,7 @@ const LABEL := {
 	"max_hp": ["Vita", "int", false], "run": ["Velocità", "pct", false], "jump_v": ["Salto", "pct", false],
 	"air_jumps": ["Salti in aria", "int", false], "grav": ["Gravità", "pct", true], "dash_cd": ["Ricarica scatto", "pct", true],
 	"mag": ["Colpi", "int", false], "dmg": ["Danno", "pct", false], "fire_cd": ["Cadenza", "rate", false],
-	"reload": ["Tempo di ricarica", "pct", true], "bullet_v": ["Velocità colpi", "pct", false], "bgrav": ["Caduta colpi", "pct", true],
+	"reload": ["Ricarica", "pct", true], "bullet_v": ["Velocità colpi", "pct", false], "bgrav": ["Caduta colpi", "pct", true],
 	"br": ["Grandezza colpi", "pct", false], "bounces": ["Rimbalzi", "int", false], "knock": ["Spinta colpi", "pct", false],
 	"recoil": ["Rinculo", "pct", false], "parry_cd": ["Ricarica parata", "pct", true], "parry_t": ["Durata parata", "sec", false],
 	"shield_r": ["Grandezza scudo", "pct", false], "armor": ["Difesa", "addpct", false], "lifesteal": ["Furto di vita", "addpct", false],
@@ -166,7 +170,7 @@ static func by_id(id: String) -> Array:
 	return _by_id.get(id, [])
 
 static func count_by_rarity() -> Array:
-	var n := [0, 0, 0, 0]
+	var n := [0, 0, 0, 0]   # per famiglia
 	for c in LIST:
 		n[c[2]] += 1
 	return n
@@ -284,8 +288,7 @@ const CARRIER := {
 const EXPLODERS := ["mine", "granate", "salto_bomba", "supernova", "fenice"]
 
 # Carte che presa due volte non darebbero niente di più (o peggiorerebbero l'arma).
-const NO_STACK := ["specchio", "seconda_vita", "fenice", "laser", "teletrasporto", "spettro", "mira_fissa",
-	"fantasma", "ultimo", "buco_nero", "magnete", "ira", "pioggia", "mitragliatrice", "cecchino"]
+const NO_STACK := ["laser", "spettro", "mira_fissa", "fantasma", "magnete"]
 
 static func _name(id: String) -> String:
 	var c := by_id(id)
@@ -332,29 +335,17 @@ static func combo_info(id: String) -> Array:
 			return c
 	return []
 
-## 5 carte diverse da offrire, pesate per rarità; più rare se si sta perdendo di molto (rimonta).
-static func offer(rng: RandomNumberGenerator, owned: Array, n := 5, comeback := 0.0) -> Array:
+## 5 carte diverse da offrire, tutte con la stessa probabilità (niente rarità).
+static func offer(rng: RandomNumberGenerator, owned: Array, n := 5, _comeback := 0.0) -> Array:
 	var out := []
 	var guard := 0
 	while out.size() < n and guard < 500:
 		guard += 1
-		var w: Array = RARITY_WEIGHTS.duplicate()
-		w[1] += comeback * 8.0; w[2] += comeback * 5.0; w[3] += comeback * 2.0
-		var tot := 0.0
-		for x in w: tot += x
-		var r := rng.randf() * tot
-		var rar := 0
-		while rar < 3 and r > w[rar]:
-			r -= w[rar]; rar += 1
-		var pool := []
-		for c in LIST:
-			if c[2] == rar and not out.has(c[0]):
-				pool.append(c[0])
-		if pool.is_empty():
+		var id: String = LIST[rng.randi() % LIST.size()][0]
+		if out.has(id):
 			continue
-		var id: String = pool[rng.randi() % pool.size()]
-		# carte doppie possibili ma meno probabili; quelle che non si sommano non tornano
-		if owned.has(id) and (id in NO_STACK or rng.randf() < 0.35):
+		# le doppie escono spesso: è sommando le carte che si diventa forti
+		if owned.has(id) and (id in NO_STACK or rng.randf() < 0.25):
 			continue
 		out.append(id)
 	return out

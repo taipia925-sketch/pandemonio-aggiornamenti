@@ -2,7 +2,7 @@ extends Node
 ## Prove automatiche. Usano gli stessi eventi di input di Godot dei joystick veri.
 ##   godot -- --autotest=<cartella>   percorso completo: titolo, menu, joystick sconosciuto, scelta personaggi,
 ##                                    carte, partita intera fino al riepilogo, pausa, scollegamento
-##   godot -- --torture=<cartella>    tutte le 70 mappe con 4 CPU e carte a caso: errori, incastri, carte usate (tutte le 81)
+##   godot -- --torture=<cartella>    tutte le 40 mappe con 4 CPU e carte a caso: errori, incastri, carte usate (tutte le 81)
 ##   godot -- --worlds=<cartella>     una foto per mondo e per carta speciale (per il video e il controllo a occhio)
 
 const AIS := preload("res://scripts/ai.gd")
@@ -293,7 +293,7 @@ func _torture() -> void:
 	var min_fps_sim := 999.0
 	var max_frame_ms := 0.0
 	for w in 5:
-		for idx in 14:
+		for idx in Maps.N:
 			var m: Dictionary = Maps.build(w, idx)
 			# carte a rotazione così tutte vengono usate più volte, più qualche combo forzata
 			for p in main.players:
@@ -384,7 +384,7 @@ func _torture() -> void:
 	for id in all_ids:
 		if not G.dbg.cards_taken.has(id):
 			missing.append(id)
-	L("mappe provate: 70 · fotogrammi simulati: %d · incastri risolti in automatico: %d" % [total_frames, stuck_total])
+	L("mappe provate: %d · fotogrammi simulati: %d · incastri risolti in automatico: %d" % [Maps.count(), total_frames, stuck_total])
 	L("carte usate: %d/%d · mancanti: %s" % [all_ids.size() - missing.size(), all_ids.size(), str(missing)])
 	L("combo viste: %d/12 %s" % [G.dbg.combos_seen.size(), str(G.dbg.combos_seen.keys())])
 	L("fotogramma più lento della simulazione: %.1f ms" % max_frame_ms)
@@ -697,7 +697,7 @@ func _balance() -> void:
 			p.score = 0
 			hands.append(ids)
 		main.round_n = 0
-		main.next_round(Maps.build(rng.randi() % 5, rng.randi() % 14))
+		main.next_round(Maps.build(rng.randi() % 5, rng.randi() % Maps.N))
 		var fr := 0
 		while fr < 60 * 80:
 			await get_tree().physics_frame
@@ -750,15 +750,9 @@ func _layouts() -> void:
 		main._make_player(i)
 	var only := int(OS.get_environment("LAYOUT_SECS")) if OS.get_environment("LAYOUT_SECS") != "" else 4
 	var from_li := int(OS.get_environment("LAYOUT_FROM")) if OS.get_environment("LAYOUT_FROM") != "" else 0
-	for li in range(from_li, Maps.LAYOUTS.size()):
-		var w := -1
-		var idx := -1
-		for w2 in 5:
-			for k in 14:
-				if idx < 0 and Maps.layout_of(w2, k) == li:
-					idx = k; w = w2
-		if idx < 0:
-			continue
+	for li in range(from_li, Maps.count()):
+		var w := li / Maps.N
+		var idx := li % Maps.N
 		var m: Dictionary = Maps.build(w, idx)
 		for p in main.players:
 			p.apply_cards([])
@@ -796,6 +790,16 @@ func _pace() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var nr := int(OS.get_environment("PACE_N")) if OS.get_environment("PACE_N") != "" else 30
+	# PACE_SEQ=1: un duello su ognuna delle mappe, in ordine (per scovare mappe dove non si riesce a chiudere)
+	var seq := OS.get_environment("PACE_SEQ") != ""
+	var seq_list := []
+	if seq:
+		for k in OS.get_environment("PACE_SEQ").split(","):
+			if k.is_valid_int() and OS.get_environment("PACE_SEQ") != "1":
+				seq_list.append(int(k))
+		if seq_list.is_empty():
+			seq_list = range(Maps.count())
+		nr = seq_list.size()
 	var t_tot := 0.0; var jumps := 0; var dashes := 0; var shots := 0; var hits := 0
 	var spd := 0.0; var air := 0.0; var samples := 0; var trauma := 0.0; var parries := 0
 	var durs := []
@@ -805,7 +809,10 @@ func _pace() -> void:
 			p.score = 0
 		main.round_n = r
 		main.round_won = true
-		main.next_round(Maps.build(rng.randi() % 5, rng.randi() % 14))
+		var pm: Dictionary = Maps.build(rng.randi() % 5, rng.randi() % Maps.N)
+		if seq:
+			pm = Maps.build(seq_list[r] / Maps.N, seq_list[r] % Maps.N)
+		main.next_round(pm)
 		var vy_prev := {}
 		var dash_prev := {}
 		var par_prev := {}
@@ -850,6 +857,8 @@ func _pace() -> void:
 		shots -= sh0; hits -= hi0
 		t_tot += t_play
 		durs.append(t_play)
+		if seq:
+			L("  mappa %2d %-18s duello %5.1f s%s" % [r, pm.name, t_play, "   <-- STALLO" if t_play > 59.0 else ""])
 		main.state = "play"
 	durs.sort()
 	var pt := t_tot * 2.0      # tempo-giocatore
@@ -963,7 +972,7 @@ func _mech() -> void:
 	ck("fantasma schiva le esplosioni", ab[1].hp == ab[1].max_hp, "vita %d" % int(ab[1].hp))
 	# 6) ordine delle carte
 	var S1: Dictionary = Cards.compute(["caricatore", "mitragliatrice"])
-	ck("caricatore + mitragliatrice", int(S1.mag) == 27, "caricatore %d" % int(S1.mag))
+	ck("caricatore + frullatore si sommano", int(S1.mag) == 9, "caricatore %d" % int(S1.mag))
 	# 7) schegge dal muro: danno vero
 	ab = _mech_setup(["schegge"], [])
 	var b7: Dictionary = main.bullets.make(ab[0], Vector2(800, 400), Vector2(1000, 0), 55.0)
@@ -994,9 +1003,9 @@ func _mech() -> void:
 	var rng := RandomNumberGenerator.new()
 	var bad := 0
 	for k in 300:
-		var off: Array = Cards.offer(rng, ["specchio", "laser", "fenice"], 5, 0.5)
+		var off: Array = Cards.offer(rng, ["spettro", "laser", "magnete"], 5, 0.5)
 		for id in off:
-			if id in ["specchio", "laser", "fenice"]: bad += 1
+			if id in ["spettro", "laser", "magnete"]: bad += 1
 	ck("niente doppioni inutili offerti", bad == 0, "%d" % bad)
 	# 11) mira mai oltre il 100%
 	ab = _mech_setup(["pallettoni", "esplosivo"], [])
@@ -1024,7 +1033,7 @@ func _mech() -> void:
 		await _fly(180)
 		ck("concatena: %s -> esplosioni" % ", ".join(cs[0]), G.dbg.boom >= cs[1], "%d (attese almeno %d)" % [G.dbg.boom, cs[1]])
 	# b) Gas + Pallettoni: una nube per pallino
-	ab = _mech_setup(["gas", "pallettoni"], []); me = ab[0]
+	ab = _mech_setup(["gas", "pallettoni", "pallettoni"], []); me = ab[0]      # due carte: 5 chicchi larghi
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
 	me.global_position = Vector2(640, 300); me.velocity = Vector2.ZERO; me.reset_physics_interpolation()
@@ -1215,6 +1224,10 @@ func _show() -> void:
 		if main.state != last:
 			last = main.state
 			L("stato " + last)
+		if f == 100 or f == 700 or f == 1500:
+			shot("show_%d" % f)
+		if OS.get_environment("SHOW_QUICK") != "" and f > 1600:
+			break
 		if main.state == "match_end":
 			await _fly(240)
 			break

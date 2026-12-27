@@ -516,7 +516,7 @@ func _start_demo() -> void:
 	_clear_players()
 	bullets.clear(); gadgets.clear()
 	G.reset_time()
-	_load_map(Maps.build(rng.randi() % 5, rng.randi() % 14))
+	_load_map(Maps.build(rng.randi() % 5, rng.randi() % Maps.N))
 	var c0 := rng.randi() % 6
 	var cols := [c0, (c0 + 1 + rng.randi() % 5) % 6]
 	for i in 2:
@@ -600,7 +600,7 @@ func _menu() -> void:
 			mode = MENU[menu_i][0]
 			_stop_demo()
 			slots = [null, null, null, null]
-			_load_map(Maps.training())
+			_load_map(Maps.training(mode != "training"))
 			state = "lobby"; state_t = 0.0
 			Pads.swallow[d] = true
 			_join(d)
@@ -731,7 +731,7 @@ func _to_lobby() -> void:
 	for i in MAXP:
 		if slots[i] != null and slots[i].cpu:
 			slots[i] = null
-	_load_map(Maps.training())
+	_load_map(Maps.training(mode != "training"))
 	state = "lobby"; state_t = 0.0
 	Phones.clear_ready()
 	_sync_lobby_players()
@@ -885,11 +885,11 @@ func start_match() -> void:
 func _pick_map() -> Dictionary:
 	var w: int = conf.world if conf.world >= 0 else rng.randi() % 5
 	var cands := []
-	for i in 14:
+	for i in Maps.N:
 		if not used_maps.has(w * 100 + i):
 			cands.append(i)
 	if cands.is_empty():
-		for i in 14:
+		for i in Maps.N:
 			used_maps.erase(w * 100 + i)
 			cands.append(i)
 	var idx: int = cands[rng.randi() % cands.size()]

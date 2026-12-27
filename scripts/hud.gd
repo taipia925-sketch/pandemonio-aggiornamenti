@@ -40,11 +40,11 @@ func txt(s: String, p: Vector2, size: int, c: Color, align := HORIZONTAL_ALIGNME
 	if align == HORIZONTAL_ALIGNMENT_CENTER: x -= w / 2.0
 	elif align == HORIZONTAL_ALIGNMENT_RIGHT: x -= w
 	if outline > 0:
-		draw_string_outline(f, Vector2(x, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(0.03, 0.02, 0.05, c.a))
+		draw_string_outline(f, Vector2(x, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(0.16, 0.07, 0.04, c.a))
 	draw_string(f, Vector2(x, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 	return w
 
-func panel(r: Rect2, c := Color(0.06, 0.05, 0.09, 0.88), border := Color(1, 1, 1, 0.08), rad := 14) -> void:
+func panel(r: Rect2, c := Color(0.2, 0.1, 0.07, 0.88), border := Color(1, 1, 1, 0.08), rad := 14) -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = c
 	sb.set_corner_radius_all(rad)
@@ -140,7 +140,7 @@ func _char_preview(c: Vector2, shape: String, col: Color, sc: float) -> void:
 		"blink": fmod(t, 3.2) < 0.12, "aim": Vector2(1, -0.15).normalized(), "on_floor": true, "mood": "happy" if fmod(t, 6.0) < 1.0 else ""})
 
 func _wizard(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.82))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.82))
 	var w: Dictionary = main.wiz
 	if w.is_empty():
 		return
@@ -175,7 +175,7 @@ func _wizard(S: Vector2) -> void:
 	txt(diag, Vector2(S.x / 2, r.end.y + 135), 20, Color(0.6, 0.85, 1.0, 0.7))
 
 func _lost(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.7))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.7))
 	var p = main.lost_player
 	if p == null:
 		return
@@ -210,12 +210,12 @@ func _draw() -> void:
 		"match_end": _match_end(S)
 	_banners(S)
 	if trans > 0.0:
-		draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, trans * trans * 0.85))
+		draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, trans * trans * 0.85))
 	var y := 60.0
 	for to in main.toasts:
 		var a := clampf(to.life * 2.0, 0.0, 1.0)
 		var w: float = G.font_ui.get_string_size(to.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 40
-		panel(Rect2(Vector2(S.x - w - 30, y), Vector2(w, 46)), Color(0.06, 0.05, 0.09, 0.9 * a))
+		panel(Rect2(Vector2(S.x - w - 30, y), Vector2(w, 46)), Color(0.2, 0.1, 0.07, 0.9 * a))
 		txt(to.t, Vector2(S.x - 30 - w / 2, y + 31), 24, Color(1, 1, 1, a))
 		y += 56.0
 	if flash_a > 0.0 and G.flash_on():
@@ -228,7 +228,7 @@ func _draw() -> void:
 			phone_panel(Rect2(Vector2(S.x - 560, S.y - 280), Vector2(530, 230)), false)
 		if Upd.status != "":
 			var w2: float = G.font_ui.get_string_size(Upd.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 50
-			panel(Rect2(Vector2(S.x / 2 - w2 / 2, S.y - 110), Vector2(w2, 54)), Color(0.06, 0.05, 0.09, 0.92), Color(0.4, 1.0, 0.5, 0.7))
+			panel(Rect2(Vector2(S.x / 2 - w2 / 2, S.y - 110), Vector2(w2, 54)), Color(0.2, 0.1, 0.07, 0.92), Color(0.4, 1.0, 0.5, 0.7))
 			txt(Upd.status, Vector2(S.x / 2, S.y - 74), 26, Color(0.6, 1.0, 0.7))
 
 func _banners(S: Vector2) -> void:
@@ -244,7 +244,7 @@ func _banners(S: Vector2) -> void:
 		var w: float = G.font_title.get_string_size(b.t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if w > S.x - 120:
 			fs = int(fs * (S.x - 120) / w)
-		draw_rect(Rect2(Vector2(0, y - fs * 0.95), Vector2(S.x, fs * 1.25 + (44 if b.sub != "" else 0))), Color(0.02, 0.01, 0.04, 0.45 * a))
+		draw_rect(Rect2(Vector2(0, y - fs * 0.95), Vector2(S.x, fs * 1.25 + (44 if b.sub != "" else 0))), Color(0.14, 0.06, 0.04, 0.45 * a))
 		txt(b.t, Vector2(S.x / 2, y), fs, c, HORIZONTAL_ALIGNMENT_CENTER, true, 12)
 		if b.sub != "":
 			txt(b.sub, Vector2(S.x / 2, y + 48), 30, Color(1, 1, 1, 0.9 * a), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
@@ -256,18 +256,18 @@ func _banners(S: Vector2) -> void:
 func _title_screen(S: Vector2) -> void:
 	_vignette(S, 0.45)
 	_title(Vector2(S.x / 2, S.y * 0.36), 180)
-	txt("un caos di carte, colpi e mondi che crollano", Vector2(S.x / 2, S.y * 0.36 + 145), 34, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
+	txt("un caos di cibo, carte e colpi in cucina", Vector2(S.x / 2, S.y * 0.36 + 145), 34, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
 	# la squadra degli 8 in fila, che saltella
 	_parade(Vector2(S.x / 2, S.y * 0.69), 150.0, 1.35)
 	var a := 0.6 + 0.4 * sin(t * 4.0)
 	var pr := Rect2(Vector2(S.x / 2 - 330, S.y * 0.80 - 46), Vector2(660, 112))
-	panel(pr, Color(0.04, 0.03, 0.07, 0.82), Color(1, 0.8, 0.3, 0.35 + 0.3 * a), 18)
+	panel(pr, Color(0.2, 0.1, 0.07, 0.82), Color(1, 0.8, 0.3, 0.35 + 0.3 * a), 18)
 	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.80 + 8), 46, Color(1, 0.86, 0.4, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	txt("qualsiasi joystick, telefono, oppure tastiera e mouse" if Phones.enabled else "qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.80 + 50), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
 
 ## Bordo scuro e centro un po' velato: i menu restano leggibili sopra la partita dimostrativa.
 func _vignette(S: Vector2, k: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, k))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.16, 0.07, 0.04, k))
 	for i in 6:
 		var m := 40.0 * i
 		draw_rect(Rect2(Vector2(m, m), S - Vector2(m, m) * 2.0), Color(0, 0, 0, 0.06), false, 80.0)
@@ -275,7 +275,7 @@ func _vignette(S: Vector2, k: float) -> void:
 ## Scheda di un personaggio nel menu: piedistallo, nome e particolarità; entra con una dissolvenza.
 func _showcase(r: Rect2, id: String, col: Color, age: float) -> void:
 	var a := clampf(age * 3.0, 0.0, 1.0) * clampf((4.0 - age) * 3.0, 0.0, 1.0)
-	panel(r, Color(0.04, 0.03, 0.07, 0.78 * a), Color(col.r, col.g, col.b, 0.6 * a), 18)
+	panel(r, Color(0.2, 0.1, 0.07, 0.78 * a), Color(col.r, col.g, col.b, 0.6 * a), 18)
 	var c := Vector2(r.get_center().x, r.position.y + 250)
 	var glow := col; glow.a = 0.22 * a
 	draw_circle(c + Vector2(0, -60), 110.0, glow)
@@ -331,7 +331,7 @@ func _list(S: Vector2, top: float, items: Array, sel: int, w := 720.0, h := 62.0
 			draw_colored_polygon(PackedVector2Array([Vector2(ax, my - 11), Vector2(ax + 15, my), Vector2(ax, my + 11)]), Color(1, 0.9, 0.55))
 			draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - ax + r.position.x, my - 11), Vector2(r.end.x - ax + r.position.x - 15, my), Vector2(r.end.x - ax + r.position.x, my + 11)]), Color(1, 0.9, 0.55))
 		else:
-			panel(r, Color(0.05, 0.04, 0.08, 0.78), Color(1, 0.75, 0.4, 0.14), 12)
+			panel(r, Color(0.2, 0.1, 0.07, 0.78), Color(1, 0.75, 0.4, 0.14), 12)
 		txt(items[i], Vector2(S.x / 2, ty), int(minf(30.0, h * 0.5)), Color(1, 0.97, 0.88) if on else Color(1, 1, 1, 0.7))
 
 func _menu(S: Vector2) -> void:
@@ -364,7 +364,7 @@ func _nav_hint(S: Vector2, dev: int) -> void:
 	txt("Indietro", Vector2(x, y - 10), 24, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_LEFT)
 
 func _options(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.6))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.16, 0.07, 0.04, 0.6))
 	txt("OPZIONI", Vector2(S.x / 2, 150), 72, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	var labels := []
 	for it in main.option_items(false): labels.append(it[1])
@@ -375,7 +375,7 @@ func _options(S: Vector2) -> void:
 # ------------------------------------------------------------------ scelta personaggi
 
 func _lobby(S: Vector2, dim := false) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.04, 0.03, 0.06, 0.45))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.16, 0.07, 0.04, 0.45))
 	var mode_name := {"duel": "DUELLO LOCALE", "cpu": "CONTRO LA CPU", "training": "ALLENAMENTO"}
 	txt(mode_name[main.mode], Vector2(S.x / 2, 110), 64, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	var sub := "Scegli personaggio e colore, poi premi START"
@@ -397,7 +397,7 @@ func _lobby(S: Vector2, dim := false) -> void:
 		var r := Rect2(Vector2(x0, 200), Vector2(cw, 300))
 		var sl = main.slots[i]
 		if sl == null:
-			panel(r, Color(0.06, 0.05, 0.09, 0.7), Color(1, 1, 1, 0.12 + 0.06 * sin(t * 4.0 + i)))
+			panel(r, Color(0.2, 0.1, 0.07, 0.7), Color(1, 1, 1, 0.12 + 0.06 * sin(t * 4.0 + i)))
 			txt("P%d" % (i + 1), Vector2(r.get_center().x, r.position.y + 80), 56, Color(1, 1, 1, 0.25), HORIZONTAL_ALIGNMENT_CENTER, true)
 			txt("Premi un tasto", Vector2(r.get_center().x, r.position.y + 150), 30, Color(1, 1, 1, 0.9))
 			txt("joystick, oppure Spazio", Vector2(r.get_center().x, r.position.y + 188), 22, Color(1, 1, 1, 0.55))
@@ -406,7 +406,7 @@ func _lobby(S: Vector2, dim := false) -> void:
 				txt("o collega un telefono", Vector2(r.get_center().x, r.position.y + 248), 22, Color(0.55, 0.85, 1.0, 0.8))
 			continue
 		var col: Color = main.COLORS[sl.color]
-		panel(r, Color(0.06, 0.05, 0.09, 0.86), Color(col.r, col.g, col.b, 0.85))
+		panel(r, Color(0.2, 0.1, 0.07, 0.86), Color(col.r, col.g, col.b, 0.85))
 		txt("P%d" % (i + 1), Vector2(r.position.x + 24, r.position.y + 58), 46, col, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var dn: String = Pads.dev_name(sl.dev)
 		if dn.length() > 22: dn = dn.substr(0, 21) + "…"
@@ -460,7 +460,7 @@ func _lobby(S: Vector2, dim := false) -> void:
 		phone_panel(Rect2(Vector2(S.x - 560, S.y - 290), Vector2(530, 250)), true)
 
 func _setup(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.72))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.72))
 	var items: Array = main.setup_items()
 	var h := 120.0 + items.size() * 64.0 + 70
 	var r := Rect2(Vector2(S.x / 2 - 460, S.y / 2 - h / 2), Vector2(920, h))
@@ -476,66 +476,86 @@ func _setup(S: Vector2) -> void:
 
 # ------------------------------------------------------------------ carte
 
-## Disegna una carta con la cornice dipinta della sua rarità e l'illustrazione.
+## Disegna una carta come un'etichetta da cucina: fondo crema, testata del colore della famiglia,
+## illustrazione a cartone, vantaggi in verde e difetti in rosso.
+const CARD_INK := Color(0.2, 0.11, 0.08)
+const CARD_CREAM := Color(1.0, 0.96, 0.86)
 func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Array = []) -> void:
 	var c: Array = Cards.by_id(id)
 	if c.is_empty():
 		return
-	var rar: int = c[2]
-	var rc: Color = Cards.RARITY_COLORS[rar]
-	var fr: Texture2D = Tex.t("frame_%d" % rar)
-	var s := r.size.x / fr.get_width()
+	var kind: int = c[2]
+	var kc: Color = Cards.KIND_COLORS[kind]
+	var ink := Color(CARD_INK.r, CARD_INK.g, CARD_INK.b, a)
 	if sel:
-		for k in 4:
-			var glow := rc; glow.a = 0.07 * a
-			panel(Rect2(r.position + Vector2(r.size.x * 0.08, r.size.y * 0.03), r.size * Vector2(0.84, 0.94)).grow(6 + k * 7 + 3 * sin(t * 6.0)), glow, Color(0, 0, 0, 0), 30)
-	# fondo della carta
-	var inner := Rect2(r.position + Vector2(r.size.x * 0.1, r.size.y * 0.04), Vector2(r.size.x * 0.8, r.size.y * 0.92))
-	panel(inner, Color(0.05, 0.04, 0.07, 0.97 * a).lerp(Color(rc.r * 0.3, rc.g * 0.3, rc.b * 0.3, a), 0.25), Color(0, 0, 0, 0), 10)
-	# illustrazione
+		for k in 3:
+			panel(r.grow(8 + k * 8 + 3 * sin(t * 6.0)), Color(1.0, 0.85, 0.3, 0.1 * a), Color(0, 0, 0, 0), 34)
+	# ombra, carta, testata
+	panel(Rect2(r.position + Vector2(8, 10), r.size), Color(0, 0, 0, 0.35 * a), Color(0, 0, 0, 0), 26)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(CARD_CREAM.r, CARD_CREAM.g, CARD_CREAM.b, a)
+	sb.set_corner_radius_all(26)
+	sb.border_color = ink
+	sb.set_border_width_all(5)
+	sb.anti_aliasing = true
+	draw_style_box(sb, r)
+	var head_h := 34.0 if not small else 0.0
+	if not small:
+		var hb := StyleBoxFlat.new()
+		hb.bg_color = Color(kc.r, kc.g, kc.b, a)
+		hb.corner_radius_top_left = 22; hb.corner_radius_top_right = 22
+		hb.anti_aliasing = true
+		draw_style_box(hb, Rect2(r.position + Vector2(5, 5), Vector2(r.size.x - 10, head_h)))
+		txt(Cards.KIND_NAMES[kind], Vector2(r.get_center().x, r.position.y + 31), 20, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
+	# illustrazione con cornice arrotondata
 	var art: Texture2D = Tex.card(id)
-	var aw := r.size.x * 0.76
-	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + r.size.y * (0.1 if not small else 0.08)), Vector2(aw, aw))
+	var aw := r.size.x * (0.8 if not small else 0.84)
+	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + head_h + (14 if not small else 10)), Vector2(aw, aw))
 	if art != null:
 		draw_texture_rect(art, ar, false, Color(1, 1, 1, a))
 	else:
-		Art.draw_icon(self, c[3], ar.get_center(), aw * 0.3, rc)
-	# sfumatura in basso all'illustrazione
-	var bc := Color(0.05, 0.04, 0.07, 0.0)
-	var bc2 := Color(0.05, 0.04, 0.07, 0.95 * a)
-	var fy := ar.end.y - aw * 0.28
-	draw_polygon(PackedVector2Array([Vector2(ar.position.x, fy), Vector2(ar.end.x, fy), ar.end, Vector2(ar.position.x, ar.end.y)]), PackedColorArray([bc, bc, bc2, bc2]))
-	# cornice
-	Tex.nine(self, fr, r, [34, 100, 34, 70], s, Color(1, 1, 1, a), false)
+		Art.draw_icon(self, c[3], ar.get_center(), aw * 0.3, kc)
+	panel(ar.grow(2), Color(0, 0, 0, 0), ink, 16)
+	var cut := StyleBoxFlat.new()       # angoli della cornice: coprono gli spigoli dell'immagine
+	cut.bg_color = Color(0, 0, 0, 0)
+	cut.set_corner_radius_all(22)
+	cut.border_color = Color(CARD_CREAM.r, CARD_CREAM.g, CARD_CREAM.b, a)
+	cut.set_border_width_all(6)
+	cut.anti_aliasing = true
+	draw_style_box(cut, ar.grow(6))
+	panel(ar.grow(1), Color(0, 0, 0, 0), ink, 16)
 	var fs := 20 if small else 30
-	var name_y := ar.end.y + (4 if small else 14)
+	var name_y := ar.end.y + (24 if small else 40)
 	var nm: String = c[1]
 	var f: Font = G.font_title
-	var maxw := inner.size.x - 30
+	var maxw := r.size.x - 34
 	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	if nw > maxw:
 		fs = int(fs * maxw / nw)
-	txt(nm, Vector2(r.get_center().x, name_y), fs, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
+	txt(nm, Vector2(r.get_center().x, name_y), fs, ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 	if small:
 		return
-	txt(Cards.RARITY_NAMES[rar], Vector2(r.get_center().x, name_y + 28), 18, Color(rc.r, rc.g, rc.b, 0.95 * a), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
-	draw_line(Vector2(inner.position.x + 20, name_y + 42), Vector2(inner.end.x - 20, name_y + 42), Color(rc.r, rc.g, rc.b, 0.35 * a), 2.0)
-	var y := name_y + 74
+	draw_line(Vector2(r.position.x + 28, name_y + 14), Vector2(r.end.x - 28, name_y + 14), Color(kc.r, kc.g, kc.b, 0.8 * a), 3.0)
+	var y := name_y + 44
 	for ln in Cards.lines(c):
-		txt(ln[0], Vector2(r.get_center().x, y), 22, (Color(0.55, 1.0, 0.6, a) if ln[1] else Color(1.0, 0.5, 0.45, a)), HORIZONTAL_ALIGNMENT_CENTER, false, 3)
+		var lfs := 22
+		var lw := G.font_title.get_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
+		if lw > maxw:
+			lfs = int(lfs * maxw / lw)
+		txt(ln[0], Vector2(r.get_center().x, y), lfs, (Color(0.12, 0.55, 0.18, a) if ln[1] else Color(0.85, 0.2, 0.12, a)), HORIZONTAL_ALIGNMENT_CENTER, true)
 		y += 28
 	if c[5] != "":
-		y += 6
+		y += 4
 		var body: String = c[5]
 		# "Quando pari: ..." -> l'evento in evidenza, come un'etichetta
 		if body.begins_with("Quando") and body.find(":") > 0:
 			var head := body.substr(0, body.find(":")).to_upper()
 			body = body.substr(body.find(":") + 1).strip_edges()
 			body = body.substr(0, 1).to_upper() + body.substr(1)
-			txt(head, Vector2(r.get_center().x, y), 19, Color(1.0, 0.62, 0.25, a), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
+			txt(head, Vector2(r.get_center().x, y), mini(19, int(19 * maxw / maxf(1.0, G.font_title.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x))), Color(0.85, 0.42, 0.05, a), HORIZONTAL_ALIGNMENT_CENTER, true)
 			y += 25
 		for part in _wrap(body, 21, maxw):
-			txt(part, Vector2(r.get_center().x, y), 21, Color(1, 0.9, 0.65, a), HORIZONTAL_ALIGNMENT_CENTER, false, 3)
+			txt(part, Vector2(r.get_center().x, y), 21, Color(0.35, 0.22, 0.15, a), HORIZONTAL_ALIGNMENT_CENTER)
 			y += 26
 	# combinazioni con le carte già prese
 	var syn: Array = Cards.synergies(id, owned)
@@ -544,13 +564,25 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 		for sline in syn:
 			rows.append_array(_wrap_t("✦ " + sline, 17, r.size.x - 24))
 		var hh := rows.size() * 22.0 + 12.0
-		var sr := Rect2(Vector2(r.position.x + 4, r.end.y + 4), Vector2(r.size.x - 8, hh))
+		var sr := Rect2(Vector2(r.position.x + 4, r.end.y + 8), Vector2(r.size.x - 8, hh))
 		var pa := 0.75 + 0.25 * sin(t * 6.0)
-		panel(sr, Color(0.25, 0.15, 0.02, 0.92 * a), Color(1, 0.8, 0.3, pa * a), 8)
+		panel(sr, Color(1.0, 0.85, 0.3, 0.95 * a), Color(CARD_INK.r, CARD_INK.g, CARD_INK.b, pa * a), 12)
 		var yy := sr.position.y + 23
 		for row in rows:
-			txt(row, Vector2(r.get_center().x, yy), 17, Color(1, 0.85, 0.35, a), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
+			txt(row, Vector2(r.get_center().x, yy), 17, ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 			yy += 22
+
+## Tovaglia a quadretti: sfondo allegro per la scelta delle carte.
+func _tablecloth(S: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.55, 0.12, 0.1, 0.9))
+	var q := 80.0
+	var off := fmod(t * 12.0, q * 2.0)
+	for yy in range(-2, int(S.y / q) + 2):
+		for xx in range(-2, int(S.x / q) + 2):
+			if (xx + yy) % 2 == 0:
+				draw_rect(Rect2(Vector2(xx * q + off, yy * q + off * 0.5), Vector2(q, q)), Color(1, 0.95, 0.88, 0.16))
+	# vignetta per far risaltare le carte
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.1, 0.02, 0.02, 0.25))
 
 func _wrap_t(s: String, fs: int, w: float) -> Array:
 	var out := []
@@ -577,13 +609,14 @@ func _wrap(s: String, fs: int, w: float) -> Array:
 	return out
 
 func _cards(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.8))
+	_tablecloth(S)
 	var p = main.pick_p
 	if p == null:
 		return
 	var who: String = main.pname_of(p)
-	var head := "SCEGLI LA TUA VENDETTA"
-	txt(head, Vector2(S.x / 2, 112), 68, Color(1.0, 0.86, 0.55), HORIZONTAL_ALIGNMENT_CENTER, true, 14)
+	var head := "SCEGLI UN INGREDIENTE!"
+	var wob := sin(t * 3.0) * 4.0
+	txt(head, Vector2(S.x / 2, 112 + wob), 68, Color(1.0, 0.85, 0.25), HORIZONTAL_ALIGNMENT_CENTER, true, 14)
 	var who_s := "TOCCA A " + who
 	var ww: float = G.font_title.get_string_size(who_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
 	var sub := "Tutti scelgono una carta prima di iniziare" if main.round_n == 0 else "Chi ha perso il round sceglie una carta"
@@ -651,7 +684,7 @@ func _cards(S: Vector2) -> void:
 
 func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 	# riquadro come nel riferimento: ritratto a sinistra, barra della vita, pallini dei round, carte
-	panel(r, Color(0.04, 0.03, 0.05, 0.8), Color(p.col.r, p.col.g, p.col.b, 0.75), 10)
+	panel(r, Color(0.2, 0.1, 0.07, 0.8), Color(p.col.r, p.col.g, p.col.b, 0.75), 10)
 	var pr := Rect2(r.position + Vector2(8, 8), Vector2(r.size.y - 16, r.size.y - 16))
 	panel(pr, Color(p.col.r * 0.25, p.col.g * 0.25, p.col.b * 0.25, 0.95), Color(p.col.r, p.col.g, p.col.b, 0.9), 8)
 	var dead: bool = p.hp <= 0.0
@@ -732,12 +765,12 @@ static func group_cards(ids: Array) -> Array:
 
 func _play(S: Vector2) -> void:
 	if main.mode == "training":
-		panel(Rect2(Vector2(S.x / 2 - 260, 18), Vector2(520, 70)), Color(0.05, 0.04, 0.08, 0.8))
+		panel(Rect2(Vector2(S.x / 2 - 260, 18), Vector2(520, 70)), Color(0.2, 0.1, 0.07, 0.8))
 		txt("ALLENAMENTO · bersagli: %d" % main.targets_hit, Vector2(S.x / 2, 64), 30, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, true)
 		txt("Pausa → Prendi una carta, per provarle tutte", Vector2(S.x / 2, 112), 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
 		var y0 := 24.0
 		for p in main.players:
-			panel(Rect2(Vector2(16, y0), Vector2(470, 96)), Color(0.05, 0.04, 0.08, 0.72), Color(p.col.r, p.col.g, p.col.b, 0.35), 10)
+			panel(Rect2(Vector2(16, y0), Vector2(470, 96)), Color(0.2, 0.1, 0.07, 0.72), Color(p.col.r, p.col.g, p.col.b, 0.35), 10)
 			txt("P%d" % (p.idx + 1), Vector2(34, y0 + 58), 26, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
 			hint_row(Vector2(88, y0 + 40), p.dev, ["jump", "shoot", "parry"], 25.0)
 			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "reload", "start"] if p.S.dash > 0.0 else ["reload", "start"], 25.0)
@@ -762,7 +795,7 @@ func _play(S: Vector2) -> void:
 	# centro: round e tempo prima della fine del mondo
 	var W: Node = main.world
 	var cr := Rect2(Vector2(S.x / 2 - mid / 2, 14), Vector2(mid, 104))
-	panel(cr, Color(0.05, 0.04, 0.08, 0.82), Color(1, 1, 1, 0.1), 12)
+	panel(cr, Color(0.2, 0.1, 0.07, 0.82), Color(1, 1, 1, 0.1), 12)
 	var duels_on: bool = int(main.conf.get("duels", 1)) >= 2
 	txt("ROUND %d" % maxi(1, main.round_n), Vector2(cr.get_center().x, cr.position.y + (30 if duels_on else 34)), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, true)
 	if duels_on:
@@ -786,7 +819,7 @@ func _play(S: Vector2) -> void:
 			if p.ai != null:
 				continue
 			var x0 := 20.0 + k * 700.0
-			panel(Rect2(Vector2(x0, y0 - 46), Vector2(680, 60)), Color(0.05, 0.04, 0.08, 0.7 * a2), Color(p.col.r, p.col.g, p.col.b, 0.35 * a2), 10)
+			panel(Rect2(Vector2(x0, y0 - 46), Vector2(680, 60)), Color(0.2, 0.1, 0.07, 0.7 * a2), Color(p.col.r, p.col.g, p.col.b, 0.35 * a2), 10)
 			hint_row(Vector2(x0 + 16, y0), p.dev, ["jump", "shoot", "parry", "dash", "reload"] if p.S.dash > 0.0 else ["jump", "shoot", "parry", "reload"], 22.0, a2)
 			k += 1
 	if main.state == "countdown":
@@ -797,7 +830,7 @@ func _play(S: Vector2) -> void:
 			txt(s, Vector2(S.x / 2, S.y * 0.62), int(120 + ph * 60), Color(1, 1, 1, ph), HORIZONTAL_ALIGNMENT_CENTER, true, 12)
 
 func _pause(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.6))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.6))
 	var items: Array = main.menu_items()
 	var rh := minf(56.0, (S.y - 420.0) / items.size())    # righe più basse se le voci sono tante
 	var h := 90.0 + items.size() * rh + 50.0
@@ -819,19 +852,19 @@ func _pause(S: Vector2) -> void:
 			gr = gr.slice(gr.size() - maxn)
 		var x0 := S.x / 2 - gr.size() * (cw + 8) / 2
 		var strip := Rect2(Vector2(minf(x0 - 20, S.x / 2 - 220), S.y - 206), Vector2(maxf(gr.size() * (cw + 8) + 32, 440), 202))
-		panel(strip, Color(0.04, 0.03, 0.07, 0.88), Color(me.col.r, me.col.g, me.col.b, 0.6), 14)
+		panel(strip, Color(0.2, 0.1, 0.07, 0.88), Color(me.col.r, me.col.g, me.col.b, 0.6), 14)
 		txt("Le carte di %s" % main.pname_of(me), Vector2(S.x / 2, S.y - 184), 20, Color(me.col.r, me.col.g, me.col.b).lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER, true)
 		for k in gr.size():
 			var rr := Rect2(Vector2(x0 + k * (cw + 8), S.y - 172), Vector2(cw, 164))
 			card(rr, gr[k][0], false, 0.95, true)
 			if gr[k][1] > 1:
-				panel(Rect2(rr.end - Vector2(46, 34), Vector2(42, 30)), Color(0.05, 0.04, 0.08, 0.9), Color(1, 0.8, 0.3, 0.8), 8)
+				panel(Rect2(rr.end - Vector2(46, 34), Vector2(42, 30)), Color(0.2, 0.1, 0.07, 0.9), Color(1, 0.8, 0.3, 0.8), 8)
 				txt("×%d" % gr[k][1], rr.end - Vector2(25, 12), 20, Color(1, 0.85, 0.35), HORIZONTAL_ALIGNMENT_CENTER, true)
 
 # ------------------------------------------------------------------ fine partita
 
 func _match_end(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.78))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.78))
 	var w = main.match_winner
 	if w == null:
 		return
@@ -854,7 +887,7 @@ func _match_end(S: Vector2) -> void:
 	var tw := 1240.0
 	var x0 := S.x / 2 - tw / 2
 	var y0 := 460.0
-	panel(Rect2(Vector2(x0 - 20, y0 - 50), Vector2(tw + 40, 70 + ps.size() * 64)), Color(0.05, 0.04, 0.08, 0.85))
+	panel(Rect2(Vector2(x0 - 20, y0 - 50), Vector2(tw + 40, 70 + ps.size() * 64)), Color(0.2, 0.1, 0.07, 0.85))
 	for j in cols.size():
 		txt(cols[j], Vector2(x0 + cx[j], y0 - 12), 22, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
 	for i in ps.size():
@@ -882,7 +915,7 @@ func _match_end(S: Vector2) -> void:
 	var ay := y0 + 70 + ps.size() * 64 + 20
 	var ax := S.x / 2 - awards.size() * 200
 	for aw in awards:
-		panel(Rect2(Vector2(ax + 10, ay), Vector2(380, 56)), Color(0.05, 0.04, 0.08, 0.8), Color(aw[1].col.r, aw[1].col.g, aw[1].col.b, 0.5), 10)
+		panel(Rect2(Vector2(ax + 10, ay), Vector2(380, 56)), Color(0.2, 0.1, 0.07, 0.8), Color(aw[1].col.r, aw[1].col.g, aw[1].col.b, 0.5), 10)
 		txt("%s: %s" % [aw[0], main.pname_of(aw[1])], Vector2(ax + 200, ay + 37), 24, Color(1, 0.9, 0.6))
 		ax += 400
 	if main.state_t > 1.2:
@@ -895,7 +928,7 @@ func _match_end(S: Vector2) -> void:
 			if on:
 				panel(r, Color(1, 0.27, 0.66, 0.3), Color(1, 0.27, 0.66, 0.95), 12)
 			else:
-				panel(r, Color(0.05, 0.04, 0.08, 0.8), Color(1, 1, 1, 0.12), 12)
+				panel(r, Color(0.2, 0.1, 0.07, 0.8), Color(1, 1, 1, 0.12), 12)
 			txt(labels[i], r.get_center() + Vector2(0, 11), 30, Color(1, 1, 1, 1.0 if on else 0.7), HORIZONTAL_ALIGNMENT_CENTER, true)
 		txt("sinistra / destra per scegliere", Vector2(S.x / 2, S.y - 28), 20, Color(1, 1, 1, 0.45))
 
@@ -906,7 +939,7 @@ var _qr: Array = []
 
 ## Riquadro "Gioca col telefono": QR, indirizzo e codice. Si vede in titolo, menu e lobby.
 func phone_panel(r: Rect2, big: bool) -> void:
-	panel(r, Color(0.04, 0.03, 0.07, 0.9), Color(0.45, 0.8, 1.0, 0.55), 16)
+	panel(r, Color(0.2, 0.1, 0.07, 0.9), Color(0.45, 0.8, 1.0, 0.55), 16)
 	var x := r.position.x + 18
 	if not Phones.running:
 		txt("TELEFONI COME CONTROLLER", Vector2(r.get_center().x, r.position.y + 44), 22, Color(0.55, 0.85, 1.0), HORIZONTAL_ALIGNMENT_CENTER, true)

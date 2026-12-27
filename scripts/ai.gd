@@ -27,6 +27,8 @@ var noise_ph := 0.0
 var want_dist := 420.0
 var climb_t := 0.0          # sta scavalcando un ostacolo: doppio salto e salto dal muro
 var jump_again := false
+var back_t := 0.0
+var back_dir := 0.0
 var jump_cd := 0.0          # pausa minima tra due salti: niente saltelli a raffica
 
 ## C'è terreno sotto questo punto entro "depth"?
@@ -51,6 +53,7 @@ func _nearest_ground_x(from: Vector2) -> float:
 				return p.x
 	return main.world.SIZE.x * 0.5
 
+static var trace := OS.get_environment("AI_TRACE") != ""
 static var jr := {}      # solo per le misure: perché la CPU salta
 func _jr(k: String) -> void:
 	jr[k] = jr.get(k, 0) + 1
@@ -117,6 +120,18 @@ func think(p: Node, dt: float) -> Dictionary:
 		mv.x = signf(land - me.x) if absf(land - me.x) > 10.0 else 0.0
 		if p.velocity.y > 40.0 and p.air_jumps > 0:
 			climb_t = maxf(climb_t, 0.2)
+	if trace and int(t * 60.0) % 90 == 0:
+		print("AI%d me %s tgt %s los %s goal %s mv %s floor %s" % [p.idx, me.round(), tgt.center().round() if tgt else Vector2.ZERO, los, goal.round(), mv, on_floor])
+	# sotto un tetto con un muro davanti il salto sbatte: si fa un passo indietro per prendere la rincorsa da fuori
+	back_t -= dt
+	if back_t > 0.0:
+		mv.x = back_dir
+	elif on_floor and mv.x != 0.0 and p.test_move(p.global_transform, Vector2(mv.x * 18.0, 0)):
+		var up := PhysicsRayQueryParameters2D.create(me, me + Vector2(mv.x * 30.0, -150.0), 1)
+		if not G.space.intersect_ray(up).is_empty():
+			back_dir = -mv.x
+			back_t = randf_range(0.45, 0.8)
+			mv.x = back_dir
 	# --- salti
 	var want_jump := false
 	if goal.y < me.y - 110.0:
@@ -124,7 +139,7 @@ func think(p: Node, dt: float) -> Dictionary:
 			want_jump = true; _jr("sale")
 		elif not on_floor and p.velocity.y > -150.0 and p.air_jumps > 0 and randf() < 0.05:
 			want_jump = true; _jr("sale_aria")
-	if on_floor and mv.x != 0.0 and p.test_move(p.global_transform, Vector2(mv.x * 18.0, 0)):
+	if on_floor and mv.x != 0.0 and back_t <= 0.0 and p.test_move(p.global_transform, Vector2(mv.x * 18.0, 0)):
 		want_jump = true; _jr("ostacolo")
 		climb_t = 1.4
 	# scavalcare: in aria contro il muro si salta dal muro, altrimenti doppio salto quando la spinta finisce

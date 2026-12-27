@@ -91,14 +91,14 @@ var freeze_t := 0.0
 var freeze_cd := 0.0
 var adren_t := 0.0
 var since_hurt := 99.0
-var second_used := false
+var second_used := 0       # quante seconde vite usate in questo round (le carte si sommano)
 var spike_cd := 0.0
 var ghost_n := 0
 var hurt_trig_cd := 0.0
 var hit_trig_cd := {}
 var t_alive := 0.0
 var safe := false                 # round già vinto: nessuno ti può più toccare
-var phoenix_used := false
+var phoenix_used := 0
 var env_cd := 0.0
 var env_cd2 := 0.0
 var breath := 3.0
@@ -149,15 +149,7 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	cap.height = 38.0 * K
 	cs.shape = cap
 	add_child(cs)
-	# contorno del colore del giocatore, disegnato dietro al robot
-	outline = Node2D.new()
-	outline.show_behind_parent = true
-	var mat := ShaderMaterial.new()
-	mat.shader = OUTLINE_SHADER
-	mat.set_shader_parameter("col", col.lightened(0.15))
-	outline.material = mat
-	add_child(outline)
-	outline.draw.connect(_draw_outline)
+	# niente contorno colorato: il personaggio si vede pulito, il giocatore si riconosce dal nome e dalla barra
 	apply_cards([])
 
 func apply_cards(ids: Array) -> void:
@@ -179,8 +171,8 @@ func add_card(id: String) -> Array:
 
 func reset_round_state() -> void:
 	safe = false
-	second_used = false
-	phoenix_used = false
+	second_used = 0
+	phoenix_used = 0
 
 func spawn_at(p: Vector2) -> void:
 	global_position = p
@@ -573,7 +565,7 @@ func _start_reload() -> void:
 func cur_dmg() -> float:
 	var d: float = S.dmg
 	if S.rage > 0.0 and hp < max_hp * 0.5:
-		d *= 1.6
+		d *= 1.0 + 0.35 * S.rage
 	if counter_shots > 0:
 		d *= 1.5
 	return d
@@ -581,7 +573,7 @@ func cur_dmg() -> float:
 func cur_fire_cd() -> float:
 	var c: float = S.fire_cd
 	if S.rage > 0.0 and hp < max_hp * 0.5:
-		c *= 0.65
+		c *= pow(0.8, S.rage)
 	if adren_t > 0.0:
 		c *= 0.75
 	return c
@@ -602,7 +594,7 @@ func _fire() -> void:
 	if counter_shots > 0:
 		counter_shots -= 1
 	shot_n += 1
-	if S.rain > 0.0 and shot_n % 3 == 0:
+	if S.rain > 0.0 and shot_n % maxi(1, 4 - int(S.rain)) == 0:
 		main.gadgets.add_rain(self, cur_dmg() * 0.7)
 
 func _shoot_once(extra: bool) -> void:
@@ -610,7 +602,7 @@ func _shoot_once(extra: bool) -> void:
 	var dmg := cur_dmg()
 	var big := false
 	if S.last_shot > 0.0 and ammo == 0 and not extra:
-		dmg *= 3.0; big = true
+		dmg *= 1.0 + S.last_shot; big = true
 	var crit = randf() < S.crit
 	if crit:
 		dmg *= 2.0
@@ -840,15 +832,15 @@ func die(dir: Vector2, from: Node) -> void:
 	Sfx.play("death", 2.0, 1.0, 0.02)
 	Pads.rumble(dev, 1.0, 1.0, 0.45)
 	# Fenice e Seconda vita: si torna in campo
-	if S.phoenix > 0.0 and not phoenix_used:
-		phoenix_used = true
-		revive_t = 1.0; revive_hp = max_hp * 0.4; revive_kind = "phoenix"
+	if phoenix_used < int(S.phoenix):
+		phoenix_used += 1
+		revive_t = 1.0; revive_hp = max_hp * 0.3; revive_kind = "phoenix"
 		main.gadgets.explosion(center(), 220.0, 60.0, self, Color(1.0, 0.6, 0.2), 0.0, true)
 		main.banner("FENICE!", Color(1, 0.6, 0.2), 1.0)
 		return
-	if S.second_life > 0.0 and not second_used:
-		second_used = true
-		revive_t = 0.8; revive_hp = max_hp * 0.3; revive_kind = "second"
+	if second_used < int(S.second_life):
+		second_used += 1
+		revive_t = 0.8; revive_hp = max_hp * 0.25; revive_kind = "second"
 		main.banner("SECONDA VITA", col, 1.0)
 		return
 	G.slowmo(0.25, 0.75)
