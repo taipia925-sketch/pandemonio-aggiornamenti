@@ -67,6 +67,7 @@ var wiz_return := "lobby"
 var lost_player: Node = null
 var lost_return := "play"
 var upd_wait := 0.0
+var upd_touch := false
 var state_t := 0.0
 var _shape_q: PhysicsShapeQueryParameters2D
 
@@ -254,6 +255,15 @@ func _physics_process(delta: float) -> void:
 		if upd_wait > 2.5:
 			upd_wait = -999.0
 			Upd.apply()
+	# Android: se si è chiusa la schermata di installazione, toccando l'avviso in basso si riapre
+	if Upd.apk_path != "" and upd_wait < 0.0 and state in ["title", "menu", "lobby", "options"] and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if not upd_touch:
+			var vs := get_viewport().get_visible_rect().size
+			if get_viewport().get_mouse_position().y > vs.y * 0.82:
+				Upd.retry_install()
+		upd_touch = true
+	else:
+		upd_touch = false
 	match state:
 		"title": _title()
 		"menu": _menu()

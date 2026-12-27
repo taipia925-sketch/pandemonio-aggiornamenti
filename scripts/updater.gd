@@ -2,6 +2,8 @@ extends Node
 ## Aggiornamento automatico: legge aggiornamento.json nel repository GitHub delle versioni, scarica lo zip in background
 ## e, quando si è nella scelta giocatori, sostituisce l'eseguibile e riavvia il gioco.
 ## Funziona da qualunque rete: basta una connessione a internet. Senza rete non fa nulla.
+## Su Android scarica la nuova APK e apre la schermata di installazione del telefono (Android chiede sempre
+## una conferma: basta toccare "Installa"). Se la si chiude, si riapre toccando l'avviso in basso.
 
 const REPO := "taipia925-sketch/pandemonio-aggiornamenti"
 const MANIFEST := "https://raw.githubusercontent.com/%s/main/aggiornamento.json"
@@ -10,6 +12,8 @@ var status := ""          # testo mostrato nel menu
 var ready_ver := ""       # versione scaricata e pronta da installare
 var zip_path := ""
 var applying := false
+var apk_path := ""        # Android: APK scaricata, pronta da installare
+var fake_android := OS.get_environment("PANDEMONIO_FAKE_ANDROID") != ""   # solo per le prove sul computer
 var http: HTTPRequest
 
 func _ready() -> void:
@@ -53,11 +57,19 @@ func _on_info(result: int, code: int, _h: PackedStringArray, body: PackedByteArr
 	var ver: String = str(j.versione).trim_prefix("v")
 	if not newer(ver, G.VERSION):
 		return
-	var url: String = str(j.get("windows" if OS.get_name() == "Windows" else "linux", ""))
+	var key := "linux"
+	if OS.get_name() == "Windows":
+		key = "windows"
+	elif OS.has_feature("android") or fake_android:
+		key = "android"
+	var url: String = str(j.get(key, ""))
 	if url == "":
 		return
-	status = "Scarico l'aggiornamento %s…" % ver
 	DirAccess.make_dir_recursive_absolute("user://update")
+	if key == "android":
+		_get_apk(url, ver)
+		return
+	status = "Scarico l'aggiornamento %s…" % ver
 	zip_path = ProjectSettings.globalize_path("user://update/update.zip")
 	http.request_completed.disconnect(_on_info)
 	http.request_completed.connect(_on_zip.bind(ver))
@@ -72,10 +84,61 @@ func _on_zip(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray,
 	ready_ver = ver
 	status = "Aggiornamento %s pronto: si installa ora" % ver
 
+# ------------------------------------------------------------------ Android
+func _apk_file(ver: String) -> String:
+	return "user://update/Pandemonio_%s.apk" % ver
+
+func _get_apk(url: String, ver: String) -> void:
+	var dest := _apk_file(ver)
+	if FileAccess.file_exists(dest) and FileAccess.get_file_as_bytes(dest).size() > 1000000:
+		_apk_ready(ver)      # già scaricata in una partita precedente
+		return
+	status = "Scarico l'aggiornamento %s…" % ver
+	http.request_completed.disconnect(_on_info)
+	http.request_completed.connect(_on_apk.bind(ver))
+	http.timeout = 900.0
+	http.download_file = ProjectSettings.globalize_path(dest + ".part")
+	http.request(url, ["User-Agent: Pandemonio-updater"])
+
+func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray, ver: String) -> void:
+	var part := _apk_file(ver) + ".part"
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(part))
+		status = ""
+		return
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(part), ProjectSettings.globalize_path(_apk_file(ver)))
+	_apk_ready(ver)
+
+func _apk_ready(ver: String) -> void:
+	apk_path = ProjectSettings.globalize_path(_apk_file(ver))
+	ready_ver = ver
+	status = "Aggiornamento %s pronto: si apre l'installazione" % ver
+
+## Apre la schermata "Installa" di Android con l'APK scaricata.
+func _install_apk() -> bool:
+	if apk_path == "" or not FileAccess.file_exists(apk_path):
+		return _fail("file scaricato non trovato")
+	var err := OK
+	if fake_android:
+		print("PROVA: aprirei l'installazione di ", apk_path, " (", FileAccess.get_file_as_bytes(apk_path).size(), " byte)")
+	else:
+		err = OS.shell_open(apk_path)
+	status = "Aggiornamento %s: tocca qui per installarlo" % ready_ver
+	if err != OK:
+		status = "Aggiornamento %s: non riesco ad aprire l'installazione (tocca per riprovare)" % ready_ver
+	return err == OK
+
+## Android: l'avviso in basso è stato toccato (l'installazione era stata chiusa).
+func retry_install() -> void:
+	if apk_path != "":
+		_install_apk()
+
 ## Chiamato dal menu quando si può riavviare senza interrompere una partita.
 func apply() -> bool:
 	if ready_ver == "" or applying:
 		return false
+	if apk_path != "":
+		return _install_apk()
 	applying = true
 	var exe := _exe()
 	var dir := exe.get_base_dir()
@@ -120,6 +183,12 @@ func _fail(why: String) -> bool:
 	return false
 
 func _cleanup_old() -> void:
+	# APK di versioni già installate (o vecchie): via
+	for f in DirAccess.get_files_at("user://update"):
+		if f.begins_with("Pandemonio_") and (f.ends_with(".apk") or f.ends_with(".part")):
+			var v := f.trim_prefix("Pandemonio_").get_slice(".apk", 0)
+			if f.ends_with(".part") or not newer(v, G.VERSION):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path("user://update/" + f))
 	var exe := _exe()
 	var old_path := exe.get_base_dir().path_join(exe.get_file().get_basename() + ".old." + exe.get_extension())
 	if FileAccess.file_exists(old_path):
