@@ -297,5 +297,47 @@ static func draw_icon(ci: CanvasItem, icon: String, c: Vector2, s: float, col: C
 			_poly(ci, [Vector2(0, -0.2), Vector2(-0.95, -0.75), Vector2(-0.6, 0.1), Vector2(0, 0.85), Vector2(0.6, 0.1), Vector2(0.95, -0.75)], c, s, Color(1, 0.45, 0.15))
 			_poly(ci, [Vector2(0, -0.1), Vector2(-0.5, -0.4), Vector2(0, 0.55), Vector2(0.5, -0.4)], c, s, Color(1, 0.85, 0.3))
 			ci.draw_circle(c + Vector2(0, -0.35) * s, s * 0.15, Color(1, 0.9, 0.5))
+		"back":
+			_poly(ci, [Vector2(0.15, -0.35), Vector2(0.95, 0), Vector2(0.15, 0.35)], c, s, col)
+			_poly(ci, [Vector2(-0.15, -0.35), Vector2(-0.95, 0), Vector2(-0.15, 0.35)], c, s, col.darkened(0.25))
+			ci.draw_circle(c, s * 0.16, Color(1, 1, 1))
+		"nails":
+			for k in 3:
+				var x := -0.55 + k * 0.55
+				_poly(ci, [Vector2(x - 0.12, -0.2), Vector2(x, 0.85), Vector2(x + 0.12, -0.2)], c, s, Color(0.88, 0.9, 0.92))
+				ci.draw_rect(Rect2(c + Vector2(x - 0.22, -0.4) * s, Vector2(0.44, 0.2) * s), col)
+		"float":
+			ci.draw_circle(c + Vector2(0, 0.1) * s, s * 0.42, col)
+			for k in 3:
+				_l(ci, Vector2(-0.4 + k * 0.4, -0.45), Vector2(-0.4 + k * 0.4, -0.9), c, s, col.lightened(0.4), lw * 0.7)
+			_poly(ci, [Vector2(-0.25, -0.55), Vector2(0, -0.85), Vector2(0.25, -0.55)], c, s, Color(1, 1, 1))
+		"grow":
+			ci.draw_circle(c + Vector2(-0.6, 0.35) * s, s * 0.14, col.darkened(0.2))
+			ci.draw_circle(c + Vector2(-0.2, 0.15) * s, s * 0.24, col.darkened(0.1))
+			ci.draw_circle(c + Vector2(0.35, -0.2) * s, s * 0.45, col)
+			ci.draw_circle(c + Vector2(0.25, -0.32) * s, s * 0.12, Color(1, 1, 1, 0.8))
+		"head":
+			ci.draw_circle(c + Vector2(0, 0.2) * s, s * 0.6, col.darkened(0.15))
+			ci.draw_arc(c + Vector2(0, -0.35) * s, s * 0.32, 0, TAU, 24, Color(1, 0.9, 0.3), lw)
+			_l(ci, Vector2(0, -0.8), Vector2(0, 0.1), c, s, Color(1, 0.9, 0.3), lw * 0.7)
+			_l(ci, Vector2(-0.45, -0.35), Vector2(0.45, -0.35), c, s, Color(1, 0.9, 0.3), lw * 0.7)
+		"stomp":
+			_poly(ci, [Vector2(-0.5, -0.9), Vector2(0.5, -0.9), Vector2(0.5, -0.2), Vector2(-0.5, -0.2)], c, s, col)
+			_poly(ci, [Vector2(-0.25, -0.1), Vector2(0, 0.25), Vector2(0.25, -0.1)], c, s, Color(1, 1, 1))
+			ci.draw_rect(Rect2(c + Vector2(-0.8, 0.45) * s, Vector2(1.6, 0.35) * s), col.darkened(0.45))
+		"cup":
+			ci.draw_rect(Rect2(c + Vector2(-0.5, -0.2) * s, Vector2(0.85, 0.85) * s), col)
+			ci.draw_arc(c + Vector2(0.45, 0.2) * s, s * 0.22, -PI / 2, PI / 2, 12, col, lw)
+			for k in 2:
+				_l(ci, Vector2(-0.25 + k * 0.35, -0.35), Vector2(-0.15 + k * 0.35, -0.8), c, s, col.lightened(0.5), lw * 0.6)
+		"calm":
+			ci.draw_circle(c, s * 0.5, col)
+			ci.draw_arc(c, s * 0.8, 0, TAU, 32, col.lightened(0.3), lw * 0.6)
+			ci.draw_circle(c, s * 0.18, Color(1, 1, 1))
+		"pandash":
+			ci.draw_circle(c + Vector2(-0.2, 0.15) * s, s * 0.45, col)
+			_l(ci, Vector2(0.15, -0.15), Vector2(0.85, -0.8), c, s, col.darkened(0.3), lw * 1.2)
+			for k in 3:
+				_l(ci, Vector2(-0.95, -0.3 + k * 0.3), Vector2(-0.7, -0.3 + k * 0.3), c, s, Color(1, 1, 1, 0.8), lw * 0.6)
 		_:
 			_star(ci, c, s * 0.8, 4, col)

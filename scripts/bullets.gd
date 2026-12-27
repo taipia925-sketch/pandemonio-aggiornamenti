@@ -30,7 +30,8 @@ func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 		"accel_k": S.accel, "wave_a": 30.0 * S.wave, "elastic_k": 1.0 + 0.2 * S.elastic,
 		"well": S.well > 0.0, "knock": S.knock, "crit": false, "shard": false, "hits": {}, "portal_cd": 0.0,
 		"pierce": cb.has("poltergeist"), "flipper": cb.has("flipper"), "storm": cb.has("tempesta"), "w": 6.0,
-		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false, "gas": S.gas, "fire": S.fire}
+		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false, "gas": S.gas, "fire": S.fire,
+		"head": S.head, "grow": S.grow, "nails": S.nails, "r0": S.br, "dmg0": dmg, "gen": 0}
 	if b.accel:
 		b.vel = vel * 0.4
 	if b.boomer > 0 or b.wave:
@@ -110,6 +111,11 @@ func shard(src: Dictionary, pos: Vector2, vel: Vector2, dmg: float) -> void:
 	b.pos = pos; b.prev = pos; b.vel = vel; b.dmg = dmg; b.r = maxf(3.0, src.r * 0.55); b.life = 0.5
 	b.trail = [pos]; b.bounces = mini(int(src.bounces), 1); b.frag = 0; b.wall_split = 0; b.well = false
 	b.explode = src.explode * 0.5; b.chain = src.chain * 0.5; b.homing = src.homing * 0.5
+	# generazione: un frammento di un frammento non fa più niente di speciale (niente catene infinite)
+	b.gen = int(src.get("gen", 0)) + 1
+	if b.gen >= 2:
+		b.explode = 0.0; b.chain = 0.0; b.nails = 0.0; b.fire = 0.0; b.gas = 0.0
+	b.grow = 0.0
 	b.small = true
 	b.shard = true; b.boomer = 0; b.wave = false; b.accel = false; b.hits = {}; b.grav = 300.0
 	b.speed = vel.length(); b.wbase = pos; b.returning = false; b.ghost = false
@@ -127,6 +133,11 @@ func step(dt: float) -> void:
 		b.life -= dt
 		b.portal_cd -= dt
 		var o: Node = b.owner
+		# Pasta Lievitata: parte piccolo (70%) e cresce fino a +90% per carta in 0,8 s
+		if b.get("grow", 0.0) > 0.0 and not b.shard:
+			var gk: float = 0.7 + minf(b.age / 0.8, 1.0) * (0.3 + 0.6 * b.grow)
+			b.r = b.r0 * gk
+			b.dmg = b.dmg0 * gk
 		# --- comportamenti
 		if b.accel and b.vel.length() < b.speed * (1.4 + 0.4 * b.accel_k):
 			b.vel *= 1.0 + 4.0 * b.accel_k * dt
@@ -296,6 +307,8 @@ func impact_wall(b: Dictionary, pos: Vector2, n: Vector2, col_obj: Object) -> vo
 	_block_hit(col_obj, b.dmg, pos, (b.vel as Vector2).normalized())
 	if b.get("simple", false):
 		return
+	if b.get("nails", 0.0) > 0.0 and not b.shard and is_instance_valid(b.owner):
+		main.gadgets.add_nail(b.owner, pos + n * 2.0, n, 22.0 + 8.0 * b.nails)
 	_effects(b, pos + n * 4.0, n, null)
 	if b.wall_split > 0:
 		var refl: Vector2 = (b.vel as Vector2).bounce(n).normalized()
@@ -309,7 +322,15 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 		b.counted = true
 	# chi è invulnerabile (appena rinato, round finito) non prende né veleno né gelo e non fa partire «quando colpisci»
 	var shielded: bool = p.invuln > 0.0 or p.safe
-	p.hurt(b.dmg, dir, o, b.col, "crit" if b.crit else "", b.knock)
+	# Oliva in Fronte: preso nella parte alta del corpo = colpo in testa
+	var kind := "crit" if b.crit else ""
+	var dmg: float = b.dmg
+	if b.get("head", 0.0) > 0.0 and pos.y < (p.center() as Vector2).y - 6.0:
+		dmg *= 1.0 + b.head
+		kind = "crit"
+		G.fx_add.ring(pos, 4.0, 34.0, Color(1, 0.92, 0.3), 0.25, 4.0, 1.0)
+		Sfx.play("crit", -2.0)
+	p.hurt(dmg, dir, o, b.col, kind, b.knock)
 	if shielded:
 		G.fx_add.ring(p.center(), 10.0, 50.0, Color(1, 1, 1), 0.2, 3.0, 0.6)
 		return
@@ -317,6 +338,10 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 		p.add_poison(b.poison, o)
 	if b.slow > 0.0:
 		p.slow_t = maxf(p.slow_t, b.slow)
+	if is_instance_valid(o) and o.combos.has("valanga") and b.get("grow", 0.0) > 0.0 and b.age >= 0.8 and p.freeze_cd <= 0.0:
+		p.freeze_t = 0.7
+		p.freeze_cd = 3.0
+		Sfx.play("freeze", -2.0)
 	if is_instance_valid(o) and o.combos.has("zero") and p.poison_t > 0.0 and p.slow_t > 0.0 and p.freeze_cd <= 0.0:
 		p.freeze_t = 0.7
 		p.freeze_cd = 3.0

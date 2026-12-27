@@ -1,6 +1,7 @@
 extends Node2D
-## Fondali piatti dei 5 mondi: una tinta unita per mondo con poche grandi forme tenui che si muovono piano.
-## Niente illustrazioni né particelle: il campo resta pulito e si vedono solo omini, colpi e terreno.
+## Fondali dei 5 mondi: l'illustrazione dipinta del mondo (forno, frigo, orto, tavola, lavello) lontana e un po'
+## attenuata, con una velatura del colore del mondo, così il terreno (contornato e più scuro) resta leggibile.
+## Davanti, poche particelle d'atmosfera lente (braci, fiocchi, polline, coriandoli, bolle).
 
 const SIZE := Vector2(1600, 900)
 var world := -1
@@ -31,7 +32,7 @@ func set_world(w: int, s: int) -> void:
 	parts.clear()
 	var r := RandomNumberGenerator.new()
 	r.seed = s
-	for i in 70:
+	for i in 40:
 		parts.append({"p": Vector2(r.randf_range(-200, 1800), r.randf_range(-100, 1000)), "s": r.randf_range(0.5, 1.5), "ph": r.randf() * TAU})
 	queue_redraw()
 	far.queue_redraw(); mid.queue_redraw(); lights.queue_redraw()
@@ -71,16 +72,17 @@ func _draw() -> void:
 	draw_rect(Rect2(-800, -600, 3200, 2100), _col(0))
 
 func _draw_far() -> void:
-	pass
+	var tx: Texture2D = Tex.bg(world)
+	var r := Rect2(Vector2(-120, -70), SIZE + Vector2(240, 140))
+	if tx != null:
+		far.draw_texture_rect(tx, r, false, Color(0.86, 0.86, 0.88))
+	# velatura del mondo e fondo un po' più scuro: il campo di gioco si stacca dal fondale
+	var c := _col(0)
+	far.draw_rect(r, Color(c.r, c.g, c.b, 0.22))
+	far.draw_rect(Rect2(r.position.x, SIZE.y * 0.55, r.size.x, SIZE.y * 0.6), Color(0, 0, 0, 0.12))
 
-## Poche grandi forme tonde appena più chiare, che scivolano lente: danno profondità senza disturbare.
 func _draw_mid() -> void:
-	var r := _rng(7)
-	var c := _col(1)
-	for k in 7:
-		var p := Vector2(r.randf_range(-100, 1700), r.randf_range(-50, 950))
-		p += Vector2(sin(t * 0.07 + k) * 60.0, cos(t * 0.05 + k * 1.7) * 40.0)
-		mid.draw_circle(p, r.randf_range(140, 340), Color(c.r, c.g, c.b, 0.55))
+	pass
 
 func _rng(k: int) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()
@@ -90,5 +92,32 @@ func _rng(k: int) -> RandomNumberGenerator:
 func _draw_lights() -> void:
 	pass
 
+## Particelle d'atmosfera del mondo: poche, lente, tenui (non devono sembrare colpi).
 func _draw_anim() -> void:
-	pass
+	for p in parts:
+		var ph: float = p.ph
+		var sc: float = p.s
+		var pos: Vector2 = p.p
+		match world:
+			0:  # braci che salgono
+				var y := fposmod(pos.y - t * 40.0 * sc, 1100.0) - 100.0
+				var x := pos.x + sin(t * 1.3 + ph) * 18.0
+				anim.draw_circle(Vector2(x, y), 3.0 * sc, Color(1.0, 0.6, 0.2, 0.8))
+			1:  # fiocchi che scendono
+				var y1 := fposmod(pos.y + t * 30.0 * sc, 1100.0) - 100.0
+				var x1 := pos.x + sin(t * 0.8 + ph) * 30.0
+				anim.draw_circle(Vector2(x1, y1), 3.5 * sc, Color(1, 1, 1, 0.9))
+			2:  # polline che fluttua
+				var q := pos + Vector2(sin(t * 0.4 + ph) * 50.0, cos(t * 0.5 + ph) * 30.0)
+				anim.draw_circle(q, 2.5 * sc, Color(1.0, 0.95, 0.55, 0.85))
+			3:  # coriandoli che cadono girando
+				var y3 := fposmod(pos.y + t * 45.0 * sc, 1100.0) - 100.0
+				var x3 := pos.x + sin(t + ph) * 20.0
+				var cc: Color = [Color(1, 0.4, 0.5), Color(1, 0.85, 0.3), Color(0.4, 0.7, 1), Color(0.5, 0.9, 0.5)][int(ph * 10.0) % 4]
+				anim.draw_set_transform(Vector2(x3, y3), t * 3.0 + ph)
+				anim.draw_rect(Rect2(-4 * sc, -2, 8 * sc, 4), cc)
+				anim.draw_set_transform(Vector2.ZERO, 0.0)
+			4:  # bolle che salgono
+				var y4 := fposmod(pos.y - t * 35.0 * sc, 1100.0) - 100.0
+				var x4 := pos.x + sin(t * 1.1 + ph) * 12.0
+				anim.draw_arc(Vector2(x4, y4), 6.0 * sc, 0, TAU, 16, Color(1, 1, 1, 0.8), 2.0)

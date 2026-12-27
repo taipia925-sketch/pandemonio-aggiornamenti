@@ -35,6 +35,12 @@ var anchor_x := -1.0
 var last_mvx := 0.0
 var back_dir := 0.0
 var jump_cd := 0.0          # pausa minima tra due salti: niente saltelli a raffica
+var hunt_t := 0.0           # l'avversario si nasconde da un po': si va a stanarlo
+var prog_pos := Vector2.ZERO
+var prog_t := 0.0           # da quanto non fa progressi verso la meta
+var wander_t := 0.0
+var wander_x := -1.0
+var calm_wait := 0.0
 
 ## C'è terreno sotto questo punto entro "depth"?
 func _ground(from: Vector2, depth: float) -> bool:
@@ -103,9 +109,13 @@ func think(p: Node, dt: float) -> Dictionary:
 		goal = W.safe_point()
 	elif tgt != null:
 		var tc: Vector2 = tgt.center()
-		# la vista va e viene a ogni salto: si insegue solo se l'avversario resta nascosto per un po'
-		nolos_t = 0.0 if los else nolos_t + dt
-		if los or nolos_t < 0.6:
+		# la vista va e viene a ogni salto: si conta quanto a lungo l'avversario resta nascosto (non si azzera a ogni
+		# sbirciata), e dopo un po' si va a stanarlo invece di aspettare a distanza
+		nolos_t = maxf(0.0, nolos_t - dt * 1.5) if los else nolos_t + dt
+		hunt_t -= dt
+		if nolos_t > 1.2 and hunt_t <= 0.0:
+			hunt_t = 2.5
+		if hunt_t <= 0.0 and (los or nolos_t < 0.6):
 			if absf(me.x - tc.x) > 70.0:
 				keep_side = signf(me.x - tc.x)
 			var side := keep_side
@@ -118,11 +128,34 @@ func think(p: Node, dt: float) -> Dictionary:
 				anchor_x = tc.x + side * want_dist
 			elif anchor_x < 0.0 or strafe_new:
 				anchor_x = me.x + strafe
+			# mai schiacciarsi in un angolo: se la distanza giusta finisce contro il bordo, si cambia lato
+			if anchor_x < 110.0 or anchor_x > W.SIZE.x - 110.0:
+				keep_side = -side
+				anchor_x = tc.x - side * want_dist * 0.7
 			goal = Vector2(anchor_x, me.y)
 			if tc.y < me.y - 200.0:
 				goal.y = tc.y
 		else:
 			goal = tc
+	goal = _route(p, me, goal, on_floor)
+	# un pericolo sta per colpire qui (pressa, fuoco, stalattite): ci si sposta dal lato libero
+	if W.hazard_at(me):
+		for dd in [150.0, -150.0, 260.0, -260.0]:
+			if not W.hazard_at(me + Vector2(dd, 0)) and _ground(p.global_position + Vector2(dd, -10), 200.0):
+				goal = Vector2(me.x + dd, me.y)
+				break
+	# niente progressi per 3 s con la meta lontana: si prova un'altra strada
+	if me.distance_to(prog_pos) > 50.0:
+		prog_pos = me; prog_t = 0.0
+	else:
+		prog_t += dt
+	if prog_t > 3.0 and me.distance_to(goal) > 160.0:
+		prog_t = 0.0
+		wander_t = 1.6
+		wander_x = clampf(me.x + (1.0 if randf() < 0.5 else -1.0) * randf_range(180.0, 360.0), 80.0, W.SIZE.x - 80.0)
+	wander_t -= dt
+	if wander_t > 0.0:
+		goal = Vector2(wander_x, me.y - 60.0)
 	goal.x = clampf(goal.x, 60.0, W.SIZE.x - 60.0)
 	var dx := goal.x - me.x
 	# margine: arrivata si ferma, e riparte solo se il punto si allontana davvero (niente zig-zag sul posto)
@@ -162,6 +195,14 @@ func think(p: Node, dt: float) -> Dictionary:
 			back_dir = -mv.x
 			back_t = randf_range(0.45, 0.8)
 			mv.x = back_dir
+	if mv.x != 0.0 and on_floor and not W.hazard_at(me) and W.hazard_at(me + Vector2(mv.x * 70.0, 0)):
+		mv.x = 0.0
+	# Camomilla: fermarsi un attimo prima del colpo caricato
+	calm_wait -= dt
+	if p.S.calm > 0.0 and on_floor and los and dist > 260.0 and p.ammo > 0 and calm_wait <= 0.0 and randf() < 0.02:
+		calm_wait = 0.7
+	if calm_wait > 0.0 and calm_wait < 0.7 and not danger:
+		mv.x = 0.0
 	if mv.x != 0.0:
 		last_mvx = mv.x
 	# --- salti
@@ -237,6 +278,16 @@ func think(p: Node, dt: float) -> Dictionary:
 		if p.S.bgrav > 0.0 and p.S.laser <= 0.0:
 			drop = 0.5 * p.S.bgrav * tt * tt * W.grav_mul
 			pred.y -= drop
+		# un barile esplosivo accanto al nemico (e lontano da sé): si spara al barile
+		for o in W.barrels:
+			if o.alive and (o.rect as Rect2).get_center().distance_to(tc2) < 110.0 and (o.rect as Rect2).get_center().distance_to(me) > 170.0:
+				var bcen: Vector2 = (o.rect as Rect2).get_center()
+				var qb := PhysicsRayQueryParameters2D.create(p.muzzle(), bcen, 1)
+				qb.exclude = [o.body.get_rid()]
+				if G.space.intersect_ray(qb).is_empty():
+					pred = bcen - Vector2(0, drop)
+					los = true
+				break
 		var desired: Vector2 = (pred - p.muzzle()).normalized()
 		var err: float = L.err * (sin(t * 1.7 + noise_ph) + 0.5 * sin(t * 4.3 + noise_ph * 2.0))
 		desired = desired.rotated(err)
@@ -316,7 +367,12 @@ func think(p: Node, dt: float) -> Dictionary:
 	if p.S.dash_blade > 0.0 and tgt != null and dist < 300.0 and p.dash_cd <= 0.0 and randf() < 0.08:
 		btn.dash = true
 		mv = (tgt.center() - me).normalized()
-	# --- tasti appena premuti
+	# Espresso Ricarica: a caricatore vuoto si scatta verso la meta (lo scatto ricarica)
+	if p.S.dash_reload > 0.0 and p.ammo == 0 and p.dash_cd <= 0.0 and randf() < 0.3:
+		btn.dash = true
+		mv = Vector2(signf(goal.x - me.x) if absf(goal.x - me.x) > 10.0 else p.facing, -0.2).normalized()
+	# Molle di Gelatina: se il nemico è sotto, ci si piazza sopra di lui per cadergli in testa
+		# --- tasti appena premuti
 	var press := {}
 	for k in ["jump", "shoot", "parry", "dash", "reload"]:
 		press[k] = btn.get(k, false) and not prev.get(k, false)
@@ -324,6 +380,42 @@ func think(p: Node, dt: float) -> Dictionary:
 	return {"btn": btn, "press": press, "move": mv, "aim": aimv, "aim_on": true}
 
 ## Il colpo ad arco arriva davvero? Si segue la parabola a pezzi: se sbatte su una piattaforma, non si spara.
+## Come arrivare alla meta: se è molto più in alto si usa un trampolino o una colonna di bolle vicini,
+## se è lontana e un portale ci porta più vicino si passa dal portale.
+func _route(p: Node, me: Vector2, goal: Vector2, on_floor: bool) -> Vector2:
+	var W: Node = main.world
+	var feet: Vector2 = p.global_position + Vector2(0, 14)
+	if p.S.stomp > 0.0:
+		var tg: Node = main.nearest_enemy(p)
+		if tg != null and (tg.center() as Vector2).y > me.y + 60.0 and absf((tg.center() as Vector2).x - me.x) < 200.0:
+			return Vector2(tg.center().x, goal.y)
+	if goal.y < me.y - 140.0 and on_floor:
+		var best := Vector2.INF
+		var bd := 340.0
+		for f in W.feats:
+			var at := Vector2.INF
+			if f.k == "pad" and absf((f.pos as Vector2).y - feet.y) < 40.0:
+				at = f.pos
+			elif f.k == "bubbles" and absf((f.rect as Rect2).end.y - feet.y) < 60.0:
+				at = Vector2((f.rect as Rect2).get_center().x, feet.y)
+			if at != Vector2.INF and absf(at.x - me.x) < bd:
+				bd = absf(at.x - me.x); best = at
+		if best != Vector2.INF:
+			return Vector2(best.x, me.y)
+	var dg := me.distance_to(goal)
+	if dg > 300.0:
+		for f in W.feats:
+			if f.k != "portal":
+				continue
+			var mouths := [[f.a, f.b]]
+			if not f.one:
+				mouths.append([f.b, f.a])
+			for mm in mouths:
+				var mi: Vector2 = mm[0]; var mo: Vector2 = mm[1]
+				if me.distance_to(mi) < 320.0 and absf(mi.y - me.y) < 90.0 and mo.distance_to(goal) + me.distance_to(mi) * 0.5 < dg - 120.0:
+					return mi
+	return goal
+
 func _arc_clear(p: Node, dir: Vector2, sp: float, tt: float, drop: float) -> bool:
 	if drop < 6.0:
 		return true
@@ -339,13 +431,13 @@ func _arc_clear(p: Node, dir: Vector2, sp: float, tt: float, drop: float) -> boo
 		a = b
 	return true
 
-## La CPU sceglie una carta: preferisce le più rare, con un po' di gusto personale.
+## La CPU sceglie una carta: un po' a gusto, ma cerca le combo e le carte che si legano a quelle che ha.
 static func pick(offer: Array, Cards, owned: Array = []) -> int:
 	var best := 0
 	var bs := -1.0
 	for i in offer.size():
 		var c: Array = Cards.by_id(offer[i])
-		var sc: float = c[2] * 10.0 + randf() * 6.0
+		var sc: float = randf() * 10.0
 		# le combinazioni con le carte che ha già valgono quanto una rarità in più
 		for sline in Cards.synergies(offer[i], owned):
 			sc += 14.0 if String(sline).begins_with("COMBO") else 8.0

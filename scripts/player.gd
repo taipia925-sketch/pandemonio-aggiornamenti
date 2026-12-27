@@ -95,6 +95,10 @@ var second_used := 0       # quante seconde vite usate in questo round (le carte
 var spike_cd := 0.0
 var ghost_n := 0
 var hurt_trig_cd := 0.0
+var crust_n := 0          # Crosta di Pane: colpi che non fanno niente in questo duello
+var crust_t := 0.0
+var still_t := 0.0        # Camomilla: da quanto sei fermo
+var stomp_cd := 0.0
 var hit_trig_cd := {}
 var t_alive := 0.0
 var safe := false                 # round già vinto: nessuno ti può più toccare
@@ -150,7 +154,14 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	cap.height = 38.0 * K
 	cs.shape = cap
 	add_child(cs)
-	# niente contorno colorato: il personaggio si vede pulito, il giocatore si riconosce dal nome e dalla barra
+	# contorno scuro sottile da cartone animato (non colorato): sui fondali dipinti il personaggio si stacca sempre
+	outline = Node2D.new()
+	outline.show_behind_parent = true
+	var mat := ShaderMaterial.new()
+	mat.shader = OUTLINE_SHADER
+	outline.material = mat
+	outline.draw.connect(_draw_outline)
+	add_child(outline)
 	apply_cards([])
 
 func apply_cards(ids: Array) -> void:
@@ -185,6 +196,7 @@ func spawn_at(p: Vector2) -> void:
 	ammo = int(S.mag); reload_t = 0.0; fire_cd = 0.0; parry_t = 0.0; parry_cd = 0.0; dash_t = 0.0; dash_cd = 0.0
 	poison_t = 0.0; slow_t = 0.0; freeze_t = 0.0; adren_t = 0.0; since_hurt = 99.0; breath = 3.0
 	burst_q = 0; counter_shots = 0; jet_fuel = S.jetpack; drop_t = 0.0
+	crust_n = int(S.crust); crust_t = 0.0; still_t = 0.0; stomp_cd = 0.0
 	collision_mask = 1 | 4
 	invuln = 1.0
 	sq = Vector2(0.6, 1.5); sqv = Vector2.ZERO
@@ -212,6 +224,14 @@ func is_live() -> bool:
 
 const EMPTY_STATE := {"btn": {}, "press": {}, "move": Vector2.ZERO, "aim": Vector2.RIGHT, "aim_on": false}
 
+var next_state := {}
+
+## Legge i comandi (tasti o CPU) prima che qualcuno si muova: così nessuno decide vedendo l'altro già spostato.
+func read_input(dt: float) -> void:
+	if not alive:
+		return
+	next_state = ai.think(self, dt) if ai != null else Pads.get_state(dev)
+
 func step(dt: float) -> void:
 	if not alive:
 		if revive_t > 0.0:
@@ -220,7 +240,10 @@ func step(dt: float) -> void:
 				_revive()
 		return
 	var s: Dictionary
-	if ai != null:
+	if not next_state.is_empty():
+		s = next_state
+		next_state = {}
+	elif ai != null:
 		s = ai.think(self, dt)
 	else:
 		s = Pads.get_state(dev)
@@ -394,6 +417,11 @@ func step(dt: float) -> void:
 		Sfx.play("parry", -4.0)
 		mood = "angry"; mood_t = 0.35
 		sq = Vector2(1.15, 0.9)
+		if S.parry_dash > 0.0:
+			# Padella Volante: la parata ti lancia dove miri
+			velocity = aim * (620.0 + 160.0 * (S.parry_dash - 1.0))
+			jumping = false
+			G.fx.dust(global_position + Vector2(0, FEET), 5, -aim.x * 200.0)
 		trigger("parry")
 
 	# --- ricarica e sparo
@@ -448,6 +476,37 @@ func step(dt: float) -> void:
 				var o := c.get_collider()
 				if o is CollisionObject2D and (o as CollisionObject2D).collision_layer == 4:
 					on_plat = true
+	# Molle di Gelatina: cadere sulla testa di un nemico
+	stomp_cd -= dt
+	if S.stomp > 0.0 and vy_before > 150.0 and stomp_cd <= 0.0:
+		var feet := global_position + Vector2(0, FEET)
+		for q in main.players:
+			if q == self or not q.alive or q.untouchable(self):
+				continue
+			var top: Vector2 = q.center() + Vector2(0, -16.0 * K)
+			if absf(feet.x - top.x) < 22.0 and feet.y > top.y - 14.0 and feet.y < q.center().y + 4.0:
+				q.hurt(S.stomp, Vector2.DOWN, self, col, "", 0.5)
+				if combos.has("pogo"):
+					main.gadgets.explosion(feet + Vector2(0, 10), 95.0, 35.0, self, col, 0.0, true)
+				velocity.y = -S.jump_v * 0.85
+				air_jumps = int(S.air_jumps)
+				stomp_cd = 0.35
+				sq = Vector2(1.4, 0.7)
+				G.fx_add.ring(feet, 6.0, 50.0, col, 0.25, 5.0, 0.9)
+				Sfx.play("boing", -2.0)
+				break
+	# Camomilla: fermo a terra = colpo caricato
+	if on_floor and absf(velocity.x) < 25.0:
+		still_t += dt
+	else:
+		still_t = 0.0
+	# Castello di Panettone: la crosta si riforma
+	if combos.has("fortezza") and crust_n < int(S.crust):
+		crust_t += dt
+		if crust_t >= 6.0:
+			crust_t = 0.0
+			crust_n += 1
+			G.fx_add.ring(center(), 50.0, 20.0, Color(0.95, 0.75, 0.4), 0.3, 5.0, 0.8)
 	if on_floor and not was_floor and vy_before > 250.0:
 		var f := clampf(vy_before / 1500.0, 0.2, 1.0)
 		sq = Vector2(1.0 + 0.45 * f, 1.0 - 0.38 * f)
@@ -512,6 +571,10 @@ func _dash(mv: Vector2) -> void:
 	dash_hit = {}
 	Pads.rumble(dev, 0.3, 0.0, 0.08)
 	mood = "angry"; mood_t = 0.3
+	if S.dash_reload > 0.0 and ammo < int(S.mag):
+		ammo = int(S.mag); reload_t = 0.0
+		Sfx.play("reload_in", -3.0)
+		G.fx_add.ring(center(), 8.0, 36.0, col.lightened(0.4), 0.2, 3.0, 0.8)
 	if S.blink > 0.0:
 		_blink(dash_dir * S.blink)
 		return
@@ -550,8 +613,10 @@ func _blink(off: Vector2) -> void:
 	G.fx_add.ring(center(), 10.0, 70.0, col, 0.3, 4.0, 0.9)
 	G.fx_add.flash(center(), 60.0, Color(col.r, col.g, col.b, 0.8), 0.08)
 
+## Da dove parte il colpo: stessa distanza dal centro per tutti i personaggi (sono solo estetici:
+## prima la bocca dell'arma dipendeva dalla larghezza del disegno, e i cibi larghi sparavano "più avanti").
 func muzzle() -> Vector2:
-	return hand_pos() + aim * ((19.0 - recoil * 5.0) * RS)
+	return center() + Vector2(0, 1) + aim * (23.0 * RS + 3.0 + (19.0 - recoil * 5.0) * RS)
 
 func hand_pos() -> Vector2:
 	# la mano sta appena fuori dal corpo del personaggio (che ha larghezze diverse)
@@ -607,6 +672,12 @@ func _shoot_once(extra: bool) -> void:
 	var crit = randf() < S.crit
 	if crit:
 		dmg *= 2.0
+	var calm_v := 1.0
+	if S.calm > 0.0 and still_t >= 0.5 and not extra:
+		dmg *= 1.0 + 0.6 * S.calm
+		calm_v = 1.3
+		still_t = 0.0
+		G.fx_add.ring(m, 4.0, 30.0, Color(0.7, 1.0, 0.75), 0.2, 3.0, 0.9)
 	var n := int(S.pellets)
 	st_shots += n
 	for i in n:
@@ -622,12 +693,18 @@ func _shoot_once(extra: bool) -> void:
 			bd.w = 7.0 if not big else 12.0
 			main.gadgets.beam(self, m, dir, dmg, 1 + int(S.bounces), bd)
 		else:
-			var bv: float = S.bullet_v * (1.35 if big else 1.0)
+			var bv: float = S.bullet_v * (1.35 if big else 1.0) * calm_v
 			var b: Dictionary = main.bullets.fire(self, m, dir * bv * randf_range(0.96, 1.04) + velocity * 0.12, dmg)
 			b.crit = crit
 			b.small = n > 1 or S.fire_cd < 0.12      # pallini e mitragliatrice: effetti d'impatto più piccoli
 			if big:
 				b.r *= 1.6
+	# Doppia Fetta: un colpo parte anche all'indietro (60% del danno)
+	if S.back > 0.0 and S.laser <= 0.0:
+		var nb := int(S.back)
+		for j in nb:
+			var bdir := (-aim).rotated((j - (nb - 1) * 0.5) * 0.18)
+			main.bullets.fire(self, center() + bdir * 14.0, bdir * S.bullet_v * 0.9, dmg * 0.6)
 	recoil = 1.0
 	G.fx_add.muzzle(m, aim, col)
 	if not extra or randf() < 0.5:
@@ -661,9 +738,10 @@ func try_parry(b: Dictionary) -> bool:
 		b.perfect = true
 		main.bullets.add_payload(b, self)
 		st_perfect += 1
-		G.fx_add.ring(center(), 30.0, 170.0, Color(1, 1, 1), 0.45, 8.0, 0.9)
-		G.fx_add.ring(center(), 20.0, 110.0, col, 0.35, 5.0, 0.8)
-		G.fx_add.flash(center(), 120.0, Color(1, 1, 1, 0.8), 0.12)
+		# parata perfetta: un anello bianco netto e uno del colore del giocatore, più contenuti
+		G.fx_add.ring(center(), 24.0, 96.0, Color(1, 1, 1), 0.3, 6.0, 0.95)
+		G.fx_add.ring(center(), 16.0, 70.0, col, 0.28, 4.0, 0.8)
+		G.fx_add.flash(center(), 70.0, Color(1, 1, 1, 0.8), 0.1)
 		Sfx.play("perfect", 0.0, 1.0, 0.02)
 		Pads.rumble(dev, 0.6, 0.6, 0.2)
 		mood = "happy"; mood_t = 0.6
@@ -704,6 +782,16 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 	# Scatto Fantasma: durante lo scatto nessun attacco ti tocca (esplosioni, fulmini e lame comprese)
 	if dash_t > 0.0 and S.dash_ghost > 0.0 and from != null:
 		return
+	# Crosta di Pane: il primo colpo (non il danno continuo) si rompe sulla crosta
+	if crust_n > 0 and dmg >= 5.0:
+		crust_n -= 1
+		crust_t = 0.0
+		G.fx_add.ring(center(), 18.0, 64.0, Color(0.95, 0.75, 0.4), 0.3, 7.0, 0.95)
+		G.fx_add.spark(center(), dir, 12, Color(0.85, 0.6, 0.3), 600.0, 1.2)
+		Sfx.play("reflect", -1.0, 0.7)
+		velocity += dir * 160.0 * S.kb_resist
+		sq = Vector2(1.15, 0.9)
+		return
 	dmg *= 1.0 - S.armor
 	var real := minf(dmg, maxf(hp, 0.0))
 	hp -= dmg
@@ -721,9 +809,10 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 	var pos := center()
 	# niente fermo immagine: il gioco non si ferma mai (i tasti premuti in quell'istante andavano persi)
 	G.cam.kick(dir, clampf(0.12 + dmg * 0.004, 0.12, 0.38))
-	G.fx_add.flash(pos, 70.0, Color(1, 1, 1, 0.9), 0.08)
-	G.fx_add.spark(pos, dir, 14, bcol, 900.0, 0.7)
-	G.fx.shards(pos, dir, 6, col)
+	# colpo subito: lampo piccolo, scintille nella direzione del colpo, pochi pezzetti del colore del cibo colpito
+	G.fx_add.flash(pos, 44.0, Color(1, 1, 1, 0.85), 0.07)
+	G.fx_add.spark(pos, dir, 10, bcol, 800.0, 0.6)
+	G.fx.shards(pos, dir, 3, Robot.TONE.get(Robot.norm(shape), col))
 	G.fx.number(pos + Vector2(0, -50), int(round(dmg)), Color(1, 0.95, 0.35) if kind == "crit" else bcol, dmg > 25.0 or kind == "crit")
 	Sfx.play("hit", 0.0)
 	if kind == "crit":
@@ -787,7 +876,7 @@ func trigger(ev: String, ctx: Dictionary = {}) -> void:
 		"reload":
 			var nm := int(S.mines)
 			for i in nm:
-				G2.add_mine(self, global_position + Vector2((i - (nm - 1) * 0.5) * 34.0, 12), combos.has("campo"))
+				G2.add_mine(self, global_position + Vector2((i - (nm - 1) * 0.5) * 34.0, 12), false)
 			var ng2 := int(S.grenade)
 			for i in ng2:
 				var spread := (i - (ng2 - 1) * 0.5) * 0.25
@@ -1030,7 +1119,7 @@ func _process(_d: float) -> void:
 
 const RS := 0.88 * K                                 # il robot è disegnato un po' più grande della capsula
 const R_AT := Vector2(0, FEET - 32.0 * RS)       # i piedi restano a terra
-const OUTLINE_W := 2.6
+const OUTLINE_W := 2.2
 const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
 var outline: Node2D
 var robot_opts := {}
@@ -1039,7 +1128,8 @@ func _draw_outline() -> void:
 	if not alive or robot_opts.is_empty():
 		return
 	var mat := outline.material as ShaderMaterial
-	mat.set_shader_parameter("col", Color(1, 1, 1) if hurt_t > 0.0 else col.lightened(0.15))
+	var oa: float = robot_opts.get("a", 1.0)
+	mat.set_shader_parameter("col", Color(1, 1, 1, oa) if hurt_t > 0.0 else Color(0.06, 0.04, 0.05, 0.9 * oa))
 	for k in 8:
 		var d := Vector2.from_angle(k * TAU / 8.0) * OUTLINE_W
 		Robot.draw(outline, R_AT + d, RS, robot_opts)

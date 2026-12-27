@@ -316,9 +316,20 @@ func _physics_process(delta: float) -> void:
 	cam.update_cam(delta, pts if state in ["play", "countdown", "round_end", "pause"] else [], Maps.SIZE, view)
 	bg.update_parallax(cam.position)
 
+var sim_flip := false
+
 func _sim(dt: float) -> void:
+	# prima tutti leggono i comandi, poi tutti si muovono; e l'ordine si alterna a ogni fotogramma,
+	# così il primo giocatore dell'elenco non ha né svantaggi né vantaggi
 	for p in players:
-		p.step(dt)
+		p.read_input(dt)
+	sim_flip = not sim_flip
+	if sim_flip:
+		for i in range(players.size() - 1, -1, -1):
+			players[i].step(dt)
+	else:
+		for p in players:
+			p.step(dt)
 	_separate()
 	_unstick()
 	if mode == "training" or state == "lobby":
@@ -907,6 +918,8 @@ func _pick_map() -> Dictionary:
 	return Maps.build(w, idx)
 
 func next_round(force_map: Dictionary = {}) -> void:
+	# i titoli del round precedente non devono sovrapporsi a quello nuovo (restano solo le ricette scoperte)
+	banners = banners.filter(func(b): return b.get("combo", false))
 	if round_won:
 		round_n += 1
 		duel_n = 1
@@ -971,7 +984,7 @@ func _next_pick() -> void:
 	var lead := 0
 	for p in players: lead = maxi(lead, p.score)
 	var comeback := clampf(float(lead - pick_p.score) / maxf(1.0, conf.rounds), 0.0, 1.0)
-	offer = Cards.offer(rng, pick_p.cards, 5, comeback)
+	offer = Cards.offer(rng, pick_p.cards, 5, comeback, lead - pick_p.score)
 	pick_sel = 2
 	pick_t = 0.0
 	pick_done = -1.0
@@ -1019,8 +1032,21 @@ func _choose() -> void:
 		Sfx.play("perfect", -4.0)
 	for cb in fresh:
 		var info: Array = Cards.combo_info(cb)
-		banner("COMBO SEGRETA: " + String(info[1]).to_upper(), Color(1, 0.85, 0.3), 2.4, info[4])
+		# il ricettario ricorda le combo già scoperte: la prima volta in assoluto è una festa
+		var book: Array = String(G.settings.get("ricettario", "")).split(",", false)
+		var first: bool = not book.has(cb)
+		if first:
+			book.append(cb)
+			G.settings.ricettario = ",".join(book)
+			G.save_settings()
+		var head := ("NUOVA RICETTA SEGRETA! " if first else "COMBO SEGRETA: ") + String(info[1]).to_upper()
+		banner(head, Color(1, 0.85, 0.3), 3.2 if first else 2.4, "%s + %s  →  %s   (%d/%d)" % [Cards._name(info[2]), Cards._name(info[3]), info[4], book.size(), Cards.COMBOS.size()])
 		Sfx.play("combo", 0.0)
+		if first:
+			Sfx.play("perfect", -2.0)
+		if not banners.is_empty():
+			banners[-1].combo = true
+			banners[-1].first = first
 		G.dbg.combos_seen[cb] = true
 
 func _match_end() -> void:

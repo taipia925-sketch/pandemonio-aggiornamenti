@@ -244,12 +244,31 @@ func _banners(S: Vector2) -> void:
 		var w: float = G.font_title.get_string_size(b.t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		if w > S.x - 120:
 			fs = int(fs * (S.x - 120) / w)
+		if b.get("combo", false):
+			# combo scoperta: raggi dorati che girano e stelline che volano via
+			var cc := Vector2(S.x / 2, y - fs * 0.3)
+			var nr := 18
+			for r in nr:
+				var ang := age * 0.6 + r * TAU / nr
+				var l1 := 900.0 * minf(1.0, age * 3.0)
+				draw_colored_polygon(PackedVector2Array([cc, cc + Vector2.from_angle(ang - 0.06) * l1, cc + Vector2.from_angle(ang + 0.06) * l1]), Color(1, 0.85, 0.3, (0.16 if b.get("first", false) else 0.09) * a))
+			for st in 14:
+				var sa := st * 2.4
+				var sd := 120.0 + age * (260.0 + st * 25.0)
+				var sp := cc + Vector2.from_angle(sa) * Vector2(sd * 1.6, sd * 0.55)
+				_star_at(sp, 9.0 + (st % 3) * 4.0, Color(1, 0.95, 0.55, a * clampf(1.6 - age * 0.6, 0.0, 1.0)))
 		draw_rect(Rect2(Vector2(0, y - fs * 0.95), Vector2(S.x, fs * 1.25 + (44 if b.sub != "" else 0))), Color(0.14, 0.06, 0.04, 0.45 * a))
 		txt(b.t, Vector2(S.x / 2, y), fs, c, HORIZONTAL_ALIGNMENT_CENTER, true, 12)
 		if b.sub != "":
 			txt(b.sub, Vector2(S.x / 2, y + 48), 30, Color(1, 1, 1, 0.9 * a), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
 		y += fs * 1.3 + 60
 		var _u := k
+
+func _star_at(c: Vector2, r: float, col: Color) -> void:
+	var pp := PackedVector2Array()
+	for i in 10:
+		pp.append(c + Vector2.from_angle(-PI / 2 + i * PI / 5) * (r if i % 2 == 0 else r * 0.45))
+	draw_colored_polygon(pp, col)
 
 # ------------------------------------------------------------------ titolo e menu
 
@@ -665,6 +684,9 @@ func _cards(S: Vector2) -> void:
 			var tx: Texture2D = Tex.card(owned[k])
 			if tx != null:
 				draw_texture_rect(tx, rr, false)
+			else:
+				draw_rect(rr, Cards.RARITY_COLORS[c[2]].darkened(0.45))
+				Art.draw_icon(self, c[3], rr.get_center(), 20.0, Color(1, 0.97, 0.9))
 			draw_rect(rr, Cards.RARITY_COLORS[c[2]], false, 3.0)
 	# suggerimento combo: se la carta evidenziata completa una combo, una scintilla
 	if main.pick_done < 0.0 and main.offer.size() > 0:
@@ -730,10 +752,10 @@ func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 	if not show_cards:
 		return
 	var x := x0
-	var y := r.position.y + 60
+	var y := r.position.y + 58
 	var grp := group_cards(p.cards)
 	var n: int = grp.size()
-	var cs := 30.0
+	var cs := 38.0
 	var max_n := int(w / (cs + 4))
 	var shown := grp
 	if n > max_n:
@@ -743,10 +765,13 @@ func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 		var c2: Array = Cards.by_id(g[0])
 		var rr := Rect2(Vector2(x, y), Vector2(cs, cs))
 		var tx: Texture2D = Tex.card(g[0])
+		var rcol: Color = Cards.RARITY_COLORS[c2[2]]
 		if tx != null:
 			draw_texture_rect(tx, rr, false)
-		var rcol: Color = Cards.RARITY_COLORS[c2[2]]
-		draw_rect(rr, rcol, false, 2.0)
+		else:
+			draw_rect(rr, rcol.darkened(0.45))
+			Art.draw_icon(self, c2[3], rr.get_center(), cs * 0.36, Color(1, 0.97, 0.9))
+		draw_rect(rr, rcol, false, 3.0)
 		if g[1] > 1:
 			txt("x%d" % g[1], rr.end + Vector2(2, 0), 15, Color(1, 0.9, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, true, 4)
 		x += cs + 4

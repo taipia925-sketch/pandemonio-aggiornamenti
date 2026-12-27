@@ -1,6 +1,6 @@
 extends RefCounted
 ## Le 10 arene: 5 mondi × 2, ognuna progettata a mano attorno a un'idea di gioco (tools/arene.py).
-## Ogni mappa è simmetrica, così nessun lato è avvantaggiato.
+## Alcune sono simmetriche, altre no: lati diversi ma con vantaggi e rischi bilanciati (vedi tools/arene.py).
 
 const SIZE := Vector2(1120, 600)
 const FLOOR := 520.0
@@ -39,24 +39,24 @@ const BOX := 56.0
 ## Generato da tools/arene.py: [nome, idea, elementi] per mondo. Vedi lì la legenda.
 const ARENE := [
 	[
-		["Pizza al Taglio", "aperta: due basi basse, il tavolo al centro col barile da far saltare, ripari che si rompono", [["s", 1, 12, 8, 3], ["c", 9, 8, 1], ["s", 3, 7, 4, 1], ["c", 4, 4, 1], ["s", 0, 4, 2, 1], ["k", 8, 10, 1, 2], ["b", 3, 12], ["bombc", 9], ["sp", 3, 12, 4, 7]]],
-		["Batticarne", "stretta: un corridoio lungo con due presse che battono, ponti sopra e rifugi ai lati", [["c", 12, 26, 3], ["s", 2, 8, 5, 1], ["c", 6, 5, 1], ["s", 5, 4, 3, 1], ["s", 0, 9, 1, 3], ["kc", 10, 1, 2], ["crush", 10], ["b", 4, 12], ["sp", 2, 12, 3, 8]]],
+		["Bocca del Forno", "asimmetrica: a sinistra il pavimento lungo e aperto, a destra il piano di cottura più alto con i getti di fuoco; in mezzo la brace, attraversata da una pala che crolla; la pala appesa in alto domina il centro", [["S", 0, 12, 11, 3], ["S", 15, 10, 13, 5], ["VENT", 19.5, 10, 0], ["VENT", 24, 10, 3.5], ["CRM", 11, 12, 4], ["S", 10, 6.5, 6, 0.5], ["S", 1, 7, 5, 0.5], ["S", 22, 5, 5, 0.5], ["K", 17, 8, 1, 2], ["BOMB", 8, 12], ["B", 3, 12], ["SP4", 1, 12, 26, 10, 6, 12, 21, 10]]],
+		["Pressa della Pasta", "simmetrica e stretta: corridoio lungo dove le due presse battono proprio dove ci si scontra; passerelle sopra e un trampolino negli angoli per salire in alto", [["c", 12, 26, 3], ["s", 0, 9, 1, 3], ["s", 3, 8, 5, 0.5], ["c", 4.5, 5, 0.5], ["s", 1, 4, 4, 0.5], ["kc", 10.5, 1, 1.5], ["crush", 9.5], ["pad", 1, 12, 1150], ["b", 6, 12], ["sp", 3, 12, 5, 8]]],
 	],
 	[
-		["Ripiani", "verticale: tre ripiani con i buchi sfalsati; i ponti di ghiaccio sui buchi crollano se ci si ferma", [["s", 1, 12, 9, 1], ["crmc", 12, 8], ["s", 0, 8, 5, 1], ["c", 8, 10, 1], ["crm", 5, 8, 4], ["s", 3, 4, 6, 1], ["b", 3, 12], ["b", 11, 8], ["sp", 3, 12, 1, 8]]],
-		["Freezer", "aperta con pericoli: pavimento di ghiaccio sul vuoto al centro, stalattiti, trampolini verso l'alto", [["s", 0, 12, 10, 3], ["crmc", 12, 8], ["c", 2, 22, 1], ["s", 2, 8, 5, 1], ["c", 7, 4, 1], ["k", 8, 10, 1, 2], ["ice", 9.5], ["icec"], ["pad", 1, 12, 1150], ["sp", 3, 12, 3, 8]]],
+		["Ripiani", "asimmetrica: a sinistra il cartone del latte (riparo alto) e il ripiano coi ghiaccioli, a destra lo sportello con le mensole a scala; il ponte di ghiaccio sul buco crolla", [["S", 1, 13, 11, 2], ["S", 15, 13, 12, 2], ["CRM", 12, 13, 3], ["S", 4.5, 10, 2, 3], ["S", 8, 9.5, 4.5, 0.5], ["S", 0, 3.5, 10, 0.5], ["ICE", 8.5], ["S", 19, 10, 7, 0.5], ["S", 21, 6.5, 6, 0.5], ["S", 22, 3, 5, 0.5], ["PAD", 16, 13, 1200], ["BOMB", 24, 10], ["B", 9, 13], ["SP4", 2, 13, 21, 10, 9.5, 9.5, 18, 13]]],
+		["Freezer", "simmetrica, verticale: un grande cubetto di ghiaccio al centro da conquistare, ponti che crollano ai lati, stalattiti che cadono su chi sta sotto", [["s", 0, 12, 9, 3], ["c", 8, 6, 4], ["crm", 9, 12, 2], ["c", 2, 22, 1], ["s", 2, 7.5, 4, 0.5], ["ice", 9.5], ["icec"], ["pad", 0, 12, 1150], ["k", 6, 10.5, 1, 1.5], ["sp", 2, 12, 3, 7.5]]],
 	],
 	[
-		["Orto Pensile", "isole sospese collegate da piattaforme mobili; i trampolini sull'isola centrale portano in cima", [["s", 1, 11, 5, 2], ["s", 7, 8, 3, 1], ["c", 10, 6, 2], ["c", 4, 4, 1], ["mov", 2, 6, 3, 3, 0, 5], ["pad", 11.5, 10, 1250], ["b", 4, 11], ["k", 7, 6, 1, 2], ["sp", 2, 11, 8.5, 8]]],
-		["Fagiolo Magico", "verticale: un gambo sottile al centro con le foglie a scala; i trampolini alla base lanciano in alto", [["s", 0, 13, 8, 2], ["c", 4, 1, 6], ["c", 3.5, 5, 0.5], ["s", 10.5, 10, 3, 0.5], ["s", 7, 7, 3, 0.5], ["s", 2, 9, 3, 0.5], ["pad", 6, 13, 1200], ["b", 2, 13], ["sp", 3, 13, 3, 9]]],
+		["Orto Pensile", "asimmetrica: isola grande e bassa a sinistra, isolette alte a destra; una piattaforma va avanti e indietro, una sale e scende; il trampolino al centro porta alla zucca appesa", [["S", 0, 11, 7, 4], ["S", 10, 13, 6, 2], ["S", 20, 9, 6, 2], ["S", 3, 5, 4, 0.5], ["S", 12, 6, 4, 0.5], ["S", 24, 4, 4, 0.5], ["MOV", 7, 9, 3, 3, 0, 5], ["MOV", 16.5, 11, 3, 0, -4, 4], ["PAD", 11, 13, 1250], ["K", 22, 7.5, 1, 1.5], ["BOMB", 14, 13], ["SP4", 1, 11, 25, 9, 5, 11, 21, 9]]],
+		["Fagiolo Magico", "verticale e asimmetrica: un gambo sottile con le foglie alternate come in una pianta vera; si sale a zig-zag, la cima è esposta da ogni lato", [["S", 0, 13, 9, 2], ["S", 19, 13, 9, 2], ["S", 13.5, 3, 1, 12], ["S", 13, 2.5, 2, 0.5], ["S", 9.5, 10, 4, 0.5], ["S", 14.5, 7, 4, 0.5], ["S", 9.5, 5.5, 4, 0.5], ["S", 2, 8, 4, 0.5], ["S", 21, 9, 4, 0.5], ["S", 23, 4.5, 4, 0.5], ["PAD", 6, 13, 1200], ["PAD", 20, 13, 1200], ["B", 2, 13], ["BOMB", 25, 13], ["SP4", 4, 13, 23, 13, 3, 8, 16, 7]]],
 	],
 	[
-		["Tavola Imbandita", "sopra e sotto il tavolo; i portali sotto il tavolo portano agli angoli in alto, il barile è al centro", [["c", 13, 26, 2], ["c", 7, 20, 1], ["s", 5, 8, 1, 5], ["s", 0, 9, 3, 1], ["c", 3, 6, 1], ["s", 0, 4, 4, 1], ["bombc", 7], ["port", 9, 12, "l", 2, 3, "r", 0], ["b", 9, 7], ["sp", 2, 13, 1, 9]]],
-		["Torta Nuziale", "verticale a piani: chi sale è più esposto; le candeline in cima sputano fiamme", [["c", 12, 20, 3], ["c", 9, 14, 3], ["c", 6, 8, 3], ["s", 0, 9, 3, 1], ["s", 1, 5, 4, 1], ["vent", 11.5, 6], ["k", 6, 10.5, 1, 1.5], ["sp", 4, 12, 1, 9]]],
+		["Tavola Imbandita", "sopra e sotto il tavolo; il lampadario appeso domina il centro, i portali sotto il tavolo portano agli angoli in alto", [["c", 13, 26, 2], ["c", 7, 20, 1], ["s", 5, 8, 1, 5], ["s", 0, 9, 3, 1], ["c", 2.5, 4, 0.5], ["s", 0, 4, 4, 1], ["bombc", 7], ["port", 9, 12, "l", 2, 3, "r", 0], ["B", 9, 7], ["K", 17, 5.5, 1, 1.5], ["sp", 2, 13, 1, 9]]],
+		["Torta Nuziale", "verticale a piani: chi sale è più esposto; le candeline in cima sputano fiamme, i grissini ai lati crollano", [["c", 12, 20, 3], ["c", 9, 14, 3], ["c", 6, 8, 3], ["s", 0, 9, 3, 1], ["s", 1, 5, 4, 1], ["crm", 3, 9, 4], ["vent", 11.5, 6], ["kc", 4.5, 1, 1.5], ["sp", 4, 12, 1, 9]]],
 	],
 	[
-		["Lavandino", "una vasca: le bolle al centro sollevano fino alla mensola; i piatti galleggiano avanti e indietro", [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["s", 8, 3.5, 3.5, 0.5], ["liftc", 3, 11.8], ["mov", 4, 7, 3, 3, 0, 6], ["k", 7, 10.3, 1, 1.5], ["b", 10, 11.8], ["sp", 6, 11.8, 1.1, 5]]],
-		["Scolapiatti", "articolata: piatti in piedi come ripari sottili; lo scarico in basso è un portale che riporta in alto", [["c", 10, 18, 1], ["s", 7, 7.5, 0.5, 2.5], ["s", 10.5, 7.5, 0.5, 2.5], ["s", 0, 13, 5, 2], ["s", 1, 6, 4, 1], ["c", 4, 6, 1], ["port", 9.5, 14, "u", 3, 4.6, "r", 1], ["bomb", 12, 10], ["b", 2, 13], ["sp", 2, 13, 2, 6]]],
+		["Lavandino", "una vasca asimmetrica: a destra il rubinetto (colonna alta e beccuccio), a sinistra la pila di piatti; le bolle al centro sollevano, i piatti galleggiano", [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["S", 8, 3.5, 3.5, 0.5], ["S", 22, 0.5, 1, 5], ["S", 17, 4.5, 5, 0.5], ["LIFT", 14, 3, 11.8], ["MOV", 4, 7, 3, 3, 0, 6], ["MOV", 20, 8.5, 3, -3, 0, 6], ["K", 7, 10.3, 1, 1.5], ["B", 10, 11.8], ["BOMB", 24, 11.8], ["SP4", 6, 11.8, 21, 11.8, 1.1, 5, 25.9, 5]]],
+		["Scolapiatti", "asimmetrica: a sinistra lo scolapiatti coi piatti in piedi (ripari sottili), a destra la tazza gigante; lo scarico in basso è un portale a senso unico che riporta in alto", [["S", 5, 10, 9, 1], ["S", 6.3, 7.5, 0.4, 2.5], ["S", 8.8, 7.5, 0.4, 2.5], ["S", 11.3, 7.5, 0.4, 2.5], ["S", 0, 13, 5, 2], ["S", 16, 13, 12, 2], ["S", 18, 9, 4, 4], ["S", 23, 6, 4, 0.5], ["S", 1, 5, 4, 0.5], ["S", 12, 4, 4, 0.5], ["PORT", 15, 14, "u", 2.5, 4.2, "r", 1], ["BOMB", 19.5, 9], ["PAD", 25, 13, 1200], ["SP4", 1, 13, 26.5, 13, 9.5, 10, 16, 13]]],
 	],
 ]
 
@@ -141,8 +141,33 @@ static func build(world: int, idx: int) -> Dictionary:
 				var one: bool = int(e[7]) == 1
 				m.feats.append({"k": "portal", "a": a, "b": b, "da": dirs[e[3]], "db": dirs[e[6]], "one": one, "c": Color(1.0, 0.35, 0.9)})
 				m.feats.append({"k": "portal", "a": mirror_v(a), "b": mirror_v(b), "da": dirs[e[3]] * Vector2(-1, 1), "db": dirs[e[6]] * Vector2(-1, 1), "one": one, "c": Color(0.3, 1.0, 0.85)})
-			"crush", "ice", "icec":
+			"crush", "ice", "icec", "CRUSH", "ICE":
 				later.append(e)
+			# pezzi singoli, senza gemello (arene asimmetriche)
+			"S":
+				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, e[4] * T)
+				m.solids.append({"poly": rect_poly(r), "rect": r, "kind": "solid"})
+			"K":
+				m.blocks.append(Rect2(e[1] * T, e[2] * T, e[3] * T, e[4] * T))
+			"B":
+				m.boxes.append(Vector2(e[1] * T + T / 2.0, e[2] * T - BOX / 2.0))
+			"BOMB":
+				m.barrels.append(Vector2((e[1] + 0.5) * T, e[2] * T - 28.0))
+			"MOV":
+				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, 14.0)
+				var off := Vector2(e[4], e[5]) * T * 0.5
+				m.feats.append({"k": "mover", "rect": Rect2(r.position + off, r.size), "off": off, "period": float(e[6])})
+			"CRM":
+				m.feats.append({"k": "crumble", "rect": Rect2(e[1] * T, e[2] * T, e[3] * T, 14.0)})
+			"PAD":
+				m.feats.append({"k": "pad", "pos": Vector2((e[1] + 0.5) * T, e[2] * T), "power": float(e[3])})
+			"VENT":
+				m.feats.append({"k": "vent", "pos": Vector2(e[1] * T, e[2] * T), "h": 300.0, "ph": float(e[3])})
+			"LIFT":
+				m.feats.append({"k": "bubbles", "rect": Rect2(e[1] * T - 32.0, e[2] * T, 64.0, (e[3] - e[2]) * T)})
+			"PORT":
+				var dirs2 := {"l": Vector2.LEFT, "r": Vector2.RIGHT, "u": Vector2.UP, "d": Vector2.DOWN}
+				m.feats.append({"k": "portal", "a": Vector2(e[1], e[2]) * T, "b": Vector2(e[4], e[5]) * T, "da": dirs2[e[3]], "db": dirs2[e[6]], "one": int(e[7]) == 1, "c": Color(1.0, 0.35, 0.9)})
 	# elementi che dipendono dal terreno già costruito
 	for e in later:
 		match e[0]:
@@ -150,8 +175,11 @@ static func build(world: int, idx: int) -> Dictionary:
 				for x in [e[1] * T, SIZE.x - e[1] * T]:
 					var bot := surface_below(m, Vector2(x, 60.0))
 					m.feats.append({"k": "crusher", "x": x, "top": 0.0, "bottom": bot, "w": 110.0, "ph": 0.0 if x < SIZE.x / 2.0 else 4.0})
-			"ice", "icec":
-				var xs := [SIZE.x / 2.0] if e[0] == "icec" else [e[1] * T, SIZE.x - e[1] * T]
+			"CRUSH":
+				var x1: float = e[1] * T
+				m.feats.append({"k": "crusher", "x": x1, "top": 0.0, "bottom": surface_below(m, Vector2(x1, 60.0)), "w": 110.0, "ph": float(e[2])})
+			"ice", "icec", "ICE":
+				var xs := [SIZE.x / 2.0] if e[0] == "icec" else ([e[1] * T] if e[0] == "ICE" else [e[1] * T, SIZE.x - e[1] * T])
 				for x in xs:
 					var y := 0.0
 					for r in _all_rects(m):
@@ -160,6 +188,10 @@ static func build(world: int, idx: int) -> Dictionary:
 					m.feats.append({"k": "icicle", "pos": Vector2(x, y), "ph": 1.5 if x == SIZE.x / 2.0 else 0.0})
 	m.spawns = find_spawns(m)
 	for e in lay[2]:
+		if e[0] == "SP4":
+			m.spawns = []
+			for q in 4:
+				m.spawns.append(Vector2((e[1 + q * 2] + 0.5) * T, e[2 + q * 2] * T - 34.0))
 		if e[0] == "sp":      # punti di partenza fissati a mano (superficie della casella)
 			var a := Vector2((e[1] + 0.5) * T, e[2] * T - 34.0)
 			var b := Vector2((e[3] + 0.5) * T, e[4] * T - 34.0)

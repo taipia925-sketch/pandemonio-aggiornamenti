@@ -14,10 +14,12 @@ var rains: Array = []
 var orbs := {}            # idx giocatore -> [{ang, cd}]
 var gases: Array = []     # nubi tossiche (Bolla di Gas, Mietitore)
 var flames: Array = []    # fiamme a terra
+var nails: Array = []     # Chiodi di Garofano: chiodi piantati nel terreno
 var burn_cd := {}
 var t := 0.0
 
 func clear() -> void:
+	nails.clear()
 	mines.clear(); grenades.clear(); turrets.clear(); wells.clear(); arcs.clear(); beams.clear(); rains.clear(); orbs.clear()
 	gases.clear(); flames.clear(); burn_cd.clear()
 
@@ -27,7 +29,18 @@ func _ready() -> void:
 # =================================================================== effetti istantanei
 
 ## carry = esplosione di una carta (mina, granata, salto bomba, supernova, fenice): porta gli effetti dei colpi del padrone.
+var boom_frame := -1      # tetto alle esplosioni nello stesso fotogramma
+var boom_n := 0
+var boom_hit := {}        # chi ha già preso un'esplosione da questo tiratore in questo fotogramma
+
 func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self_mul := 0.4, carry := false) -> void:
+	var fr := Engine.get_physics_frames()
+	if fr != boom_frame:
+		boom_frame = fr; boom_n = 0; boom_hit.clear()
+	boom_n += 1
+	# oltre 12 esplosioni nello stesso istante si ferma tutto: è una reazione a catena impazzita
+	if boom_n > 12:
+		return
 	if carry and is_instance_valid(owner):
 		main.bullets.payload_at(owner, pos, r)
 	G.dbg.boom = G.dbg.get("boom", 0) + 1
@@ -39,6 +52,11 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 		if d < r + 22.0:
 			var f := 1.0 - clampf(d / (r + 22.0), 0.0, 1.0) * 0.5
 			var dmg_i := dmg * f * (self_mul if p == owner else 1.0)
+			# più esplosioni dello stesso tiratore sullo stesso bersaglio nello stesso istante: dalla seconda metà danno
+			var hk := "%d_%d" % [owner.get_instance_id() if is_instance_valid(owner) else 0, p.idx]
+			if boom_hit.has(hk):
+				dmg_i *= 0.5
+			boom_hit[hk] = true
 			var dir := (c - pos).normalized() if d > 1.0 else Vector2.UP
 			if dmg_i > 0.5:
 				p.hurt(dmg_i, dir, owner, col, "boom")
@@ -49,12 +67,15 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 			if p == owner or not p.untouchable(owner):
 				p.velocity += dir * 470.0 * f * p.S.kb_resist
 	main.world.damage_area(pos, r, dmg)
-	G.fx_add.flash(pos, r * 1.3, Color(1, 0.9, 0.6, 0.9), 0.14)
-	G.fx_add.ring(pos, r * 0.3, r * 1.05, col.lightened(0.3), 0.3, 6.0, 0.55)
-	G.fx_add.spark(pos, Vector2.UP, 22, Color(1, 0.7, 0.3), 1000.0, PI)
-	G.fx.smoke(pos, 7)
-	for k in 5:
-		G.fx.chunk(PackedVector2Array([Vector2(-4, -3), Vector2(5, -2), Vector2(0, 5)]), pos, Vector2.from_angle(randf() * TAU) * randf_range(300, 700), randf_range(-15, 15), Color(0.15, 0.12, 0.12), 1.2)
+	# esplosione leggibile ma breve: lampo caldo, anello sottile del colore di chi l'ha causata, poche scintille.
+	# Niente schegge nere (sembravano colpi) e niente anelli più grandi dell'esplosione vera.
+	G.fx_add.flash(pos, r * 1.05, Color(1, 0.85, 0.5, 0.8), 0.11)
+	G.fx_add.ring(pos, r * 0.3, r * 0.95, col.lightened(0.2), 0.22, 4.0, 0.5)
+	G.fx_add.spark(pos, Vector2.UP, 14, Color(1, 0.7, 0.3), 800.0, PI)
+	G.fx.smoke(pos, 4)
+	if boom_n <= 3:
+		for k in 3:
+			G.fx.chunk(PackedVector2Array([Vector2(-3, -2), Vector2(4, -1), Vector2(0, 4)]), pos, Vector2.from_angle(randf() * TAU) * randf_range(250, 520), randf_range(-15, 15), col.lightened(0.2), 0.7)
 	G.cam.kick(Vector2.ZERO, clampf(r / 260.0, 0.15, 0.5))
 	Sfx.play("boom", -2.0 + clampf(r / 60.0, 0.0, 3.0), 1.2 - clampf(r / 400.0, 0.0, 0.5))
 
@@ -244,6 +265,7 @@ func step(dt: float) -> void:
 	_step_rains(dt)
 	_step_gas(dt)
 	_step_fire(dt)
+	_step_nails(dt)
 	for a in arcs: a.t -= dt
 	arcs = arcs.filter(func(a): return a.t > 0.0)
 	for b in beams: b.t -= dt
@@ -411,6 +433,30 @@ func _step_fire(dt: float) -> void:
 			flames.remove_at(i)
 		i -= 1
 
+## Chiodi di Garofano: il chiodo resta dove il colpo ha toccato il terreno (al massimo 6 a testa).
+func add_nail(owner: Node, pos: Vector2, n: Vector2, dmg: float) -> void:
+	var mine := nails.filter(func(x): return x.owner == owner)
+	if mine.size() >= 6:
+		nails.erase(mine[0])
+	nails.append({"pos": pos, "n": n, "owner": owner, "t": 4.0, "dmg": dmg, "col": owner.col})
+
+func _step_nails(dt: float) -> void:
+	var i := nails.size() - 1
+	while i >= 0:
+		var f: Dictionary = nails[i]
+		f.t -= dt
+		var gone: bool = f.t <= 0.0
+		if not gone:
+			for p in main.players:
+				if p != f.owner and p.alive and not p.untouchable(f.owner) and p.body_dist(f.pos, f.pos) < 18.0:
+					p.hurt(f.dmg, ((p.center() - f.pos) as Vector2).normalized(), f.owner if is_instance_valid(f.owner) else null, f.col, "", 0.6)
+					G.fx_add.spark(f.pos, f.n, 8, f.col, 500.0, 0.8)
+					gone = true
+					break
+		if gone:
+			nails.remove_at(i)
+		i -= 1
+
 ## Niente scosse attraverso i muri.
 func _clear_line(a: Vector2, b: Vector2) -> bool:
 	var q := PhysicsRayQueryParameters2D.create(a, b, 1)
@@ -448,8 +494,17 @@ func _draw() -> void:
 		var k2: float = clampf(f.t / 1.8, 0.0, 1.0)
 		var fl: float = sin(t * 30.0 + f.pos.x) * 3.0
 		var h: float = (14.0 + fl) * (0.5 + k2 * 0.6)
-		draw_colored_polygon(PackedVector2Array([f.pos + Vector2(-7, 0), f.pos + Vector2(0, -h * 2.0), f.pos + Vector2(7, 0)]), Color(1.0, 0.45, 0.1, 0.75 * k2))
-		draw_colored_polygon(PackedVector2Array([f.pos + Vector2(-4, 0), f.pos + Vector2(0, -h * 1.1), f.pos + Vector2(4, 0)]), Color(1.0, 0.9, 0.4, 0.9 * k2))
+		# fiammella tonda (le punte sembravano spuntoni dell'arena)
+		draw_circle(f.pos + Vector2(0, -h * 0.45), h * 0.55, Color(1.0, 0.42, 0.1, 0.7 * k2))
+		draw_circle(f.pos + Vector2(fl * 0.3, -h * 0.95), h * 0.35, Color(1.0, 0.6, 0.15, 0.65 * k2))
+		draw_circle(f.pos + Vector2(0, -h * 0.4), h * 0.3, Color(1.0, 0.92, 0.45, 0.9 * k2))
+	# chiodi piantati: punta grigia col cappello del colore di chi li ha sparati
+	for nl in nails:
+		var na: float = clampf(nl.t / 0.4, 0.0, 1.0)
+		var nd: Vector2 = nl.n
+		var tip: Vector2 = nl.pos + nd * 16.0
+		draw_colored_polygon(PackedVector2Array([nl.pos + nd.orthogonal() * 4.0, tip, nl.pos - nd.orthogonal() * 4.0]), Color(0.85, 0.87, 0.9, na))
+		draw_circle(nl.pos + nd * 2.0, 5.0, Color(nl.col.r, nl.col.g, nl.col.b, na))
 	for m in mines:
 		var c: Color = m.owner.col if is_instance_valid(m.owner) else Color.WHITE
 		var p: Vector2 = m.pos

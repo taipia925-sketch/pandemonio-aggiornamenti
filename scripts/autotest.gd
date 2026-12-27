@@ -279,10 +279,13 @@ func _torture() -> void:
 	main.mode = "cpu"
 	main.conf.rounds = 99
 	main.slots = []
-	for i in 4:
+	# TORTURE_N=2 o 3 per provare anche con meno giocatori (punti di partenza, fine del mondo, CPU)
+	var tn := clampi(int(OS.get_environment("TORTURE_N")) if OS.get_environment("TORTURE_N") != "" else 4, 2, 4)
+	L("giocatori: %d" % tn)
+	for i in tn:
 		main.slots.append({"dev": -10 - i, "shape": randi() % 8, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
-	for i in 4:
+	for i in tn:
 		main._make_player(i)
 	var all_ids := []
 	for c in Cards.LIST:
@@ -323,11 +326,18 @@ func _torture() -> void:
 			var oob := 0
 			var deaths_env := 0
 			var t_start := Time.get_ticks_usec()
+			var tick0 := Time.get_ticks_usec()
 			while frames < 60 * 70:
 				await get_tree().physics_frame
-				var ms: float = Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+				# tempo vero fra un passo e l'altro (gioco + disegno). Il contatore di Godot qui non serve:
+				# si aggiorna di rado e ripete per secondi un valore vecchio (quello del caricamento).
+				var tick1 := Time.get_ticks_usec()
+				var ms: float = (tick1 - tick0) / 1000.0
+				tick0 = tick1
 				if frames > 130:
 					max_frame_ms = maxf(max_frame_ms, ms)
+					if ms > 25.0:
+						L("   fotogramma lento %.1f ms  arena %s  fotogramma %d  colpi %d  esplosioni %d  carte %s" % [ms, m.name, frames, main.bullets.list.size(), main.gadgets.boom_n, str(main.players.map(func(p): return p.cards.size()))])
 				frames += 1
 				for p in main.players:
 					if not p.alive:
@@ -765,7 +775,7 @@ func _layouts() -> void:
 	main.end_enabled = false
 	main.slots = []
 	for i in 2:
-		main.slots.append({"dev": -10 - i, "shape": i * 3, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": (int(OS.get_environment("PACE_SWAP")) - i if OS.get_environment("PACE_SWAP") != "" else i) * 3, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
 	for i in 2:
 		main._make_player(i)
@@ -804,7 +814,7 @@ func _pace() -> void:
 	main.end_enabled = false
 	main.slots = []
 	for i in 2:
-		main.slots.append({"dev": -10 - i, "shape": i * 3, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": (int(OS.get_environment("PACE_SWAP")) - i if OS.get_environment("PACE_SWAP") != "" else i) * 3, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
 	for i in 2:
 		main._make_player(i)
@@ -826,6 +836,7 @@ func _pace() -> void:
 	var durs := []
 	var flips := 0; var turns := 0
 	var vx_prev := {}; var face_prev := {}
+	var wins := {}
 	for r in nr:
 		for p in main.players:
 			p.apply_cards([])
@@ -839,6 +850,7 @@ func _pace() -> void:
 		var vy_prev := {}
 		var dash_prev := {}
 		var par_prev := {}
+		var use0 := G.dbg.duplicate()
 		var sh0 := 0; var hi0 := 0
 		for p in main.players:
 			sh0 += p.st_shots; hi0 += p.st_hits
@@ -879,6 +891,9 @@ func _pace() -> void:
 				if p.parry_t > 0.0 and not par_prev.get(p.idx, false):
 					parries += 1
 				par_prev[p.idx] = p.parry_t > 0.0
+		var win := -1
+		for p in main.players:
+			if p.alive: win = p.idx
 		# come nel gioco: la pausa dopo il duello col cartello del vincitore
 		for k in 150:
 			if main.state != "round_end":
@@ -889,8 +904,13 @@ func _pace() -> void:
 		shots -= sh0; hits -= hi0
 		t_tot += t_play
 		durs.append(t_play)
+		wins[win] = wins.get(win, 0) + 1
 		if seq:
-			L("  mappa %2d %-18s duello %5.1f s%s" % [r, pm.name, t_play, "   <-- STALLO" if t_play > 59.0 else ""])
+			var use := ""
+			for k in ["use_pad", "use_portal", "use_barrel", "use_crush", "use_vent"]:
+				var dv: int = int(G.dbg.get(k, 0)) - int(use0.get(k, 0))
+				if dv > 0: use += " %s=%d" % [k.substr(4), dv]
+			L("  mappa %2d %-18s duello %5.1f s  vince P%d%s%s" % [r, pm.name, t_play, win + 1, use, "   <-- STALLO" if t_play > 59.0 else ""])
 		main.state = "play"
 	durs.sort()
 	var pt := t_tot * 2.0      # tempo-giocatore
@@ -909,6 +929,8 @@ func _pace() -> void:
 	L("  perché le CPU saltano: " + str(AIS.jr))
 	L("  che fine fanno i colpi: " + str(main.bullets.fate))
 	L("  uscite dai bordi (rimbalzo con danno): %d" % G.dbg.get("oob", 0))
+	L("  vittorie per punto di partenza: " + str(wins))
+	L("  elementi dell'arena usati: trampolini %d, portali %d, barili esplosi %d, presse a segno %d, fuochi a segno %d" % [G.dbg.get("use_pad", 0), G.dbg.get("use_portal", 0), G.dbg.get("use_barrel", 0), G.dbg.get("use_crush", 0), G.dbg.get("use_vent", 0)])
 	save_log()
 	get_tree().quit()
 
@@ -1037,9 +1059,9 @@ func _mech() -> void:
 	var rng := RandomNumberGenerator.new()
 	var bad := 0
 	for k in 300:
-		var off: Array = Cards.offer(rng, ["spettro", "laser", "magnete"], 5, 0.5)
+		var off: Array = Cards.offer(rng, ["spettro", "laser", "volanti"], 5, 0.5)
 		for id in off:
-			if id in ["spettro", "laser", "magnete"]: bad += 1
+			if id in ["spettro", "laser", "volanti"]: bad += 1
 	ck("niente doppioni inutili offerti", bad == 0, "%d" % bad)
 	# 11) mira mai oltre il 100%
 	ab = _mech_setup(["pallettoni", "esplosivo"], [])
@@ -1176,6 +1198,118 @@ func _mech() -> void:
 	pil.move = Vector2.ZERO
 	pl.ai = old_ai
 	wb.queue_free()
+	# ===== 19) carte e combo della 4.0
+	var idle := Idle.new()
+	# Crosta di Pane: il primo colpo non fa niente, il secondo sì
+	ab = _mech_setup([], ["corazza"]); me = ab[0]; en = ab[1]
+	en.ai = idle; me.ai = idle
+	en.spawn_at(Vector2(890, 486)); en.invuln = 0.0
+	var h0: float = en.hp
+	en.hurt(55.0, Vector2.RIGHT, me, Color.RED)
+	var h1: float = en.hp
+	en.hurt(55.0, Vector2.RIGHT, me, Color.RED)
+	ck("crosta di pane: primo colpo annullato, secondo no", h1 == h0 and en.hp < h1, "%d -> %d -> %d" % [h0, h1, en.hp])
+	# Oliva in Fronte: colpo alto = doppio
+	ab = _mech_setup(["testa"], []); me = ab[0]; en = ab[1]
+	en.ai = idle; me.ai = idle
+	var hb: Dictionary = main.bullets.make(me, en.center(), Vector2(900, 0), 30.0)
+	en.hp = en.max_hp
+	main.bullets.impact_player(hb, en, en.center() + Vector2(0, 12), Vector2.RIGHT)
+	var d_low: float = en.max_hp - en.hp
+	en.hp = en.max_hp
+	hb = main.bullets.make(me, en.center(), Vector2(900, 0), 30.0)
+	main.bullets.impact_player(hb, en, en.center() + Vector2(0, -14), Vector2.RIGHT)
+	var d_high: float = en.max_hp - en.hp
+	ck("oliva in fronte: in testa danno doppio", d_high >= d_low * 1.9 and d_low > 0.0, "corpo %d testa %d" % [d_low, d_high])
+	# Chiodi: il colpo sul muro lascia un chiodo che punge
+	ab = _mech_setup(["chiodi"], []); me = ab[0]; en = ab[1]
+	en.ai = idle; me.ai = idle
+	var nb: Dictionary = main.bullets.make(me, Vector2(700, 500), Vector2(0, 900), 50.0)
+	var gy: float = en.global_position.y + 19.0 * 0.75
+	main.bullets.impact_wall(nb, Vector2(en.global_position.x, gy), Vector2.UP, null)
+	var nn: int = main.gadgets.nails.size()
+	en.hp = en.max_hp
+	await _fly(3)
+	ck("chiodi: resta un chiodo e punge chi lo tocca", nn == 1 and en.hp < en.max_hp and main.gadgets.nails.is_empty(), "chiodi %d vita %d" % [nn, en.hp])
+	# Doppia Fetta: un colpo avanti e uno indietro
+	ab = _mech_setup(["doppia_fetta"], []); me = ab[0]
+	me.ai = idle; ab[1].ai = idle
+	main.bullets.clear()
+	me.aim = Vector2.RIGHT
+	me._shoot_once(false)
+	var nfw := 0; var nbk := 0
+	for bq in main.bullets.list:
+		if bq.vel.x > 0: nfw += 1
+		else: nbk += 1
+	ck("doppia fetta: un colpo per parte", nfw == 1 and nbk == 1, "avanti %d dietro %d" % [nfw, nbk])
+	# Pasta Lievitata: il colpo cresce volando
+	ab = _mech_setup(["lievito"], []); me = ab[0]
+	me.ai = idle; ab[1].ai = idle
+	main.bullets.clear()
+	var gb: Dictionary = main.bullets.fire(me, Vector2(560, 240), Vector2(0, -200), 50.0)
+	gb.grav = 0.0
+	var gr0: float = gb.r
+	var grm := 0.0; var gdm := 0.0
+	for k in 60:
+		await get_tree().physics_frame
+		if gb.life > 0.0:
+			grm = maxf(grm, gb.r); gdm = maxf(gdm, gb.dmg)
+	ck("pasta lievitata: il colpo cresce", grm > gr0 * 1.5 and gdm > 50.0 * 1.4, "raggio %.1f -> %.1f danno %.0f età %.2f" % [gr0, grm, gdm, gb.age])
+	# Espresso Ricarica: scattare ricarica
+	ab = _mech_setup(["espresso"], []); me = ab[0]
+	me.ai = idle; ab[1].ai = idle
+	me.ammo = 0; me.reload_t = 1.0
+	me._dash(Vector2.RIGHT)
+	ck("espresso: lo scatto ricarica", me.ammo == int(me.S.mag) and me.reload_t <= 0.0, "colpi %d" % me.ammo)
+	# Molle di Gelatina + Salto Fagiolo = combo Pogo: cadere in testa fa danno ed esplode
+	ab = _mech_setup(["molle", "salto_bomba"], []); me = ab[0]; en = ab[1]
+	me.ai = idle; en.ai = idle
+	ck("combo pogo riconosciuta", me.combos.has("pogo"), str(me.combos))
+	en.global_position = Vector2(700, 486); en.reset_physics_interpolation()
+	me.global_position = Vector2(700, 380); me.velocity = Vector2(0, 600); me.reset_physics_interpolation()
+	var b0: int = G.dbg.get("boom", 0)
+	for k in 30:
+		await get_tree().physics_frame
+		if en.hp < en.max_hp:
+			break
+	ck("molle: atterrare in testa fa danno e rimbalza", en.hp < en.max_hp and me.velocity.y < 0.0, "vita %d vy %d" % [en.hp, me.velocity.y])
+	ck("pogo: l'atterraggio esplode", int(G.dbg.get("boom", 0)) > b0, "esplosioni %d" % (int(G.dbg.get("boom", 0)) - b0))
+	# Castello di Panettone: la crosta torna
+	ab = _mech_setup(["cuore", "corazza"], []); me = ab[0]
+	me.ai = idle; ab[1].ai = idle
+	me.spawn_at(Vector2(600, 486)); me.invuln = 0.0
+	me.hurt(30.0, Vector2.RIGHT, ab[1], Color.RED)
+	var c_after: int = me.crust_n
+	await _fly(370)
+	ck("castello di panettone: la crosta si riforma", c_after == 0 and me.crust_n == 1, "crosta %d -> %d" % [c_after, me.crust_n])
+	# Camomilla: fermo = colpo caricato
+	ab = _mech_setup(["cerotto"], []); me = ab[0]
+	me.ai = idle; ab[1].ai = idle
+	await _fly(45)
+	main.bullets.clear()
+	me.aim = Vector2.RIGHT
+	me._shoot_once(false)
+	var cdm: float = main.bullets.list[0].dmg if main.bullets.list.size() > 0 else 0.0
+	ck("camomilla: fermo, il colpo fa +60%", cdm > 55.0 * 1.5, "danno %.0f" % cdm)
+	# rimonta: chi è indietro di 2 trova una carta che chiude una combo
+	var okc := 0
+	for k in 100:
+		var off2: Array = Cards.offer(rng, ["gomma"], 5, 1.0, 2)
+		if off2.has("esplosivo") or off2.has("fulmine"): okc += 1
+	ck("rimonta: la carta che chiude la combo c'è sempre", okc == 100, "%d/100" % okc)
+	var fam_bad := 0
+	for k in 300:
+		var fs := {}
+		for id in Cards.offer(rng, [], 5):
+			fs[Cards.by_id(id)[2]] = true
+		if fs.size() < 3: fam_bad += 1
+	ck("offerte con almeno 3 famiglie", fam_bad == 0, "%d su 300 no" % fam_bad)
+	# tetto alle esplosioni nello stesso istante
+	ab = _mech_setup([], []); me = ab[0]
+	var bb0: int = G.dbg.get("boom", 0)
+	for k in 40:
+		main.gadgets.explosion(Vector2(300, 200), 40.0, 1.0, me, Color.RED)
+	ck("massimo 12 esplosioni per fotogramma", int(G.dbg.get("boom", 0)) - bb0 == 12, "%d" % (int(G.dbg.get("boom", 0)) - bb0))
 	L("FINE PROVE MECCANICHE: errori %d" % fails)
 	print("MECH ", "OK" if fails == 0 else "FALLITO")
 	get_tree().quit()
@@ -1263,10 +1397,10 @@ func _show_all() -> void:
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
-	var builds := [["gomma", "esplosivo"], ["pallettoni", "veleno"], ["cercatore", "gelo"], ["mitragliatrice", "scia_fuoco"]]
+	var builds := [["gomma", "esplosivo"], ["lievito", "gelo", "doppia_fetta"], ["molle", "salto_bomba", "chiodi"], ["cecchino", "testa", "cuore", "corazza"]]
 	for r in Maps.count():
 		for i in 4:
-			main.players[i].apply_cards(builds[(i + r) % 4] if r >= 2 else [])
+			main.players[i].apply_cards(builds[(i + r) % 4] if r >= 1 else [])
 			main.players[i].score = 0
 		main.round_n = r
 		main.round_won = true
@@ -1410,6 +1544,15 @@ func _fisica() -> void:
 				var mouths := [f.a] if f.get("one", false) else [f.a, f.b]
 				for mo in mouths:
 					for v in [Vector2(0, 600), Vector2(500, 0), Vector2(-500, 0), Vector2(0, -700)]:
+						# se nel frattempo un round è finito e il gioco ha caricato un'altra arena, si ricarica quella giusta
+						if main.world.data.name != pm.name or main.state != "play":
+							main.round_n = 0
+							main.next_round(pm)
+							await _fly(100)
+							for p in main.players:
+								p.ai = Idle.new()
+						for p in main.players:
+							p.hp = p.max_hp
 						a.revive_t = 0.0; a.alive = true; a.hp = a.max_hp
 						a.portal_cd = 0.0; a.portal_log.clear()
 						a.global_position = (mo as Vector2) - (v as Vector2).normalized() * 34.0 - (a.center() - a.global_position)
@@ -1425,7 +1568,9 @@ func _fisica() -> void:
 							if not a.alive:
 								break
 						nport += 1
-						ck("portale %s bocca %s entrando con %s: nessun giro (passaggi %d)" % [pm.name, str((mo as Vector2).round()), str(v), tele], tele <= 2, "posizione finale %s" % str(a.global_position.round()))
+						if main.world.data.name != pm.name:
+							L("   attenzione: durante la prova l'arena è cambiata")
+						ck("portale %s bocca %s entrando con %s: nessun giro (passaggi %d)" % [pm.name, str((mo as Vector2).round()), str(v), tele], tele >= 1 and tele <= 2, "posizione finale %s" % str(a.global_position.round()))
 	L("INFO  prove sui portali: %d" % nport)
 	# un colpo dentro un portale esce dall'altra parte nella direzione della bocca
 	var tp: Dictionary = Maps.build(3, 0)

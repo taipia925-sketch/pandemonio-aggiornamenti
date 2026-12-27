@@ -171,7 +171,8 @@ func _draw() -> void:
 				if g.a > 0.0:
 					draw_circle(Vector2.ZERO, 3.0, Color(g.r, g.g, g.b, a2))
 				var q := poly.duplicate(); q.append(poly[0])
-				draw_polyline(q, Color(0.05, 0.05, 0.07, a2), 1.5, true)
+				var oc: Color = c.darkened(0.45)     # contorno del suo colore: un contorno nero li faceva sembrare spuntoni
+				draw_polyline(q, Color(oc.r, oc.g, oc.b, a2 * 0.8), 1.2, true)
 				draw_set_transform(Vector2.ZERO)
 			"num":
 				var a3 := 1.0 if k < 0.6 else (1.0 - k) / 0.4
