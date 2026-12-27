@@ -8,15 +8,15 @@ const Robot := preload("res://scripts/robot.gd")
 # Taglia: tutto il corpo (disegno e colpibilità) è in proporzione a K. Con 0,75 il personaggio occupa
 # rispetto all'arena circa quanto nei giochi del genere (misurato su una partita registrata).
 const K := 0.75
-const ACC_T := 0.07              # velocità piena in 0,07 s: scatti secchi, niente pattinaggio
+const ACC_T := 0.11              # velocità piena in 0,11 s: reattivo ma con un po' di peso
 const AIR := 0.85                # controllo in aria 85%
-const GRAV := 3000.0             # salto rapido: in cima in circa 0,32 s
+const GRAV := 2000.0             # salto morbido: in cima in circa 0,4 s (stessa altezza di prima)
 const CUT := 0.45                # salto variabile
-const MAXFALL := 1000.0          # si cade veloci ma leggibili
+const MAXFALL := 820.0           # si cade a velocità leggibile
 const COYOTE := 0.10
 const BUFFER := 0.12
 const WALL_SLIDE := 100.0         # aggrappato al muro scivoli piano
-const WALLJ := Vector2(380, 900)
+const WALLJ := Vector2(340, 740)
 const WALL_LOCK := 0.10
 const FEET := 19.0 * K           # i piedi stanno sotto il centro della capsula
 const PERFECT := 0.08
@@ -47,6 +47,7 @@ var revive_hp := 0.0
 var revive_kind := ""
 var invuln := 0.0
 var score := 0
+var duel_w := 0             # duelli vinti nel round in corso (al meglio di 3)
 
 var ammo := 6
 var fire_cd := 0.0
@@ -316,7 +317,7 @@ func step(dt: float) -> void:
 		elif shape == "raviolo" and velocity.y > 0.0 and mv.y < 0.6:
 			g *= 0.7; maxf_ = 950.0                  # plana piatto
 		if mv.y > 0.6 and not on_floor:
-			g *= 1.4; maxf_ = 1900.0
+			g *= 1.4; maxf_ = 1350.0
 		if in_water:
 			g *= 0.35; maxf_ = 320.0
 		velocity.y = minf(velocity.y + g * dt, maxf_)
@@ -345,7 +346,7 @@ func step(dt: float) -> void:
 		grip_was = sliding
 		velocity += env.push * dt
 		if env.has("lift"):
-			velocity.y = maxf(velocity.y, -700.0)
+			velocity.y = maxf(velocity.y, -570.0)
 		# jetpack: tieni premuto salto in aria
 		if S.jetpack > 0.0 and not on_floor and jump_hold > 0.16 and jet_fuel > 0.0 and air_jumps == 0:
 			velocity.y = move_toward(velocity.y, -500.0, 5200.0 * dt)
@@ -361,7 +362,7 @@ func step(dt: float) -> void:
 	# --- salti (memoria del tasto + coyote time); in acqua si nuota
 	if jump_buf > 0.0 and dash_t <= 0.0:
 		if in_water and not on_floor:
-			velocity.y = -640.0
+			velocity.y = -520.0
 			jump_buf = 0.0; jumping = true
 			sq = Vector2(0.8, 1.2)
 			Sfx.play("swim", -6.0)
@@ -630,7 +631,7 @@ func _shoot_once(extra: bool) -> void:
 	G.fx_add.muzzle(m, aim, col)
 	if not extra or randf() < 0.5:
 		G.fx.shell(hand_pos(), Vector2(-facing * randf_range(120, 220), randf_range(-420, -300)))
-	G.cam.kick(-aim, 0.12 * (1.5 if S.laser > 0.0 else 1.0))
+	G.cam.kick(-aim, 0.035 * (1.5 if S.laser > 0.0 else 1.0))     # sparare non scuote lo schermo: si sente solo un filo
 	if S.laser > 0.0:
 		Sfx.play("laser", -3.0)
 	else:
@@ -719,7 +720,7 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 	sq = Vector2(1.3, 0.75)
 	var pos := center()
 	G.freeze(clampf(0.05 + dmg * 0.0008, 0.05, 0.08))
-	G.cam.kick(dir, clampf(0.2 + dmg * 0.006, 0.2, 0.55))
+	G.cam.kick(dir, clampf(0.12 + dmg * 0.004, 0.12, 0.38))
 	G.fx_add.flash(pos, 70.0, Color(1, 1, 1, 0.9), 0.08)
 	G.fx_add.spark(pos, dir, 14, bcol, 900.0, 0.7)
 	G.fx.shards(pos, dir, 6, col)

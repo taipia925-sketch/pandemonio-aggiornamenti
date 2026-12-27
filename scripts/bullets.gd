@@ -6,6 +6,8 @@ const MAX := 420
 var list: Array[Dictionary] = []
 var main: Node
 
+static var fate := {}      # solo per le misure: che fine fanno i colpi
+
 func _ready() -> void:
 	z_index = 3
 	var m := CanvasItemMaterial.new()
@@ -141,6 +143,7 @@ func step(dt: float) -> void:
 				var c: Vector2 = p.center()
 				if p.parry_t > 0.0 and _seg_dist(from, to, c) < p.S.shield_r + b.r:
 					if p.try_parry(b):
+						fate["parati"] = fate.get("parati", 0) + 1
 						to = b.pos
 						if b.life <= 0.0:
 							dead = true     # parata normale: il colpo si spegne subito
@@ -156,6 +159,7 @@ func step(dt: float) -> void:
 					if b.hits.has(p.idx):
 						continue
 					impact_player(b, p, to, (b.vel as Vector2).normalized())
+					fate["a segno"] = fate.get("a segno", 0) + 1
 					if b.pierce:
 						b.hits[p.idx] = true
 					else:

@@ -14,8 +14,8 @@ const RARITY_WEIGHTS := [62.0, 27.0, 9.0, 2.0]
 
 ## Statistiche di partenza (valori del documento di progetto).
 const BASE := {
-	"max_hp": 100.0, "run": 310.0, "jump_v": 965.0, "djump_v": 900.0, "air_jumps": 1.0, "grav": 1.0,
-	"dash_cd": 1.2, "dash_v": 1100.0, "dash_t": 0.15,
+	"max_hp": 100.0, "run": 290.0, "jump_v": 800.0, "djump_v": 720.0, "air_jumps": 1.0, "grav": 1.0,
+	"dash_cd": 2.0, "dash_v": 950.0, "dash_t": 0.15,
 	"mag": 3.0, "dmg": 55.0, "fire_cd": 0.45, "reload": 1.8, "bullet_v": 900.0, "bgrav": 800.0, "br": 5.0,
 	"spread": 0.0, "pellets": 1.0, "burst": 0.0, "bounces": 0.0, "homing": 0.0, "knock": 1.0, "recoil": 1.0,
 	"life": 3.0, "parry_cd": 4.0, "parry_t": 0.3, "shield_r": 30.0,

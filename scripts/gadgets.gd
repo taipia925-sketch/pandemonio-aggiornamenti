@@ -55,7 +55,7 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 	G.fx.smoke(pos, 7)
 	for k in 5:
 		G.fx.chunk(PackedVector2Array([Vector2(-4, -3), Vector2(5, -2), Vector2(0, 5)]), pos, Vector2.from_angle(randf() * TAU) * randf_range(300, 700), randf_range(-15, 15), Color(0.15, 0.12, 0.12), 1.2)
-	G.cam.kick(Vector2.ZERO, clampf(r / 200.0, 0.2, 0.7))
+	G.cam.kick(Vector2.ZERO, clampf(r / 260.0, 0.15, 0.5))
 	Sfx.play("boom", -2.0 + clampf(r / 60.0, 0.0, 3.0), 1.2 - clampf(r / 400.0, 0.0, 0.5))
 
 func chain(pos: Vector2, owner: Node, dmg: float, exclude: Node, col: Color) -> void:

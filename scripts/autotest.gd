@@ -49,6 +49,7 @@ func _ready() -> void:
 		"beam": call_deferred("_beam")
 		"mech": call_deferred("_mech")
 		"balance": call_deferred("_balance")
+		"pace": call_deferred("_pace")
 		"pads": call_deferred("_pads")
 		"phonetest": pass
 
@@ -726,6 +727,94 @@ func _balance() -> void:
 	for sh in main.SHAPES:
 		var g2: int = games.get("@" + sh, 0)
 		L("  personaggio %-10s vince %3d%%  (%d partite)" % [sh, int(round(100.0 * wins.get("@" + sh, 0) / maxf(1, g2))), g2])
+	save_log()
+	get_tree().quit()
+
+## Misura il ritmo: duelli 1 contro 1 tra CPU, senza carte (come l'inizio di una partita).
+## Salti, scatti, colpi al secondo, velocità media, tempo in aria, durata dei duelli, scosse della camera.
+func _pace() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.conf.rounds = 999
+	main.end_enabled = false
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i * 3, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var nr := int(OS.get_environment("PACE_N")) if OS.get_environment("PACE_N") != "" else 30
+	var t_tot := 0.0; var jumps := 0; var dashes := 0; var shots := 0; var hits := 0
+	var spd := 0.0; var air := 0.0; var samples := 0; var trauma := 0.0; var parries := 0
+	var durs := []
+	for r in nr:
+		for p in main.players:
+			p.apply_cards([])
+			p.score = 0
+		main.round_n = r
+		main.round_won = true
+		main.next_round(Maps.build(rng.randi() % 5, rng.randi() % 14))
+		var vy_prev := {}
+		var dash_prev := {}
+		var par_prev := {}
+		var sh0 := 0; var hi0 := 0
+		for p in main.players:
+			sh0 += p.st_shots; hi0 += p.st_hits
+		var fr := 0
+		var t_play := 0.0
+		while fr < 60 * 60:
+			await get_tree().physics_frame
+			fr += 1
+			if main.state != "play":
+				if main.state in ["round_end", "cards", "match_end"]:
+					break
+				continue
+			t_play += 1.0 / 60.0
+			trauma += G.cam.trauma
+			for p in main.players:
+				if not p.alive:
+					continue
+				samples += 1
+				spd += absf(p.velocity.x)
+				if not p.is_on_floor():
+					air += 1.0
+				var vp: float = vy_prev.get(p.idx, 0.0)
+				if p.velocity.y < -500.0 and vp > -300.0:
+					jumps += 1
+				vy_prev[p.idx] = p.velocity.y
+				if p.dash_t > 0.0 and not dash_prev.get(p.idx, false):
+					dashes += 1
+				dash_prev[p.idx] = p.dash_t > 0.0
+				if p.parry_t > 0.0 and not par_prev.get(p.idx, false):
+					parries += 1
+				par_prev[p.idx] = p.parry_t > 0.0
+		# come nel gioco: la pausa dopo il duello col cartello del vincitore
+		for k in 150:
+			if main.state != "round_end":
+				break
+			await get_tree().physics_frame
+		for p in main.players:
+			shots += p.st_shots; hits += p.st_hits
+		shots -= sh0; hits -= hi0
+		t_tot += t_play
+		durs.append(t_play)
+		main.state = "play"
+	durs.sort()
+	var pt := t_tot * 2.0      # tempo-giocatore
+	L("RITMO: %d duelli 1v1 senza carte" % nr)
+	L("  durata duello: media %.1f s, mediana %.1f s" % [t_tot / nr, durs[durs.size() / 2]])
+	L("  salti al secondo (per giocatore): %.2f" % (jumps / pt))
+	L("  scatti al minuto (per giocatore): %.1f" % (dashes / pt * 60.0))
+	L("  parate al minuto (per giocatore): %.1f" % (parries / pt * 60.0))
+	L("  colpi sparati al secondo (per giocatore): %.2f" % (shots / pt))
+	L("  colpi a segno: %d su %d (%d%%)" % [hits, shots, int(100.0 * hits / maxf(1, shots))])
+	L("  velocità orizzontale media: %.0f px/s" % (spd / maxf(1, samples)))
+	L("  tempo in aria: %d%%" % int(100.0 * air / maxf(1, samples)))
+	L("  scossa camera media: %.3f" % (trauma / maxf(1.0, t_tot * 60.0)))
+	L("  perché le CPU saltano: " + str(AIS.jr))
+	L("  che fine fanno i colpi: " + str(main.bullets.fate))
 	save_log()
 	get_tree().quit()
 

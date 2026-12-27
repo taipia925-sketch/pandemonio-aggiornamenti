@@ -190,7 +190,7 @@ func env_for(p: Node, on_floor: bool) -> Dictionary:
 					e.push += f.dir * 1500.0
 			"bubbles":
 				if (f.rect as Rect2).has_point(c):
-					e.push.y -= 4200.0
+					e.push.y -= 2800.0
 					e.lift = true
 			"vine":
 				if absf(c.x - f.x) < 24.0 and c.y > f.top and c.y < f.bottom:
@@ -354,13 +354,14 @@ func _step_feats(dt: float) -> void:
 				f.cur = np
 				f.body.position = np
 			"crusher":
-				var c: float = fmod(t + f.ph, 5.0)
+				# pericoli più rari: l'arena resta un posto dove si duella, non una giostra
+				var c: float = fmod(t + f.ph, 8.0)
 				var down: float = f.bottom
 				var up: float = f.top + 40.0
-				if c < 3.2: f.y = move_toward(f.get("y", up), up, 700.0 * dt); f.st = "up"
-				elif c < 4.0: f.y = up + sin(t * 60.0) * 3.0; f.st = "warn"
-				elif c < 4.12: f.y = lerpf(up, down, (c - 4.0) / 0.12); f.st = "slam"
-				elif c < 4.6:
+				if c < 6.2: f.y = move_toward(f.get("y", up), up, 700.0 * dt); f.st = "up"
+				elif c < 7.0: f.y = up + sin(t * 60.0) * 3.0; f.st = "warn"
+				elif c < 7.12: f.y = lerpf(up, down, (c - 7.0) / 0.12); f.st = "slam"
+				elif c < 7.6:
 					if f.st == "slam":
 						Sfx.play("slam", -2.0)
 						G.cam.kick(Vector2.DOWN, 0.3)
@@ -368,11 +369,11 @@ func _step_feats(dt: float) -> void:
 						G.fx.dust(Vector2(f.x - 50, down), 4, -300.0)
 						G.fx.dust(Vector2(f.x + 50, down), 4, 300.0)
 					f.y = down; f.st = "down"
-				else: f.y = lerpf(down, up, (c - 4.6) / 0.4); f.st = "rise"
+				else: f.y = lerpf(down, up, (c - 7.6) / 0.4); f.st = "rise"
 			"vent":
-				var c2: float = fmod(t + f.ph, 4.5)
+				var c2: float = fmod(t + f.ph, 7.0)
 				var prev: String = f.get("st", "")
-				f.st = "idle" if c2 < 2.7 else ("warn" if c2 < 3.4 else "fire")
+				f.st = "idle" if c2 < 5.2 else ("warn" if c2 < 5.9 else "fire")
 				if f.st == "fire" and prev != "fire":
 					Sfx.play("vent", -3.0)
 					f.hit = {}
@@ -557,7 +558,7 @@ func _hazards(dt: float) -> void:
 						if not f.hit.has(p.idx):
 							f.hit[p.idx] = true
 							p.hurt(22.0, Vector2.UP, null, Color(1, 0.6, 0.2))
-						p.velocity.y = minf(p.velocity.y, -1250.0)
+						p.velocity.y = minf(p.velocity.y, -1020.0)
 				"laser":
 					if f.get("on", false) and Rect2(f.a.x - 20, f.a.y, 40, f.b.y - f.a.y).has_point(c):
 						_env_hit(p, 28.0, Vector2(signf(c.x - f.a.x), -0.3), Color(1, 0.25, 0.3), false)
@@ -609,10 +610,10 @@ func _hazards(dt: float) -> void:
 	# laser: accensione
 	for f in feats:
 		if f.k == "laser":
-			var c4: float = fmod(t + f.ph, 5.0)
+			var c4: float = fmod(t + f.ph, 8.0)
 			var was: bool = f.get("on", false)
-			f.warn = c4 > 2.6 and c4 < 3.3
-			f.on = c4 >= 3.3
+			f.warn = c4 > 5.6 and c4 < 6.3
+			f.on = c4 >= 6.3
 			if f.on and not was:
 				Sfx.play("laser", -6.0, 0.7)
 
@@ -622,7 +623,7 @@ func _env_hit(p: Node, dmg: float, dir: Vector2, col: Color, bounce: bool, cd :=
 	p.env_cd = cd
 	p.hurt(dmg, dir, null, col)
 	if bounce:
-		p.velocity.y = -1500.0
+		p.velocity.y = -1225.0
 		p.air_jumps = int(p.S.air_jumps)
 		Sfx.play("sizzle", -4.0)
 

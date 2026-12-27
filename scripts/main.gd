@@ -26,9 +26,11 @@ var cam: Camera2D
 var hud: Control
 var rng := RandomNumberGenerator.new()
 
-var conf := {"world": -1, "cpu": 1, "lvl": 1, "rounds": 5, "end": false}
+var conf := {"world": -1, "cpu": 1, "lvl": 1, "rounds": 5, "duels": 2, "end": false}
 var end_enabled := true
 var round_n := 0
+var duel_n := 1              # duello in corso dentro il round
+var round_won := false       # l'ultimo duello ha chiuso il round?
 var play_time := 0.0
 var targets_hit := 0
 var timer := 0.0
@@ -129,7 +131,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pads") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--pads") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -357,6 +359,8 @@ func _unstick() -> void:
 			p.global_position = world.data.spawns[p.idx % world.data.spawns.size()]
 		p.reset_physics_interpolation()
 		G.dbg.unstuck += 1
+		if OS.is_debug_build() or G.dbg.has("log_unstuck"):
+			print("INCASTRO: %s · %s · %s · stato %s" % [cur_map.get("name", "?"), str(p.global_position.round()), p.shape, str(p.cards)])
 
 func _respawns(dt: float) -> void:
 	for p in players:
@@ -426,8 +430,13 @@ func on_death(victim: Node, from: Node) -> void:
 		winner = live[0] if live.size() == 1 else null
 		for q in players:
 			q.safe = true       # round deciso: niente morti "dopo il fischio" (veleno, colpi in volo)
+		# come nel genere: un round si vince al meglio di 3 duelli, e solo allora si sceglie una carta
+		round_won = false
 		if winner != null:
-			winner.score += 1
+			winner.duel_w += 1
+			if winner.duel_w >= int(conf.get("duels", 1)):
+				winner.score += 1
+				round_won = true
 			winner.mood = "happy"; winner.mood_t = 3.0
 		state = "round_end"
 		timer = 2.6
@@ -435,11 +444,21 @@ func on_death(victim: Node, from: Node) -> void:
 		var tw := create_tween()
 		tw.tween_interval(0.9)
 		tw.tween_callback(func():
-			if winner != null:
+			if winner != null and round_won:
 				banner("%s VINCE IL ROUND" % pname_of(winner), winner.col, 1.6)
 				Sfx.play("round_win", -2.0)
+			elif winner != null:
+				banner("%s VINCE IL DUELLO" % pname_of(winner), winner.col, 1.4,
+					"%d a %d" % [winner.duel_w, _best_other_duels(winner)])
+				Sfx.play("round_win", -6.0, 1.15)
 			else:
 				banner("PAREGGIO!", Color(1, 1, 1), 1.6))
+
+func _best_other_duels(w: Node) -> int:
+	var b := 0
+	for q in players:
+		if q != w: b = maxi(b, q.duel_w)
+	return b
 
 func pname_of(p: Node) -> String:
 	if p.ai != null:
@@ -757,6 +776,7 @@ func setup_items() -> Array:
 		if conf.cpu > 0:
 			items.append(["lvl", "Difficoltà CPU: " + AIS.LEVELS[conf.lvl].name])
 	items.append(["rounds", "Round per vincere: %d" % conf.rounds])
+	items.append(["duels", "Ogni round: " + ("al meglio di 3 duelli" if int(conf.get("duels", 1)) >= 2 else "un duello solo")])
 	items.append(["end", "Fine del mondo dopo 35 s: " + ("sì" if conf.end else "no")])
 	items.append(["go", "INIZIA LA PARTITA"])
 	return items
@@ -801,6 +821,7 @@ func _setup() -> void:
 		"lvl": conf.lvl = posmod(conf.lvl + stp, 3)
 		"rounds": conf.rounds = [3, 5, 7][posmod([3, 5, 7].find(conf.rounds) + stp, 3)]
 		"end": conf.end = not conf.end
+		"duels": conf.duels = 1 if int(conf.get("duels", 1)) >= 2 else 2
 		"go":
 			if ok:
 				start_match()
@@ -833,10 +854,13 @@ func start_match() -> void:
 			_make_player(i)
 	for p in players:
 		p.score = 0
+		p.duel_w = 0
 		p.apply_cards([])
 		p.st_dmg = 0.0; p.st_kills = 0; p.st_perfect = 0; p.st_hits = 0; p.st_shots = 0
 	end_enabled = conf.end
 	round_n = 0
+	duel_n = 1
+	round_won = true
 	used_maps.clear()
 	match_winner = null
 	winner = null
@@ -871,7 +895,13 @@ func _pick_map() -> Dictionary:
 	return Maps.build(w, idx)
 
 func next_round(force_map: Dictionary = {}) -> void:
-	round_n += 1
+	if round_won:
+		round_n += 1
+		duel_n = 1
+		round_won = false
+		for p in players: p.duel_w = 0
+	else:
+		duel_n += 1
 	bullets.clear(); gadgets.clear()
 	G.reset_time()
 	_load_map(force_map if not force_map.is_empty() else _pick_map())
@@ -890,7 +920,10 @@ func next_round(force_map: Dictionary = {}) -> void:
 	play_time = 0.0
 	state = "countdown"
 	timer = 2.0
-	banner("ROUND %d" % round_n, Color(1, 1, 1), 1.4, "%s · %s" % [Maps.WORLDS[cur_map.world].name, cur_map.name])
+	var title := "ROUND %d" % round_n
+	if int(conf.get("duels", 1)) >= 2:
+		title += "  ·  DUELLO %d" % duel_n
+	banner(title, Color(1, 1, 1), 1.4, "%s · %s" % [Maps.WORLDS[cur_map.world].name, cur_map.name])
 	Music.play(Maps.WORLDS[cur_map.world].id)
 	Music.set_intensity(0.0)
 	for p in players:
@@ -904,6 +937,9 @@ func _after_round() -> void:
 		Music.set_intensity(1.0)
 		Sfx.play("match_win", 0.0)
 		bullets.clear(); gadgets.clear()
+		return
+	if not round_won:
+		next_round()           # duello deciso ma round ancora aperto: si riparte subito, niente carte
 		return
 	pick_queue = []
 	for p in players:

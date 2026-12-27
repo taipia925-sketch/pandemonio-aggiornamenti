@@ -264,13 +264,13 @@ static func _place(m: Dictionary, f: String, L: Dictionary, rng: RandomNumberGen
 				if not _floor_x_ok(m, x):
 					x = 230.0 if x < 800 else SIZE.x - 230.0
 				var top := surface_above(m, Vector2(x, FLOOR - 10))
-				m.feats.append({"k": "crusher", "x": x, "top": top, "bottom": surface_below(m, Vector2(x, top + 10)), "w": 110.0, "ph": 0.0 if x < 800 else 2.5})
+				m.feats.append({"k": "crusher", "x": x, "top": top, "bottom": surface_below(m, Vector2(x, top + 10)), "w": 110.0, "ph": 0.0 if x < 800 else 4.0})
 		"vent":
 			for x in [470.0, SIZE.x - 470.0]:
 				var y := surface_below(m, Vector2(x, 100))
 				if y >= SIZE.y - 20:
 					y = surface_below(m, Vector2(x, 500))
-				m.feats.append({"k": "vent", "pos": Vector2(x, y), "h": 300.0, "ph": 0.0 if x < 800 else 2.0})
+				m.feats.append({"k": "vent", "pos": Vector2(x, y), "h": 300.0, "ph": 0.0 if x < 800 else 3.5})
 		"mover":
 			# la piattaforma centrale più alta si muove avanti e indietro
 			var best := -1
@@ -305,7 +305,7 @@ static func _place(m: Dictionary, f: String, L: Dictionary, rng: RandomNumberGen
 				var px = x
 				if not _floor_x_ok(m, px):
 					px = 120.0 if x < 800 else SIZE.x - 120.0
-				m.feats.append({"k": "pad", "pos": Vector2(px, FLOOR), "power": 1750.0})
+				m.feats.append({"k": "pad", "pos": Vector2(px, FLOOR), "power": 1430.0})
 		"portal":
 			var a := Vector2(105, 235)
 			var b := Vector2(SIZE.x - 105, 690)
@@ -326,7 +326,7 @@ static func _place(m: Dictionary, f: String, L: Dictionary, rng: RandomNumberGen
 				var top := surface_above(m, Vector2(x, 500))
 				var bot := surface_below(m, Vector2(x, top + 10))
 				if bot - top > 120.0:
-					m.feats.append({"k": "laser", "a": Vector2(x, top), "b": Vector2(x, bot), "ph": 0.0 if x < 800 else 2.5})
+					m.feats.append({"k": "laser", "a": Vector2(x, top), "b": Vector2(x, bot), "ph": 0.0 if x < 800 else 4.0})
 		"current":
 			m.feats.append({"k": "current", "rect": Rect2(40, 140, 760, 150), "dir": Vector2(1, 0)})
 			m.feats.append({"k": "current", "rect": Rect2(800, 140, 760, 150), "dir": Vector2(-1, 0)})
@@ -337,7 +337,7 @@ static func _place(m: Dictionary, f: String, L: Dictionary, rng: RandomNumberGen
 					bot = FLOOR
 				m.feats.append({"k": "bubbles", "rect": Rect2(x - 40, bot - 520, 80, 520)})
 		"debris":
-			m.feats.append({"k": "debris", "period": 2.6})
+			m.feats.append({"k": "debris", "period": 4.5})
 		"water":
 			m.feats.append({"k": "water", "level": FLOOR - 70.0})
 

@@ -669,6 +669,16 @@ func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 		else:
 			pts.append(pts[0])
 			draw_polyline(pts, Color(p.col.r, p.col.g, p.col.b, 0.5), 2.0, true)
+	# duelli vinti nel round in corso (al meglio di 3): pallini sul bordo basso del ritratto
+	var dn: int = int(main.conf.get("duels", 1))
+	if dn >= 2:
+		for j in dn:
+			var cd := Vector2(pr.get_center().x + (j - (dn - 1) * 0.5) * 20, pr.end.y - 2)
+			draw_circle(cd, 8.0, Color(0, 0, 0, 0.85))
+			if j < p.duel_w:
+				draw_circle(cd, 6.0, p.col.lightened(0.5))
+			else:
+				draw_arc(cd, 5.0, 0, TAU, 14, Color(1, 1, 1, 0.45), 2.0, true)
 	if not show_cards:
 		return
 	var x := x0
@@ -742,17 +752,20 @@ func _play(S: Vector2) -> void:
 	var W: Node = main.world
 	var cr := Rect2(Vector2(S.x / 2 - mid / 2, 14), Vector2(mid, 104))
 	panel(cr, Color(0.05, 0.04, 0.08, 0.82), Color(1, 1, 1, 0.1), 12)
-	txt("ROUND %d" % maxi(1, main.round_n), Vector2(cr.get_center().x, cr.position.y + 34), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var duels_on: bool = int(main.conf.get("duels", 1)) >= 2
+	txt("ROUND %d" % maxi(1, main.round_n), Vector2(cr.get_center().x, cr.position.y + (30 if duels_on else 34)), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, true)
+	if duels_on:
+		txt("duello %d" % main.duel_n, Vector2(cr.get_center().x, cr.position.y + 52), 16, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
 	if main.end_enabled:
 		var left_t: float = W.end_t - W.t
 		if W.end_on:
 			var a := 0.6 + 0.4 * sin(t * 10.0)
-			txt("FINE DEL MONDO", Vector2(cr.get_center().x, cr.position.y + 74), 20, Color(1, 0.35, 0.3, a), HORIZONTAL_ALIGNMENT_CENTER, true)
+			txt("FINE DEL MONDO", Vector2(cr.get_center().x, cr.position.y + (84 if duels_on else 74)), 20, Color(1, 0.35, 0.3, a), HORIZONTAL_ALIGNMENT_CENTER, true)
 		else:
 			var c := Color(1, 1, 1) if left_t > 10.0 else Color(1, 0.55, 0.3)
-			txt("%d" % ceili(maxf(0.0, left_t)), Vector2(cr.get_center().x, cr.position.y + 84), 46, c, HORIZONTAL_ALIGNMENT_CENTER, true)
+			txt("%d" % ceili(maxf(0.0, left_t)), Vector2(cr.get_center().x, cr.position.y + (94 if duels_on else 84)), 36 if duels_on else 46, c, HORIZONTAL_ALIGNMENT_CENTER, true)
 	else:
-		txt("A %d" % main.conf.rounds, Vector2(cr.get_center().x, cr.position.y + 80), 36, Color(1, 0.85, 0.45, 0.85), HORIZONTAL_ALIGNMENT_CENTER, true)
+		txt("A %d" % main.conf.rounds, Vector2(cr.get_center().x, cr.position.y + (92 if duels_on else 80)), 30 if duels_on else 36, Color(1, 0.85, 0.45, 0.85), HORIZONTAL_ALIGNMENT_CENTER, true)
 	# suggerimenti per i primi secondi del primo round
 	if main.round_n <= 1 and main.play_time < 8.0 and main.state == "play":
 		var a2 := clampf((8.0 - main.play_time) / 2.0, 0.0, 1.0)
