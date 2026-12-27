@@ -157,6 +157,8 @@ func _wizard(S: Vector2) -> void:
 		txt("rilascia tutto…", Vector2(S.x / 2, r.position.y + 200), 24, Color(1, 1, 1, 0.5))
 	elif steps[k][0] == "stick":
 		txt("Niente levetta? Premi un tasto qualsiasi per saltare questo passo", Vector2(S.x / 2, r.position.y + 200), 22, Color(1, 1, 1, 0.5))
+	else:
+		txt("Tasto che non va? Muovi la levetta sinistra per saltare questo passo", Vector2(S.x / 2, r.position.y + 200), 22, Color(1, 1, 1, 0.5))
 	var pw := 1040.0 / steps.size()
 	for i in steps.size():
 		var c := Color(1, 0.27, 0.66) if i < w.step else Color(1, 1, 1, 0.15)

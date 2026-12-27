@@ -42,9 +42,12 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	load_custom()
 	Input.joy_connection_changed.connect(_on_joy)
+	for d in Input.get_connected_joypads():
+		_apply_raw(d)
 
 func _on_joy(dev: int, connected: bool) -> void:
 	if connected:
+		_apply_raw(dev)
 		device_connected.emit(dev)
 	else:
 		st.erase(dev)
@@ -230,7 +233,7 @@ func poll() -> void:
 							break
 				b[a] = on
 			var mv := _stick(dev, m.move, dz)
-			if m.has("dpad"):
+			if m.has("dpad") and (m.dpad as Array).size() == 4:
 				var dp: Array = m.dpad
 				if _btn(dev, dp[0]): mv.x = -1.0
 				if _btn(dev, dp[1]): mv.x = 1.0
@@ -340,6 +343,20 @@ func save_custom() -> void:
 	for g in custom.keys():
 		c.set_value(g, "map", custom[g])
 	c.save("user://controller.cfg")
+
+## Joystick configurato a mano: si legge il joystick "grezzo", senza la mappatura automatica.
+## Se la mappatura automatica era sbagliata, alcuni tasti non arrivavano proprio al gioco: così arrivano tutti.
+func raw_mode(dev: int) -> void:
+	if test_pads.has(dev) or virt.has(dev) or dev < 0:
+		return
+	var g := guid(dev)
+	if g != "":
+		Input.remove_joy_mapping(g)
+
+func _apply_raw(dev: int) -> void:
+	var g := guid(dev)
+	if custom.has(g) and bool((custom[g] as Dictionary).get("raw", false)):
+		raw_mode(dev)
 
 func set_custom(dev: int, m: Dictionary) -> void:
 	custom[guid(dev)] = m

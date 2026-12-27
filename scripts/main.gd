@@ -1062,7 +1062,7 @@ func option_items(in_game: bool) -> Array:
 	var d := pause_dev if in_game else menu_dev
 	if d != Pads.KB and d >= 0 and not Pads.is_virtual(d):
 		items.append(["remap", "Configura i tasti di questo joystick"])
-		if Pads.custom.has(Pads.guid(d)) and Pads.is_known(d):
+		if Pads.custom.has(Pads.guid(d)):
 			items.append(["reset", "Ripristina i tasti predefiniti"])
 	items.append(["lobby", "Abbandona la partita"] if in_game else ["back", "Indietro"])
 	return items
@@ -1175,7 +1175,10 @@ func _settings_menu(d: int, in_game: bool) -> void:
 			if ok: _wizard_begin(d, "pause" if in_game else "options")
 		"reset":
 			if ok:
-				Pads.clear_custom(d); toast("Tasti predefiniti ripristinati"); Sfx.play("ui_ok", -4.0)
+				var was_raw: bool = bool((Pads.custom.get(Pads.guid(d), {}) as Dictionary).get("raw", false))
+				Pads.clear_custom(d)
+				toast("Tasti predefiniti ripristinati" + (": riavvia il gioco" if was_raw else ""))
+				Sfx.play("ui_ok", -4.0)
 		"lobby":
 			if ok:
 				Sfx.play("ui_back", -4.0); Pads.swallow[d] = true
@@ -1247,17 +1250,21 @@ func _wizard_begin(dev: int, ret: String) -> void:
 	if Pads.is_virtual(dev):
 		return    # il telefono ha già i tasti standard: si personalizza dal telefono stesso
 	wiz_return = ret
+	# si legge il joystick grezzo: anche i tasti che la mappatura automatica (sbagliata) nascondeva
+	Pads.raw_mode(dev)
 	var rest := []
 	for i in JOY_AXIS_MAX:
 		rest.append(Input.get_joy_axis(dev, i))
-	wiz = {"dev": dev, "step": 0, "rest": rest, "map": {}, "used_axes": [], "need_release": true, "prev": {}}
+	# per un attimo si osservano gli assi a riposo: quelli che si muovono da soli (sensori, assi ballerini) si ignorano
+	wiz = {"dev": dev, "step": 0, "rest": rest, "map": {}, "used_axes": [], "need_release": true, "prev": {},
+		"settle_until": Time.get_ticks_msec() + 450, "lo": rest.duplicate(), "hi": rest.duplicate(), "noisy": []}
 	Pads.capture_dev = dev
 	state = "wizard"
 	Sfx.play("ui_ok", -4.0)
 
 func _raw_buttons(dev: int) -> Array:
 	var out := []
-	for i in 22:
+	for i in 128:
 		if Input.is_joy_button_pressed(dev, i):
 			out.append(i)
 	return out
@@ -1266,9 +1273,22 @@ func _wizard() -> void:
 	var dev: int = wiz.dev
 	if Input.is_physical_key_pressed(KEY_ESCAPE):
 		_wizard_end(false); return
+	if Time.get_ticks_msec() < int(wiz.settle_until):
+		for i in JOY_AXIS_MAX:
+			var v0 := Input.get_joy_axis(dev, i)
+			wiz.lo[i] = minf(wiz.lo[i], v0); wiz.hi[i] = maxf(wiz.hi[i], v0)
+			wiz.rest[i] = v0
+		return
+	if not wiz.has("noisy_done"):
+		wiz.noisy_done = true
+		for i in JOY_AXIS_MAX:
+			if float(wiz.hi[i]) - float(wiz.lo[i]) > 0.25:
+				wiz.noisy.append(i)
 	var btns := _raw_buttons(dev)
 	var axes_moved := []
 	for i in JOY_AXIS_MAX:
+		if wiz.noisy.has(i):
+			continue
 		var v := Input.get_joy_axis(dev, i) - float(wiz.rest[i])
 		if absf(v) > 0.6:
 			axes_moved.append([i, signf(v)])
@@ -1290,7 +1310,13 @@ func _wizard() -> void:
 		elif not btns.is_empty() or skip:
 			done = true
 	else:
-		if not btns.is_empty():
+		var skip_ax := false
+		for ax in axes_moved:
+			if wiz.used_axes.has(ax[0]) and ax[0] in [wiz.map.get("move_x", [-1])[0], wiz.map.get("move_y", [-1])[0]]:
+				skip_ax = true      # levetta sinistra: salta questo passo (tasto rotto o mancante)
+		if skip_ax:
+			done = true
+		elif not btns.is_empty():
 			wiz.map[stp[1]] = [["b", btns[0]]]
 			done = true
 		else:
@@ -1326,12 +1352,24 @@ func _wizard_end(ok: bool) -> void:
 		out.ok = out.jump.duplicate()
 		out.back = out.dash.duplicate()
 		out.alt = []
+		# croce: le frecce del joystick grezzo arrivano come 11-14; se uno di quei numeri è un tasto vero già usato, niente croce
+		var used_b := []
+		for a in ["jump", "shoot", "parry", "dash", "reload", "start"]:
+			for bd in out[a]:
+				if bd[0] == "b": used_b.append(bd[1])
 		out.dpad = [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]
+		for b2 in out.dpad:
+			if used_b.has(b2):
+				out.dpad = []
+				break
+		out.raw = true
 		Pads.set_custom(dev, out)
 		toast("Comandi salvati per " + Pads.dev_name(dev))
 		Sfx.play("ui_ok", -2.0)
 	else:
 		Sfx.play("ui_back", -2.0)
+		if dev >= 0 and not bool((Pads.custom.get(Pads.guid(dev), {}) as Dictionary).get("raw", false)) and not Pads.test_pads.has(dev):
+			toast("Configurazione annullata: riavvia il gioco per tornare ai tasti di prima")
 	wiz = {}
 	match wiz_return:
 		"lost":
