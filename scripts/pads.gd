@@ -46,6 +46,8 @@ func _ready() -> void:
 		_apply_raw(d)
 
 func _on_joy(dev: int, connected: bool) -> void:
+	if connected and not usable(dev):
+		return
 	if connected:
 		_apply_raw(dev)
 		device_connected.emit(dev)
@@ -65,8 +67,36 @@ func _input(e: InputEvent) -> void:
 
 # ---------------------------------------------------------------- dispositivi
 
+## Sul telefono il tocco fa da mouse e Android mostra come "joystick" anche pezzi del telefono stesso
+## (tasti del volume, sensore d'impronta, touchpad...). Lì giocano solo i joystick veri e i telefoni col codice.
+var kb_player := not OS.has_feature("android")
+const INTERNAL := ["gpio", "keys", "fingerprint", "uinput", "touch", "fpc", "goodix", "power", "volume", "headset",
+	"sensor", "qwerty", "hall", "pmic", "stylus", "pen", "mouse", "trackpad", "keyboard", "ir remote", "virtual"]
+const PADWORDS := ["pad", "controller", "joystick", "joy", "game", "xbox", "ps3", "ps4", "ps5", "dual", "sony", "nintendo",
+	"switch", "8bitdo", "shanwan", "gamesir", "ipega", "flydigi", "logitech", "nacon", "razer", "hori", "powera", "mocute",
+	"stadia", "luna", "moga", "kishi", "backbone", "steelseries", "nvidia", "wireless", "usb", "bluetooth"]
+
+## Questo joystick va usato? Su Android si scartano i dispositivi interni del telefono.
+func usable(dev: int) -> bool:
+	if not OS.has_feature("android") or test_pads.has(dev) or virt.has(dev):
+		return true
+	return name_ok(Input.get_joy_name(dev), Input.is_joy_known(dev) or custom.has(Input.get_joy_guid(dev)))
+
+## Il nome è quello di un joystick vero (e non di un pezzo del telefono)?
+static func name_ok(name: String, known: bool) -> bool:
+	var n := name.to_lower()
+	for k in INTERNAL:
+		if n.contains(k):
+			return false
+	if known:
+		return true
+	for k in PADWORDS:
+		if n.contains(k):
+			return true
+	return false
+
 func connected() -> Array:
-	var out: Array = Input.get_connected_joypads()
+	var out: Array = Input.get_connected_joypads().filter(usable)
 	for d in virt.keys():
 		if virt[d].on:
 			out.append(d)

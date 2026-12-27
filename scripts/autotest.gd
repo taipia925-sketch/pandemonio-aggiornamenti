@@ -560,6 +560,11 @@ func _do_wizard(d: int) -> void:
 
 func _pads() -> void:
 	await _fly(60)
+	# filtro del telefono: i pezzi interni di Android non contano come giocatori
+	var interni := ["gpio-keys", "uinput-fpc", "sec_touchscreen", "qpnp_pon", "Volume Keys", "goodix_fp", "virtual-search", "mtk-kpd"]
+	var veri := ["Xbox Wireless Controller", "DualSense Wireless Controller", "8BitDo SN30 Pro", "USB Gamepad", "Generic   USB  Joystick"]
+	ck("telefono: scarta tasti, impronta e schermo", interni.all(func(n): return not Pads.name_ok(n, false)), str(interni.filter(func(n): return Pads.name_ok(n, false))))
+	ck("telefono: accetta i joystick veri", veri.all(func(n): return Pads.name_ok(n, false)), str(veri.filter(func(n): return not Pads.name_ok(n, false))))
 	await _press(0, JOY_BUTTON_A); await _fly(30)
 	ck("titolo -> menu col joystick Xbox", main.state == "menu", main.state)
 	main.menu_i = 0
@@ -657,6 +662,21 @@ func _pads() -> void:
 	Pads.test_pads[0] = {"name": "Xbox Wireless Controller", "known": true}
 	Pads._on_joy(0, true); await _fly(10)
 	ck("ricollegare un joystick in partita non blocca", main.state == "play", main.state)
+	# come sul telefono: il tocco (che fa da mouse) e la tastiera non diventano giocatori
+	Pads.kb_player = false
+	main.players[1].dev = 0
+	Pads.test_pads.erase(3); Pads._on_joy(3, false); await _fly(5)
+	await _key_tap(KEY_SPACE); await _fly(5)
+	ck("telefono: il tocco non prende il posto di chi ha staccato", main.state == "lost", main.state)
+	await _press(0, JOY_BUTTON_A); await _fly(10)
+	main._stop_demo(); main.mode = "duel"; main.slots = [null, null, null, null]
+	main._load_map(Maps.training(true)); main.state = "lobby"; main.state_t = 0.0
+	await _fly(10)
+	await _key_tap(KEY_SPACE); await _fly(5); await _key_tap(KEY_ENTER); await _fly(5)
+	ck("telefono: il tocco non entra come giocatore", main.humans() == 0, "giocatori %d" % main.humans())
+	await _press(1 if Pads.test_pads.has(1) else 0, JOY_BUTTON_A); await _fly(10)
+	ck("telefono: il joystick esterno entra", main.humans() == 1, "giocatori %d" % main.humans())
+	Pads.kb_player = true
 	L("FINE PROVE JOYSTICK: errori %d" % fails)
 	print("PADS ", "OK" if fails == 0 else "FALLITO")
 	save_log()
@@ -803,6 +823,8 @@ func _pace() -> void:
 	var t_tot := 0.0; var jumps := 0; var dashes := 0; var shots := 0; var hits := 0
 	var spd := 0.0; var air := 0.0; var samples := 0; var trauma := 0.0; var parries := 0
 	var durs := []
+	var flips := 0; var turns := 0
+	var vx_prev := {}; var face_prev := {}
 	for r in nr:
 		for p in main.players:
 			p.apply_cards([])
@@ -837,6 +859,15 @@ func _pace() -> void:
 				spd += absf(p.velocity.x)
 				if not p.is_on_floor():
 					air += 1.0
+				var sx := signf(p.velocity.x) if absf(p.velocity.x) > 60.0 else 0.0
+				var px0: float = vx_prev.get(p.idx, 0.0)
+				if sx != 0.0 and px0 != 0.0 and sx != px0:
+					flips += 1
+				if sx != 0.0:
+					vx_prev[p.idx] = sx
+				if p.facing != face_prev.get(p.idx, p.facing):
+					turns += 1
+				face_prev[p.idx] = p.facing
 				var vp: float = vy_prev.get(p.idx, 0.0)
 				if p.velocity.y < -500.0 and vp > -300.0:
 					jumps += 1
@@ -871,6 +902,8 @@ func _pace() -> void:
 	L("  colpi a segno: %d su %d (%d%%)" % [hits, shots, int(100.0 * hits / maxf(1, shots))])
 	L("  velocità orizzontale media: %.0f px/s" % (spd / maxf(1, samples)))
 	L("  tempo in aria: %d%%" % int(100.0 * air / maxf(1, samples)))
+	L("  cambi di direzione al secondo (per giocatore): %.2f" % (flips / pt))
+	L("  giri del corpo al secondo (per giocatore): %.2f" % (turns / pt))
 	L("  scossa camera media: %.3f" % (trauma / maxf(1.0, t_tot * 60.0)))
 	L("  perché le CPU saltano: " + str(AIS.jr))
 	L("  che fine fanno i colpi: " + str(main.bullets.fate))

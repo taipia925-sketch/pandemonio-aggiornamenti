@@ -603,7 +603,8 @@ func _menu() -> void:
 			_load_map(Maps.training(mode != "training"))
 			state = "lobby"; state_t = 0.0
 			Pads.swallow[d] = true
-			_join(d)
+			if d != Pads.KB or Pads.kb_player:
+				_join(d)
 		"options":
 			options_return = "menu"
 			state = "options"; menu_i = 0; state_t = 0.0
@@ -651,7 +652,7 @@ func _lobby() -> void:
 	for dev in devices():
 		var si := _slot_of(dev)
 		if si < 0:
-			var wants := Pads.any_raw_press(dev) if dev != Pads.KB else (Pads.pressed(dev, "jump") or Pads.pressed(dev, "shoot") or Pads.pressed(dev, "ok"))
+			var wants := Pads.any_raw_press(dev) if dev != Pads.KB else (Pads.kb_player and (Pads.pressed(dev, "jump") or Pads.pressed(dev, "shoot") or Pads.pressed(dev, "ok")))
 			# un telefono appena collegato entra da solo nel primo posto libero
 			if Pads.is_virtual(dev) and Pads.virt[dev].get("join", false):
 				if humans() < max_humans():
@@ -1213,7 +1214,7 @@ func _lost() -> void:
 	var kb_used := false
 	for p in players:
 		if p.dev == Pads.KB: kb_used = true
-	if not kb_used and (Pads.pressed(Pads.KB, "jump") or Pads.pressed(Pads.KB, "enter") or Pads.pressed(Pads.KB, "shoot")):
+	if not kb_used and Pads.kb_player and (Pads.pressed(Pads.KB, "jump") or Pads.pressed(Pads.KB, "enter") or Pads.pressed(Pads.KB, "shoot")):
 		_take_over(Pads.KB)
 
 func _take_over(dev: int) -> void:

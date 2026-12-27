@@ -28,6 +28,11 @@ var want_dist := 420.0
 var climb_t := 0.0          # sta scavalcando un ostacolo: doppio salto e salto dal muro
 var jump_again := false
 var back_t := 0.0
+var moving_dir := 0.0
+var nolos_t := 0.0
+var keep_side := 1.0
+var anchor_x := -1.0
+var last_mvx := 0.0
 var back_dir := 0.0
 var jump_cd := 0.0          # pausa minima tra due salti: niente saltelli a raffica
 
@@ -87,26 +92,47 @@ func think(p: Node, dt: float) -> Dictionary:
 	if p.S.dmg > 90.0 and p.S.mag <= 2: want_dist = 650.0
 	if p.S.dash_blade > 0.0 and p.dash_cd <= 0.0: want_dist = 150.0
 	strafe_t -= dt
+	var strafe_new := false
 	if strafe_t <= 0.0:
-		strafe_t = randf_range(1.4, 3.0)       # si riposiziona con calma, non a scatti continui
-		strafe = randf_range(-1.0, 1.0) * 110.0
+		strafe_t = randf_range(1.6, 3.2)       # si riposiziona con calma, non a scatti continui
+		strafe = randf_range(-1.0, 1.0) * 130.0
+		strafe_new = true
 	# --- dove andare
 	var danger: bool = W.danger_at(me + Vector2(0, 40)) or (W.end_on and W.world in [0, 4] and me.y > W.safe_point().y + 160)
 	if danger or (W.end_on and W.world in [1, 2] and W.danger_at(me)):
 		goal = W.safe_point()
 	elif tgt != null:
 		var tc: Vector2 = tgt.center()
-		if los:
-			var side := signf(me.x - tc.x) if absf(me.x - tc.x) > 1.0 else 1.0
-			goal = Vector2(tc.x + side * want_dist + strafe, me.y)
+		# la vista va e viene a ogni salto: si insegue solo se l'avversario resta nascosto per un po'
+		nolos_t = 0.0 if los else nolos_t + dt
+		if los or nolos_t < 0.6:
+			if absf(me.x - tc.x) > 70.0:
+				keep_side = signf(me.x - tc.x)
+			var side := keep_side
+			# fascia di distanza: troppo vicina arretra, troppo lontana avanza, in mezzo resta dov'è
+			# e ogni tanto si sposta con calma (non insegue ogni passo dell'avversario)
+			var dxa := absf(me.x - tc.x)
+			if dxa < want_dist * 0.55:
+				anchor_x = tc.x + side * want_dist
+			elif dxa > want_dist * 1.5:
+				anchor_x = tc.x + side * want_dist
+			elif anchor_x < 0.0 or strafe_new:
+				anchor_x = me.x + strafe
+			goal = Vector2(anchor_x, me.y)
 			if tc.y < me.y - 200.0:
 				goal.y = tc.y
 		else:
 			goal = tc
 	goal.x = clampf(goal.x, 60.0, W.SIZE.x - 60.0)
 	var dx := goal.x - me.x
-	if absf(dx) > 36.0:
-		mv.x = signf(dx)
+	# margine: arrivata si ferma, e riparte solo se il punto si allontana davvero (niente zig-zag sul posto)
+	if moving_dir != 0.0:
+		if absf(dx) < 20.0 or signf(dx) != moving_dir:
+			moving_dir = 0.0 if absf(dx) < 90.0 else signf(dx)
+	elif absf(dx) > 90.0:
+		moving_dir = signf(dx)
+	mv.x = moving_dir
+
 	# --- bordi aperti: sotto c'è il vuoto. Non si cammina oltre il bordo se dall'altra parte non c'è dove atterrare,
 	# e in aria senza terreno sotto si torna verso il terreno.
 	var gap_jump := false
@@ -117,7 +143,11 @@ func think(p: Node, dt: float) -> Dictionary:
 			mv.x = 0.0
 	if not on_floor and not _ground(p.global_position, 900.0):
 		var land := _nearest_ground_x(p.global_position)
-		mv.x = signf(land - me.x) if absf(land - me.x) > 10.0 else 0.0
+		# si torna verso il terreno senza correggere a destra e a sinistra
+		if absf(land - me.x) > 120.0 or last_mvx == 0.0 or signf(land - me.x) == last_mvx:
+			mv.x = signf(land - me.x) if absf(land - me.x) > 10.0 else 0.0
+		else:
+			mv.x = last_mvx
 		if p.velocity.y > 40.0 and p.air_jumps > 0:
 			climb_t = maxf(climb_t, 0.2)
 	if trace and int(t * 60.0) % 90 == 0:
@@ -132,6 +162,8 @@ func think(p: Node, dt: float) -> Dictionary:
 			back_dir = -mv.x
 			back_t = randf_range(0.45, 0.8)
 			mv.x = back_dir
+	if mv.x != 0.0:
+		last_mvx = mv.x
 	# --- salti
 	var want_jump := false
 	if goal.y < me.y - 110.0:

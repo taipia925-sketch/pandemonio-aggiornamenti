@@ -302,6 +302,7 @@ func damage_block(o: Dictionary, dmg: float, from: Vector2) -> void:
 		return
 	o.hp -= dmg
 	o.hit = 1.0
+	dirty = true; queue_redraw()
 	if o.has("pos"):
 		if o.hp <= 0.0:
 			o.alive = false
@@ -341,13 +342,7 @@ func damage_area(pos: Vector2, rad: float, dmg: float) -> void:
 			damage_block(o, 99.0, pos)
 
 func _block_col() -> Color:
-	match world:
-		0: return Color(0.45, 0.32, 0.2)
-		1: return Color(0.75, 0.92, 1.0)
-		2: return Color(0.9, 0.3, 0.85)
-		3: return Color(0.55, 0.9, 1.0)
-		4: return Color(0.4, 0.45, 0.42)
-	return Color(0.5, 0.5, 0.55)
+	return BREAK_COL[world if BREAK_COL.has(world) else -1]
 
 func _crusher_rect(f: Dictionary) -> Rect2:
 	var y_end: float = f.get("y", f.top + 40.0)
@@ -759,7 +754,7 @@ func _draw() -> void:
 			_draw_piece(o.poly, o.rect, o.kind)
 	for o in blocks:
 		if o.alive:
-			_draw_block(o.rect)
+			_draw_block(o.rect, o.hp / o.max)
 	for o in plats:
 		if o.kind == "plat" and o.fall < 0.0:
 			_draw_plat(o.rect, 1.0)
@@ -802,14 +797,25 @@ func _draw_piece(poly: PackedVector2Array, _r: Rect2, _kind: String) -> void:
 	var fc: Array = FLAT[world if FLAT.has(world) else -1]
 	_safe_poly(self, poly, fc[0])
 
-func _draw_block(r: Rect2) -> void:
-	var fc: Array = FLAT[world if FLAT.has(world) else -1]
-	draw_rect(r, fc[1])
+## Blocco che si rompe: colore delle casse, con una fascia scura che cresce mentre si rovina.
+const BREAK_COL := {-1: Color(0.95, 0.78, 0.4), 0: Color(0.98, 0.8, 0.38), 1: Color(0.93, 0.97, 1.0),
+	2: Color(0.93, 0.55, 0.2), 3: Color(1.0, 0.9, 0.72), 4: Color(0.98, 0.86, 0.38)}
+
+func _draw_block(r: Rect2, life := 1.0) -> void:
+	var bc: Color = BREAK_COL[world if BREAK_COL.has(world) else -1]
+	draw_rect(r, bc)
+	var dk: Color = bc.darkened(0.3)
+	draw_rect(Rect2(r.position + Vector2(6, 6), r.size - Vector2(12, 12)), dk, false, 3.0)
+	if life < 0.99:
+		var h := r.size.y * (1.0 - life)
+		draw_rect(Rect2(r.position.x, r.end.y - h, r.size.x, h), bc.darkened(0.45))
 
 func _draw_plat(r: Rect2, a: float, ci: CanvasItem = null) -> void:
 	var c := ci if ci != null else self
 	var fc: Array = FLAT[world if FLAT.has(world) else -1]
-	c.draw_rect(Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 14.0))), Color(fc[0].r, fc[0].g, fc[0].b, a))
+	# ripiano attraversabile: sottile, dello stesso colore delle sagome
+	var pc: Color = fc[0]
+	c.draw_rect(Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 14.0))), Color(pc.r, pc.g, pc.b, a))
 
 # =================================================================== disegno animato (dietro ai personaggi)
 

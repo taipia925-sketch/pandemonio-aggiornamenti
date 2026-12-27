@@ -227,7 +227,7 @@ func step(dt: float) -> void:
 		b.pos = to
 		var tr: Array = b.trail
 		tr.append(to)
-		if tr.size() > (12 if b.wave else 9):
+		if tr.size() > (5 if b.wave else 3):
 			tr.pop_front()
 		if dead or not Rect2(-200, -300, 2000, 1400).has_point(to):
 			list.remove_at(i)
@@ -373,9 +373,9 @@ func _draw() -> void:
 		elif b.homing > 0.0: tc = c.lerp(Color(0.8, 0.4, 1.0), 0.5)
 		for k in range(1, tr.size()):
 			var t := float(k) / tr.size()
-			var cc := Color(tc.r, tc.g, tc.b, t * 0.55 * ghost_a)
-			draw_line(tr[k - 1], tr[k] if k < tr.size() - 1 else pos, cc, (2.0 + R * 1.3 * t) * big, true)
-		draw_circle(pos, R * 2.3 * big, Color(c.r, c.g, c.b, 0.22 * ghost_a))
+			# scia appena accennata: corta, sottile e trasparente
+			var cc := Color(tc.r, tc.g, tc.b, t * 0.16 * ghost_a)
+			draw_line(tr[k - 1], tr[k] if k < tr.size() - 1 else pos, cc, (1.0 + R * 0.5 * t) * big, true)
 		if b.boomer > 0 or b.returning:
 			var a: float = b.age * 25.0
 			for k in 2:

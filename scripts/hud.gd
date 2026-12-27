@@ -263,7 +263,7 @@ func _title_screen(S: Vector2) -> void:
 	var pr := Rect2(Vector2(S.x / 2 - 330, S.y * 0.80 - 46), Vector2(660, 112))
 	panel(pr, Color(0.2, 0.1, 0.07, 0.82), Color(1, 0.8, 0.3, 0.35 + 0.3 * a), 18)
 	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.80 + 8), 46, Color(1, 0.86, 0.4, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
-	txt("qualsiasi joystick, telefono, oppure tastiera e mouse" if Phones.enabled else "qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.80 + 50), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	txt(("qualsiasi joystick, telefono, oppure tastiera e mouse" if Phones.enabled else "qualsiasi joystick, oppure tastiera e mouse") if Pads.kb_player else "tocca lo schermo, oppure un tasto del joystick", Vector2(S.x / 2, S.y * 0.80 + 50), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
 
 ## Bordo scuro e centro un po' velato: i menu restano leggibili sopra la partita dimostrativa.
 func _vignette(S: Vector2, k: float) -> void:
@@ -400,8 +400,12 @@ func _lobby(S: Vector2, dim := false) -> void:
 			panel(r, Color(0.2, 0.1, 0.07, 0.7), Color(1, 1, 1, 0.12 + 0.06 * sin(t * 4.0 + i)))
 			txt("P%d" % (i + 1), Vector2(r.get_center().x, r.position.y + 80), 56, Color(1, 1, 1, 0.25), HORIZONTAL_ALIGNMENT_CENTER, true)
 			txt("Premi un tasto", Vector2(r.get_center().x, r.position.y + 150), 30, Color(1, 1, 1, 0.9))
-			txt("joystick, oppure Spazio", Vector2(r.get_center().x, r.position.y + 188), 22, Color(1, 1, 1, 0.55))
-			txt("con tastiera e mouse", Vector2(r.get_center().x, r.position.y + 214), 22, Color(1, 1, 1, 0.55))
+			if Pads.kb_player:
+				txt("joystick, oppure Spazio", Vector2(r.get_center().x, r.position.y + 188), 22, Color(1, 1, 1, 0.55))
+				txt("con tastiera e mouse", Vector2(r.get_center().x, r.position.y + 214), 22, Color(1, 1, 1, 0.55))
+			else:
+				txt("con un joystick", Vector2(r.get_center().x, r.position.y + 188), 22, Color(1, 1, 1, 0.55))
+				txt("o un telefono col codice", Vector2(r.get_center().x, r.position.y + 214), 22, Color(1, 1, 1, 0.55))
 			if Phones.enabled:
 				txt("o collega un telefono", Vector2(r.get_center().x, r.position.y + 248), 22, Color(0.55, 0.85, 1.0, 0.8))
 			continue
