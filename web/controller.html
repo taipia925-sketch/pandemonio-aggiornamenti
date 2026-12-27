@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pandemonio">
+<meta name="theme-color" content="#0d0913">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Pandemonio · Controller</title>
+<style>
+:root{--pc:#ffb347;--bg:#0d0913;--panel:rgba(22,16,32,.92);--line:rgba(255,255,255,.12);--txt:#fff;--dim:rgba(255,255,255,.62);
+--a:#5cc74d;--b:#e64040;--x:#4080f2;--y:#f2cc33;--gold:#ffd75e;--sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);--sal:env(safe-area-inset-left);--sar:env(safe-area-inset-right)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none;touch-action:none;position:fixed;inset:0}
+body{background:radial-gradient(120% 90% at 50% 110%,#3a1408 0%,#1a0d17 45%,#0d0913 100%)}
+.hidden{display:none!important}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input{font:inherit;-webkit-user-select:text;user-select:text}
+/* ---------- schermata di ingresso ---------- */
+#join{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));overflow:auto;touch-action:pan-y}
+.card{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.logo{font-weight:900;font-size:34px;letter-spacing:2px;text-align:center;background:linear-gradient(180deg,#ffe08a,#ff7b2e 60%,#c9311b);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.6))}
+.sub{text-align:center;color:var(--dim);font-size:14px;margin:4px 0 16px}
+label{display:block;font-size:13px;color:var(--dim);margin:10px 2px 6px;font-weight:600;letter-spacing:.5px;text-transform:uppercase}
+.field{width:100%;padding:14px 16px;font-size:22px;border-radius:14px;border:2px solid var(--line);background:rgba(0,0,0,.35);color:#fff;outline:none}
+.field:focus{border-color:var(--pc)}
+#code{letter-spacing:12px;text-align:center;font-weight:800;font-size:30px}
+.big{display:block;width:100%;margin-top:18px;padding:16px;border-radius:16px;font-size:22px;font-weight:900;letter-spacing:1px;background:linear-gradient(180deg,#ffb347,#e2561f);color:#1a0d06;box-shadow:0 6px 0 #8a2c0e,0 10px 24px rgba(255,120,40,.3)}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 #8a2c0e}
+.big[disabled]{opacity:.5}
+.err{min-height:22px;margin-top:12px;text-align:center;color:#ff8a7a;font-weight:600;font-size:15px}
+.tip{color:var(--dim);font-size:12.5px;text-align:center;margin-top:10px;line-height:1.45}
+.two{display:block}
+/* telefono in orizzontale: ingresso compatto su due colonne, tutto visibile senza scorrere */
+@media (max-height:520px) and (orientation:landscape){
+  #join{align-items:flex-start}
+  #jf.card{width:min(720px,100%);padding:14px 18px 12px;margin:auto}
+  .logo{font-size:26px}.sub{margin:2px 0 8px;font-size:13px}
+  .two{display:grid;grid-template-columns:1fr 1.4fr;gap:14px}
+  label{margin:4px 2px 4px}
+  .field{padding:10px 14px;font-size:20px}#code{font-size:24px}
+  .big{margin-top:12px;padding:12px;font-size:20px}
+  .err{margin-top:6px;min-height:18px}.tip{margin-top:4px}
+}
+/* ---------- controller ---------- */
+#pad{position:absolute;inset:0}
+#bar{position:absolute;left:0;right:0;top:0;height:calc(46px + var(--sat));padding:var(--sat) calc(10px + var(--sar)) 0 calc(10px + var(--sal));display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,0));z-index:5}
+#badge{display:flex;align-items:center;gap:8px;min-width:0}
+#pnum{font-weight:900;font-size:17px;padding:4px 10px;border-radius:10px;background:var(--pc);color:#140c06;min-width:38px;text-align:center}
+#pname{font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:26vw}
+#net{width:9px;height:9px;border-radius:50%;background:#4ee06a;box-shadow:0 0 8px #4ee06a;flex:none}
+#net.bad{background:#ffb02e;box-shadow:0 0 8px #ffb02e}
+#ping{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;width:44px}
+#status{flex:1;text-align:center;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.small{height:32px;padding:0 12px;border-radius:16px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-weight:800;font-size:12px;letter-spacing:1px;display:flex;align-items:center;justify-content:center}
+.small.on{background:#fff;color:#111}
+#gear{width:36px;padding:0;font-size:18px}
+#ctl{position:absolute;inset:0}
+.c{position:absolute;transform:translate(-50%,-50%);touch-action:none}
+.btn{border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.16),rgba(255,255,255,.04) 60%),rgba(20,14,28,.85);border:3px solid var(--k,#888);color:var(--k,#fff);box-shadow:0 5px 0 rgba(0,0,0,.45),inset 0 -4px 10px rgba(0,0,0,.35);transition:transform .04s,background .04s}
+.btn b{font-size:calc(var(--s)*.36);line-height:1}
+.btn i{font-style:normal;font-size:max(9px,calc(var(--s)*.15));letter-spacing:.5px;color:rgba(255,255,255,.8);margin-top:2px;font-weight:800}
+.btn.down{transform:translate(-50%,-50%) scale(.92);background:var(--k);color:#111;box-shadow:0 1px 0 rgba(0,0,0,.45),0 0 22px var(--k)}
+.btn.down i{color:#111}
+.pill{border-radius:20px}
+.stick{border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.07),rgba(255,255,255,.02) 70%);border:2px dashed rgba(255,255,255,.16)}
+.stick .base{position:absolute;left:50%;top:50%;width:62%;height:62%;transform:translate(-50%,-50%);border-radius:50%;border:3px solid rgba(255,255,255,.22);background:rgba(0,0,0,.25)}
+.stick .knob{position:absolute;left:50%;top:50%;width:34%;height:34%;margin:-17% 0 0 -17%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff,var(--pc) 55%,#5a2a10);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+.stick .lbl{position:absolute;left:0;right:0;bottom:-20px;text-align:center;font-size:11px;font-weight:800;color:var(--dim);letter-spacing:1px}
+.dpad .d{position:absolute;width:34%;height:34%;border-radius:8px;background:rgba(20,14,28,.85);border:2px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:calc(var(--s)*.14);color:#ddd}
+.dpad .d.down{background:#fff;color:#111}
+#ready{z-index:4;padding:0 22px;height:44px;border-radius:22px;font-weight:900;font-size:16px;letter-spacing:1px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35)}
+#ready.on{background:#3fcf5f;border-color:#3fcf5f;color:#08240f;box-shadow:0 0 24px rgba(63,207,95,.6)}
+#hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(8px + var(--sab));font-size:12px;color:var(--dim);white-space:nowrap;pointer-events:none}
+/* modifica disposizione */
+.edit .c{outline:2px dashed var(--gold);outline-offset:4px}
+.edit .c.sel{outline-color:#fff;outline-style:solid}
+#editbar{position:absolute;left:50%;top:calc(52px + var(--sat));transform:translateX(-50%);z-index:9;display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
+/* sovrapposizioni */
+.ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(8,5,12,.86);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:20px;text-align:center}
+.ov h2{font-size:24px;font-weight:900;margin-bottom:8px}
+.ov p{color:var(--dim);font-size:15px;line-height:1.45;max-width:440px;margin:0 auto}
+.spin{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.15);border-top-color:var(--pc);margin:0 auto 14px;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.rot{font-size:54px;margin-bottom:10px;animation:rt 1.6s ease-in-out infinite}
+@keyframes rt{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+#menu .card{max-height:calc(100vh - 30px);overflow:auto;touch-action:pan-y;text-align:left;width:min(520px,100%)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.seg{display:flex;gap:6px}
+.seg button{padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.08);font-weight:700;font-size:13px}
+.seg button.on{background:var(--pc);color:#140c06}
+input[type=range]{width:150px;accent-color:#ffb347}
+.mbtn{display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;background:rgba(255,255,255,.1);font-weight:800;font-size:15px}
+.mbtn.red{background:rgba(230,64,64,.25);color:#ffb3aa}
+</style>
+</head>
+<body>
+<video id="ns" playsinline muted loop preload="auto" src="/nosleep.mp4" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
+
+<!-- ======== INGRESSO ======== -->
+<div id="join">
+  <form class="card" id="jf" autocomplete="off">
+    <div class="logo">PANDEMONIO</div>
+    <div class="sub">Il tuo telefono diventa un joystick</div>
+    <div class="two">
+      <div><label for="code">Codice della partita</label>
+      <input class="field" id="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="····" required></div>
+      <div><label for="name">Il tuo nome</label>
+      <input class="field" id="name" maxlength="12" placeholder="Come ti chiami?" autocapitalize="words" enterkeyhint="go" required></div>
+    </div>
+    <button class="big" id="go" type="submit">ENTRA</button>
+    <div class="err" id="jerr"></div>
+    <div class="tip">Il codice e l'indirizzo sono sullo schermo del gioco.<br>Telefono e gioco devono essere sulla stessa rete Wi-Fi.</div>
+  </form>
+</div>
+
+<!-- ======== CONTROLLER ======== -->
+<div id="pad" class="hidden">
+  <div id="bar">
+    <div id="badge"><div id="pnum">–</div><div id="pname"></div></div>
+    <div id="net"></div><div id="ping"></div>
+    <div id="status"></div>
+    <button class="small" data-b="4" id="sel">SELECT</button>
+    <button class="small" data-b="6" id="sta">START</button>
+    <button class="small" id="gear" aria-label="Impostazioni">⚙</button>
+  </div>
+  <div id="ctl"></div>
+  <div id="hint"></div>
+</div>
+
+<div id="editbar" class="hidden">
+  <button class="small" id="e_minus">–</button>
+  <button class="small" id="e_plus">+</button>
+  <button class="small" id="e_reset">Ripristina</button>
+  <button class="small on" id="e_done">Fatto</button>
+</div>
+
+<!-- ======== SOVRAPPOSIZIONI ======== -->
+<div class="ov hidden" id="ov_conn"><div><div class="spin"></div><h2 id="conn_t">Collegamento…</h2><p id="conn_p"></p><button class="mbtn" id="conn_back" style="max-width:260px;margin:16px auto 0">Torna all'ingresso</button></div></div>
+<div class="ov hidden" id="ov_rot"><div><div class="rot">📱</div><h2>Gira il telefono</h2><p>Il controller si usa in orizzontale.</p></div></div>
+<div class="ov hidden" id="menu"><div class="card">
+  <div class="logo" style="font-size:24px">IMPOSTAZIONI</div>
+  <div class="row"><span>Disposizione</span><div class="seg" id="m_lay"><button data-v="full">Completa</button><button data-v="simple">Semplice</button><button data-v="left">Mancini</button></div></div>
+  <div class="row"><span>Dimensione comandi</span><input type="range" id="m_size" min="70" max="140" step="5"></div>
+  <div class="row"><span>Mira e spara con la levetta destra</span><div class="seg" id="m_auto"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
+  <div class="row"><span>Levetta sinistra mobile</span><div class="seg" id="m_float"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
+  <div class="row"><span>Vibrazione</span><div class="seg" id="m_vib"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
+  <button class="mbtn" id="m_edit">Sposta e ridimensiona i pulsanti</button>
+  <button class="mbtn" id="m_full">Schermo intero</button>
+  <button class="mbtn" id="m_close">Chiudi</button>
+  <button class="mbtn red" id="m_leave">Esci dalla partita</button>
+  <div class="tip" id="m_ios"></div>
+  <div class="tip">Pandemonio __VERSION__</div>
+</div></div>
+
+<script>
+"use strict";
+const PROTO = __PROTO__;
+const $ = id => document.getElementById(id);
+const LS = window.localStorage;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const canVibrate = typeof navigator.vibrate === "function";
+
+/* ------------------------------------------------------------------ stato */
+// Numeri di tasti e assi identici ai joystick standard del gioco (Godot JoyButton / JoyAxis)
+const BTN = {A: 0, B: 1, X: 2, Y: 3, SELECT: 4, START: 6, UP: 11, DOWN: 12, LEFT: 13, RIGHT: 14};
+let buttons = 0;                      // maschera dei tasti premuti
+const axes = [0, 0, 0, 0, 0, 0];      // LX LY RX RY  L2(parata) R2(sparo)
+let seq = 0, dirty = false, lastSend = 0;
+let ws = null, wantOnline = false, retry = 0, retryTimer = 0, rtt = 0;
+let me = {p: 0, c: "#ffb347", g: "title", r: false, mode: "duel", full: false};
+let cid = LS.getItem("pm_id");
+if (!cid) { cid = "p" + Math.random().toString(36).slice(2) + Date.now().toString(36); LS.setItem("pm_id", cid); }
+const cfg = Object.assign({lay: "full", size: 100, auto: 1, float: 1, vib: 1, pos: {}}, JSON.parse(LS.getItem("pm_cfg") || "{}"));
+const saveCfg = () => LS.setItem("pm_cfg", JSON.stringify(cfg));
+
+/* ------------------------------------------------------------------ ingresso */
+const qs = new URLSearchParams(location.search);
+$("code").value = qs.get("c") || LS.getItem("pm_code") || "";
+$("name").value = LS.getItem("pm_name") || "";
+$("code").addEventListener("input", e => { e.target.value = e.target.value.replace(/\D/g, "").slice(0, 4); });
+$("jf").addEventListener("submit", e => {
+  e.preventDefault();
+  const code = $("code").value.trim(), name = $("name").value.trim();
+  if (code.length !== 4) return showJoinErr("Il codice ha 4 cifre");
+  if (!name) return showJoinErr("Scrivi il tuo nome");
+  LS.setItem("pm_code", code); LS.setItem("pm_name", name);
+  document.activeElement && document.activeElement.blur();
+  keepAwake(); goFull();
+  connect(true);
+});
+function showJoinErr(t) { $("jerr").textContent = t; if (canVibrate) navigator.vibrate(60); }
+
+/* ------------------------------------------------------------------ rete */
+function wsUrl() {
+  const port = (parseInt(location.port || "80", 10) + 1);
+  return "ws://" + location.hostname + ":" + port + "/";
+}
+function connect(fresh) {
+  clearTimeout(retryTimer);
+  if (ws) { try { ws.onclose = null; ws.close(); } catch (e) {} ws = null; }
+  wantOnline = true;
+  if (fresh) retry = 0;
+  showConn(fresh ? "Collegamento…" : "Ricollegamento…", fresh ? "" : "Il gioco non risponde. Riprovo da solo, i tuoi tasti sono stati rilasciati.");
+  let s;
+  try { s = new WebSocket(wsUrl()); } catch (e) { return scheduleRetry(); }
+  ws = s;
+  const t0 = setTimeout(() => { if (s.readyState !== 1) { try { s.close(); } catch (e) {} } }, 4000);
+  s.onopen = () => {
+    clearTimeout(t0);
+    s.send(JSON.stringify({t: "hello", v: PROTO, code: LS.getItem("pm_code"), name: LS.getItem("pm_name"), id: cid}));
+  };
+  s.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } onMsg(m); };
+  s.onclose = () => { clearTimeout(t0); if (ws === s) { ws = null; releaseAll(false); if (wantOnline) scheduleRetry(); } };
+  s.onerror = () => {};
+}
+function scheduleRetry() {
+  retry++;
+  const d = Math.min(3000, 300 * retry);
+  showConn("Ricollegamento…", retry > 3 ? "Controlla che il telefono sia sullo stesso Wi-Fi del gioco e che il gioco sia aperto." : "Connessione persa, riprovo…");
+  retryTimer = setTimeout(() => connect(false), d);
+}
+function onMsg(m) {
+  switch (m.t) {
+    case "welcome":
+      retry = 0; hideConn(); showPad(); $("pname").textContent = m.name; send(true); break;
+    case "err":
+      wantOnline = false;
+      if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+      backToJoin({code: "Codice sbagliato: controlla quello sullo schermo del gioco", full: "La partita ha già 4 telefoni collegati",
+        version: "Versione diversa: ricarica la pagina", wait: "Troppi tentativi: aspetta " + (m.s || 15) + " secondi",
+        replaced: "Questo controller è stato aperto in un'altra scheda o su un altro telefono"}[m.why] || "Errore di collegamento");
+      break;
+    case "st": me = m; applyStatus(); break;
+    case "pong": rtt = performance.now() - m.c; $("ping").textContent = Math.round(rtt) + " ms"; $("net").classList.toggle("bad", rtt > 80); break;
+    case "rumble": if (cfg.vib && canVibrate) navigator.vibrate(Math.max(15, Math.min(400, m.d * (0.4 + m.s)))); break;
+  }
+}
+function send(force) {
+  if (!ws || ws.readyState !== 1) return;
+  seq = (seq + 1) % 100000;
+  ws.send(JSON.stringify({t: "in", b: buttons, a: axes.map(v => Math.round(v * 100) / 100), s: seq}));
+  lastSend = performance.now(); dirty = false;
+}
+// i tasti partono subito; le levette al massimo una volta per fotogramma; battito per dire "sono vivo"
+function frame() {
+  const now = performance.now();
+  const held = buttons !== 0 || axes.some(v => Math.abs(v) > 0.01);
+  if (dirty || (held && now - lastSend > 100) || now - lastSend > 1000) send();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+setInterval(() => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({t: "ping", c: performance.now()})); }, 2000);
+
+function releaseAll(sendNow = true) {
+  buttons = 0; barBits = 0; for (let i = 0; i < axes.length; i++) axes[i] = 0;
+  pointers.clear();
+  document.querySelectorAll(".down").forEach(e => e.classList.remove("down"));
+  document.querySelectorAll(".knob").forEach(k => k.style.transform = "");
+  if (sendNow) send(true);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { releaseAll(true); }
+  else { keepAwake(); if (wantOnline && (!ws || ws.readyState > 1)) connect(false); }
+});
+window.addEventListener("pagehide", () => releaseAll(true));
+window.addEventListener("blur", () => releaseAll(true));
+
+/* ------------------------------------------------------------------ schermate */
+function showConn(t, p) { $("conn_t").textContent = t; $("conn_p").textContent = p || ""; $("ov_conn").classList.remove("hidden"); }
+function hideConn() { $("ov_conn").classList.add("hidden"); }
+function showPad() { $("join").classList.add("hidden"); $("pad").classList.remove("hidden"); layout(); checkRot(); }
+function backToJoin(err) {
+  wantOnline = false; clearTimeout(retryTimer); releaseAll(false); hideConn();
+  $("pad").classList.add("hidden"); $("menu").classList.add("hidden"); $("join").classList.remove("hidden"); $("ov_rot").classList.add("hidden");
+  $("jerr").textContent = err || "";
+}
+$("conn_back").onclick = () => { if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; } backToJoin(""); };
+function checkRot() {
+  const portrait = innerHeight > innerWidth;
+  $("ov_rot").classList.toggle("hidden", !(portrait && !$("pad").classList.contains("hidden")));
+}
+addEventListener("resize", () => { checkRot(); layout(); });
+addEventListener("orientationchange", () => setTimeout(() => { checkRot(); layout(); }, 200));
+
+const STATUS = {title: "Premi un tasto per iniziare", menu: "Levetta: scegli · A: conferma · B: indietro", options: "Levetta: scegli · A: cambia",
+  setup: "Levetta: scegli · A: conferma · START: via!", cards: "Scegli una carta con la levetta, A per prenderla", countdown: "Pronti…",
+  play: "", round_end: "", pause: "Pausa · START per riprendere", match_end: "Levetta: scegli · A: conferma", lost: "Un giocatore si sta ricollegando…", wizard: "Configurazione di un joystick…"};
+function applyStatus() {
+  document.documentElement.style.setProperty("--pc", me.c);
+  $("pnum").textContent = me.p ? "P" + me.p : "–";
+  let s = STATUS[me.g] ?? "";
+  if (me.g === "lobby") {
+    if (me.p) s = "X: personaggio · Y: colore · prova i comandi!";
+    else if (me.full) s = me.mode === "cpu" ? "Modalità contro la CPU: gioca un solo giocatore" : "Lobby piena: aspetta il prossimo giro";
+    else s = "Entro in lobby…";
+  }
+  $("status").textContent = s;
+  const ready = $("ready");
+  if (ready) { ready.classList.toggle("hidden", !(me.g === "lobby" && me.p)); ready.classList.toggle("on", !!me.r); ready.textContent = me.r ? "✓ PRONTO" : "PRONTO?"; }
+}
+
+/* ------------------------------------------------------------------ disposizione dei comandi */
+// x, y in frazioni dello schermo; s = diametro in frazioni dell'altezza
+const LAYOUTS = {
+  full: [
+    {id: "move", k: "stick", x: .17, y: .64, s: .52, lbl: "MUOVI"},
+    {id: "aim", k: "stick", x: .60, y: .70, s: .40, lbl: "MIRA"},
+    {id: "dpad", k: "dpad", x: .375, y: .78, s: .30},
+    {id: "L", k: "trig", x: .10, y: .23, s: .16, w: 2.0, t: "L", sub: "PARA", ax: 4, col: "#b98cff"},
+    {id: "R", k: "trig", x: .90, y: .23, s: .16, w: 2.0, t: "R", sub: "SPARA", ax: 5, col: "#ff8a3d"},
+    {id: "A", k: "btn", x: .855, y: .83, s: .20, t: "A", sub: "SALTA", b: BTN.A, col: "var(--a)"},
+    {id: "B", k: "btn", x: .945, y: .645, s: .17, t: "B", sub: "SCATTO", b: BTN.B, col: "var(--b)"},
+    {id: "X", k: "btn", x: .765, y: .645, s: .17, t: "X", sub: "RICARICA", b: BTN.X, col: "var(--x)"},
+    {id: "Y", k: "btn", x: .855, y: .47, s: .15, t: "Y", sub: "COLORE", b: BTN.Y, col: "var(--y)"},
+    {id: "ready", k: "ready", x: .5, y: .25},
+  ],
+  simple: [
+    {id: "move", k: "stick", x: .20, y: .62, s: .58, lbl: "MUOVI E MIRA"},
+    {id: "R", k: "trig", x: .66, y: .70, s: .27, w: 1, t: "R", sub: "SPARA", ax: 5, col: "#ff8a3d"},
+    {id: "A", k: "btn", x: .86, y: .76, s: .27, t: "A", sub: "SALTA", b: BTN.A, col: "var(--a)"},
+    {id: "B", k: "btn", x: .90, y: .44, s: .21, t: "B", sub: "SCATTO", b: BTN.B, col: "var(--b)"},
+    {id: "L", k: "trig", x: .70, y: .38, s: .21, w: 1, t: "L", sub: "PARA", ax: 4, col: "#b98cff"},
+    {id: "X", k: "btn", x: .52, y: .86, s: .15, t: "X", sub: "RICARICA", b: BTN.X, col: "var(--x)"},
+    {id: "Y", k: "btn", x: .52, y: .58, s: .13, t: "Y", sub: "COLORE", b: BTN.Y, col: "var(--y)"},
+    {id: "ready", k: "ready", x: .5, y: .25},
+  ],
+};
+LAYOUTS.left = LAYOUTS.full.map(c => Object.assign({}, c, {x: c.k === "ready" ? c.x : 1 - c.x}));
+const ctl = $("ctl");
+let items = [];          // controlli visibili: {def, el, rect...}
+
+function curLayout() {
+  const base = LAYOUTS[cfg.lay] || LAYOUTS.full;
+  const custom = (cfg.pos[cfg.lay] || {});
+  return base.map(d => Object.assign({}, d, custom[d.id] || {}));
+}
+function layout() {
+  ctl.innerHTML = ""; items = [];
+  const W = innerWidth, H = innerHeight;
+  const k = cfg.size / 100;
+  for (const d of curLayout()) {
+    const el = document.createElement(d.k === "ready" ? "button" : "div");
+    el.className = "c";
+    el.dataset.id = d.id;
+    const cx = d.x * W, cy = d.y * H;
+    if (d.k === "ready") {
+      el.id = "ready"; el.classList.add("small");
+      el.style.left = cx + "px"; el.style.top = cy + "px";
+      el.onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({t: "ready", v: !me.r})); me.r = !me.r; applyStatus(); tap(); };
+      ctl.appendChild(el); items.push({d, el, cx, cy, r: 0});
+      continue;
+    }
+    const size = Math.max(44, d.s * H * k * (d.scale || 1));
+    const w = size * (d.w || 1);
+    el.style.left = cx + "px"; el.style.top = cy + "px";
+    el.style.width = w + "px"; el.style.height = size + "px";
+    el.style.setProperty("--s", size + "px");
+    if (d.k === "btn" || d.k === "trig") {
+      el.classList.add("btn"); if (d.w > 1) el.classList.add("pill");
+      el.style.setProperty("--k", d.col);
+      el.innerHTML = `<b>${d.t}</b><i>${d.sub}</i>`;
+    } else if (d.k === "stick") {
+      el.classList.add("stick");
+      el.innerHTML = `<div class="base"></div><div class="knob"></div><div class="lbl">${d.lbl}</div>`;
+    } else if (d.k === "dpad") {
+      el.classList.add("dpad");
+      el.innerHTML = `<div class="d" data-b="${BTN.UP}" style="left:33%;top:0">▲</div><div class="d" data-b="${BTN.DOWN}" style="left:33%;bottom:0">▼</div><div class="d" data-b="${BTN.LEFT}" style="left:0;top:33%">◀</div><div class="d" data-b="${BTN.RIGHT}" style="right:0;top:33%">▶</div>`;
+    }
+    ctl.appendChild(el);
+    items.push({d, el, cx, cy, w, h: size, r: size / 2});
+  }
+  applyStatus();
+  $("hint").textContent = cfg.lay === "simple" ? "Senza levetta destra si mira nella direzione in cui ti muovi" : "";
+}
+
+/* ------------------------------------------------------------------ tocco */
+// ogni dito è legato a una levetta oppure "scorre" sui pulsanti (si può passare da A a B senza staccare)
+const pointers = new Map();   // pointerId -> {kind: "stick"|"btn", item, ox, oy, hit: Set}
+function hitButton(x, y) {
+  let best = null, bd = 1e9;
+  for (const it of items) {
+    if (it.d.k !== "btn" && it.d.k !== "trig") continue;
+    const hw = (it.w || it.h) / 2 * 1.18, hh = it.h / 2 * 1.18;
+    const dx = (x - it.cx) / hw, dy = (y - it.cy) / hh;
+    const dd = dx * dx + dy * dy;
+    if (dd <= 1 && dd < bd) { bd = dd; best = it; }
+  }
+  return best;
+}
+function hitDpad(x, y) {
+  for (const it of items) {
+    if (it.d.k !== "dpad") continue;
+    const dx = x - it.cx, dy = y - it.cy, r = it.h / 2 * 1.15;
+    if (Math.abs(dx) > r || Math.abs(dy) > r) continue;
+    if (Math.hypot(dx, dy) < r * 0.18) return null;
+    const out = [];
+    if (dy < -r * 0.25) out.push(BTN.UP); if (dy > r * 0.25) out.push(BTN.DOWN);
+    if (dx < -r * 0.25) out.push(BTN.LEFT); if (dx > r * 0.25) out.push(BTN.RIGHT);
+    return out;
+  }
+  return null;
+}
+function hitStick(x, y) {
+  for (const it of items) {
+    if (it.d.k !== "stick") continue;
+    const zone = it.r * (it.d.id === "move" && cfg.float ? 1.55 : 1.15);
+    if (Math.hypot(x - it.cx, y - it.cy) <= zone) return it;
+  }
+  return null;
+}
+function recompute() {
+  let b = 0; axes[4] = 0; axes[5] = 0;
+  for (const p of pointers.values()) {
+    if (p.kind !== "btn") continue;
+    for (const v of p.hit) { if (v >= 100) axes[v - 100] = 1; else b |= (1 << v); }
+  }
+  // spara mirando: levetta destra spinta a fondo = grilletto destro
+  if (cfg.auto && cfg.lay !== "simple" && Math.hypot(axes[2], axes[3]) > 0.82) axes[5] = 1;
+  // tasti fisici della barra (SELECT / START)
+  b |= barBits;
+  if (b !== buttons) { const newly = b & ~buttons; buttons = b; if (newly) tap(); }
+  for (const it of items) {
+    if (it.d.k === "btn") it.el.classList.toggle("down", !!(buttons & (1 << it.d.b)));
+    if (it.d.k === "trig") it.el.classList.toggle("down", axes[it.d.ax] > 0.5);
+    if (it.d.k === "dpad") it.el.querySelectorAll(".d").forEach(e => e.classList.toggle("down", !!(buttons & (1 << +e.dataset.b))));
+  }
+  dirty = true; send();
+}
+function stickMove(p, x, y) {
+  const it = p.item, R = it.r * 0.78;
+  let dx = x - p.ox, dy = y - p.oy;
+  const l = Math.hypot(dx, dy);
+  if (l > R) { dx *= R / l; dy *= R / l; }
+  const knob = it.el.querySelector(".knob"), base = it.el.querySelector(".base");
+  const bx = p.ox - it.cx, by = p.oy - it.cy;
+  base.style.transform = `translate(calc(-50% + ${bx}px), calc(-50% + ${by}px))`;
+  knob.style.transform = `translate(${bx + dx}px, ${by + dy}px)`;
+  const i = it.d.id === "move" ? 0 : 2;
+  axes[i] = dx / R; axes[i + 1] = dy / R;
+  dirty = true;
+  if (i === 2) recompute();
+}
+function stickEnd(p) {
+  const it = p.item;
+  it.el.querySelector(".knob").style.transform = "";
+  it.el.querySelector(".base").style.transform = "";
+  const i = it.d.id === "move" ? 0 : 2;
+  axes[i] = 0; axes[i + 1] = 0; dirty = true;
+  if (i === 2) recompute(); else send();
+}
+function hitsAt(x, y) {
+  const s = new Set();
+  const b = hitButton(x, y);
+  if (b) s.add(b.d.k === "trig" ? 100 + b.d.ax : b.d.b);
+  const dp = hitDpad(x, y);
+  if (dp) dp.forEach(v => s.add(v));
+  return s;
+}
+let editMode = false, editSel = null, barBits = 0;
+ctl.addEventListener("pointerdown", e => {
+  if (e.target.id === "ready") return;
+  e.preventDefault();
+  if (editMode) return editDown(e);
+  const st = hitStick(e.clientX, e.clientY);
+  if (st && ![...pointers.values()].some(p => p.item === st)) {
+    const free = st.d.id === "move" && cfg.float;
+    const p = {kind: "stick", item: st, ox: free ? e.clientX : st.cx, oy: free ? e.clientY : st.cy};
+    pointers.set(e.pointerId, p);
+    stickMove(p, e.clientX, e.clientY);
+    send();
+  } else {
+    pointers.set(e.pointerId, {kind: "btn", hit: hitsAt(e.clientX, e.clientY)});
+    recompute();
+  }
+  try { ctl.setPointerCapture(e.pointerId); } catch (_) {}
+}, {passive: false});
+ctl.addEventListener("pointermove", e => {
+  if (editMode) return editMove(e);
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  e.preventDefault();
+  if (p.kind === "stick") stickMove(p, e.clientX, e.clientY);
+  else {
+    const h = hitsAt(e.clientX, e.clientY);
+    const same = h.size === p.hit.size && [...h].every(v => p.hit.has(v));
+    if (!same) { p.hit = h; recompute(); }
+  }
+}, {passive: false});
+function endPtr(e) {
+  if (editMode) return editUp(e);
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  pointers.delete(e.pointerId);
+  if (p.kind === "stick") stickEnd(p); else recompute();
+}
+ctl.addEventListener("pointerup", endPtr);
+ctl.addEventListener("pointercancel", endPtr);
+ctl.addEventListener("lostpointercapture", endPtr);
+// niente zoom, scorrimenti o menu del browser
+["touchstart", "touchmove", "touchend", "gesturestart", "dblclick", "contextmenu"].forEach(ev =>
+  $("pad").addEventListener(ev, e => { if (!e.target.closest("button,input")) e.preventDefault(); }, {passive: false}));
+
+// SELECT e START nella barra in alto
+for (const id of ["sel", "sta"]) {
+  const el = $(id), bit = 1 << +el.dataset.b;
+  el.addEventListener("pointerdown", e => { e.preventDefault(); barBits |= bit; el.classList.add("on"); recompute(); }, {passive: false});
+  const up = () => { barBits &= ~bit; el.classList.remove("on"); recompute(); };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", up);
+}
+function tap() { if (cfg.vib && canVibrate) navigator.vibrate(8); }
+
+/* ------------------------------------------------------------------ modifica della disposizione */
+let drag = null;
+function editDown(e) {
+  const it = items.find(i => i.d.k !== "ready" && Math.abs(e.clientX - i.cx) <= (i.w || i.h) / 2 + 10 && Math.abs(e.clientY - i.cy) <= i.h / 2 + 10);
+  if (!it) return;
+  editSel = it.d.id;
+  drag = {id: e.pointerId, it, dx: e.clientX - it.cx, dy: e.clientY - it.cy};
+  items.forEach(i => i.el.classList.toggle("sel", i === it));
+}
+function editMove(e) {
+  if (!drag || drag.id !== e.pointerId) return;
+  const it = drag.it;
+  it.cx = Math.max(20, Math.min(innerWidth - 20, e.clientX - drag.dx));
+  it.cy = Math.max(60, Math.min(innerHeight - 20, e.clientY - drag.dy));
+  it.el.style.left = it.cx + "px"; it.el.style.top = it.cy + "px";
+}
+function editUp(e) {
+  if (!drag || drag.id !== e.pointerId) return;
+  const it = drag.it;
+  const c = cfg.pos[cfg.lay] = cfg.pos[cfg.lay] || {};
+  c[it.d.id] = Object.assign(c[it.d.id] || {}, {x: it.cx / innerWidth, y: it.cy / innerHeight});
+  saveCfg(); drag = null;
+}
+function editScale(f) {
+  if (!editSel) return;
+  const c = cfg.pos[cfg.lay] = cfg.pos[cfg.lay] || {};
+  const cur = (c[editSel] && c[editSel].scale) || 1;
+  c[editSel] = Object.assign(c[editSel] || {}, {scale: Math.max(0.6, Math.min(1.8, cur * f))});
+  saveCfg(); layout(); setEdit(true);
+  items.forEach(i => i.el.classList.toggle("sel", i.d.id === editSel));
+}
+function setEdit(on) {
+  editMode = on; releaseAll(true);
+  $("pad").classList.toggle("edit", on);
+  $("editbar").classList.toggle("hidden", !on);
+  $("status").textContent = on ? "Trascina i comandi · tocca e usa + / –" : "";
+  if (!on) applyStatus();
+}
+$("e_plus").onclick = () => editScale(1.12);
+$("e_minus").onclick = () => editScale(1 / 1.12);
+$("e_reset").onclick = () => { delete cfg.pos[cfg.lay]; saveCfg(); layout(); setEdit(true); };
+$("e_done").onclick = () => setEdit(false);
+
+/* ------------------------------------------------------------------ impostazioni */
+function segs() {
+  for (const [id, key] of [["m_lay", "lay"], ["m_auto", "auto"], ["m_float", "float"], ["m_vib", "vib"]])
+    $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", String(cfg[key]) === b.dataset.v));
+  $("m_size").value = cfg.size;
+}
+for (const [id, key] of [["m_lay", "lay"], ["m_auto", "auto"], ["m_float", "float"], ["m_vib", "vib"]])
+  $(id).addEventListener("click", e => { const v = e.target.dataset.v; if (v === undefined) return; cfg[key] = key === "lay" ? v : +v; saveCfg(); segs(); layout(); });
+$("m_size").addEventListener("input", e => { cfg.size = +e.target.value; saveCfg(); layout(); });
+$("gear").onclick = () => { releaseAll(true); segs(); $("menu").classList.remove("hidden"); };
+$("m_close").onclick = () => $("menu").classList.add("hidden");
+$("m_edit").onclick = () => { $("menu").classList.add("hidden"); setEdit(true); };
+$("m_full").onclick = () => goFull();
+$("m_leave").onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({t: "bye"}));
+  wantOnline = false; setTimeout(() => backToJoin("Sei uscito dalla partita"), 100);
+};
+$("m_ios").textContent = isIOS ? "Su iPhone: Condividi → «Aggiungi alla schermata Home» per giocare a tutto schermo." : "";
+if (isIOS && !document.fullscreenEnabled) $("m_full").classList.add("hidden");
+
+/* ------------------------------------------------------------------ schermo intero e schermo sempre acceso */
+function goFull() {
+  const el = document.documentElement;
+  const rq = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (rq && !document.fullscreenElement) {
+    Promise.resolve(rq.call(el, {navigationUI: "hide"})).then(() => {
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(() => {});
+    }).catch(() => {});
+  }
+}
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if ("wakeLock" in navigator) { wakeLock = await navigator.wakeLock.request("screen"); return; }
+  } catch (e) {}
+  // senza HTTPS il wake lock non c'è: un video muto in loop tiene acceso lo schermo (Android e iPhone)
+  const v = $("ns"); v.play().catch(() => {});
+}
+</script>
+</body>
+</html>

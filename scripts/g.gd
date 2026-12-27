@@ -1,11 +1,12 @@
 extends Node
 ## Stato globale: versione, impostazioni, tempo di gioco (fermo immagine e rallentatore).
 
-const VERSION := "1.8.0"
+const VERSION := "1.9.0"
 
 var font_ui: Font
 var font_title: Font
-var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "shake": 1.0, "flash": true, "rumble": true, "deadzone": 0.18, "fullscreen": true, "numbers": false, "v": 18}
+var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "shake": 1.0, "flash": true, "rumble": true, "deadzone": 0.18, "fullscreen": true, "numbers": false, "v": 18,
+	"phones": OS.has_feature("android"), "phone_code": ""}
 
 # Tempo della simulazione
 var hitstop := 0.0        # secondi reali di fermo immagine rimasti

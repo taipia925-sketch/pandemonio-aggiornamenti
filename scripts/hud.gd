@@ -67,6 +67,10 @@ func glyph(p: Vector2, act: String, st: String, sz := 30.0) -> float:
 		"nin": {"shoot": "ZR", "parry": "ZL", "start": "+"},
 	}
 	var kb := {"jump": "Spazio", "shoot": "Clic sx", "parry": "Clic dx", "dash": "Shift", "reload": "R", "start": "Esc", "ok": "Invio", "back": "Esc", "alt": "Tab", "enter": "Invio"}
+	if st == "phone":
+		shoulder["phone"] = {"shoot": "R", "parry": "L", "start": "START"}
+		if act in ["jump", "dash", "reload", "alt", "ok", "back"]:
+			st = "xbox"
 	var r := sz * 0.5
 	var c := p + Vector2(r, -r * 0.65)
 	if st == "ps" and act in ["jump", "dash", "reload", "alt", "ok", "back"]:
@@ -164,6 +168,12 @@ func _lost(S: Vector2) -> void:
 	var p = main.lost_player
 	if p == null:
 		return
+	if Pads.is_virtual(p.dev):
+		txt("TELEFONO DI %s SCOLLEGATO" % main.pname_of(p).to_upper(), Vector2(S.x / 2, S.y / 2 - 30), 52, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+		var dots := ".".repeat(1 + int(t * 2.0) % 3)
+		txt("Si sta ricollegando" + dots + "  Se non succede, riapri la pagina sul telefono", Vector2(S.x / 2, S.y / 2 + 40), 28, Color(1, 1, 1, 0.85))
+		txt("Oppure premi un tasto su un altro joystick o telefono per continuare con quello", Vector2(S.x / 2, S.y / 2 + 82), 24, Color(1, 1, 1, 0.6))
+		return
 	txt("JOYSTICK DI P%d SCOLLEGATO" % (p.idx + 1), Vector2(S.x / 2, S.y / 2 - 30), 52, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 10)
 	txt("Ricollegalo, oppure premi un tasto su un altro joystick per continuare con quello", Vector2(S.x / 2, S.y / 2 + 40), 28, Color(1, 1, 1, 0.85))
 	txt("(o Spazio / Invio sulla tastiera)", Vector2(S.x / 2, S.y / 2 + 82), 24, Color(1, 1, 1, 0.6))
@@ -201,7 +211,10 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, S), Color(1, 1, 1, flash_a * 0.6))
 	if main.state in ["title", "menu", "options", "lobby"]:
 		txt("v%s" % G.VERSION, Vector2(S.x - 24, S.y - 20), 18, Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_RIGHT)
-		txt("F11 schermo intero", Vector2(24, S.y - 20), 18, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+		if not OS.has_feature("android"):
+			txt("F11 schermo intero", Vector2(24, S.y - 20), 18, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+		if Phones.enabled and main.state in ["title", "menu"]:
+			phone_panel(Rect2(Vector2(S.x - 560, S.y - 280), Vector2(530, 230)), false)
 		if Upd.status != "":
 			var w2: float = G.font_ui.get_string_size(Upd.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 50
 			panel(Rect2(Vector2(S.x / 2 - w2 / 2, S.y - 110), Vector2(w2, 54)), Color(0.06, 0.05, 0.09, 0.92), Color(0.4, 1.0, 0.5, 0.7))
@@ -239,7 +252,7 @@ func _title_screen(S: Vector2) -> void:
 	var pr := Rect2(Vector2(S.x / 2 - 330, S.y * 0.80 - 46), Vector2(660, 112))
 	panel(pr, Color(0.04, 0.03, 0.07, 0.82), Color(1, 0.8, 0.3, 0.35 + 0.3 * a), 18)
 	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.80 + 8), 46, Color(1, 0.86, 0.4, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
-	txt("qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.80 + 50), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	txt("qualsiasi joystick, telefono, oppure tastiera e mouse" if Phones.enabled else "qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.80 + 50), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
 
 ## Bordo scuro e centro un po' velato: i menu restano leggibili sopra la partita dimostrativa.
 func _vignette(S: Vector2, k: float) -> void:
@@ -325,7 +338,7 @@ func _menu(S: Vector2) -> void:
 		"cpu": "Tu contro uno, due o tre avversari del computer",
 		"training": "Bersagli, tutte le carte da provare, nessuna fretta",
 		"options": "Volumi, vibrazione, scosse, comandi",
-		"quit": "Torna a Windows",
+		"quit": "Chiudi il gioco",
 	}
 	txt(desc[main.MENU[main.menu_i][0]], Vector2(S.x / 2, 380 + labels.size() * 62 + 40), 26, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
 	_nav_hint(S, main.menu_dev)
@@ -378,13 +391,29 @@ func _lobby(S: Vector2, dim := false) -> void:
 			txt("Premi un tasto", Vector2(r.get_center().x, r.position.y + 150), 30, Color(1, 1, 1, 0.9))
 			txt("joystick, oppure Spazio", Vector2(r.get_center().x, r.position.y + 188), 22, Color(1, 1, 1, 0.55))
 			txt("con tastiera e mouse", Vector2(r.get_center().x, r.position.y + 214), 22, Color(1, 1, 1, 0.55))
+			if Phones.enabled:
+				txt("o collega un telefono", Vector2(r.get_center().x, r.position.y + 248), 22, Color(0.55, 0.85, 1.0, 0.8))
 			continue
 		var col: Color = main.COLORS[sl.color]
 		panel(r, Color(0.06, 0.05, 0.09, 0.86), Color(col.r, col.g, col.b, 0.85))
 		txt("P%d" % (i + 1), Vector2(r.position.x + 24, r.position.y + 58), 46, col, HORIZONTAL_ALIGNMENT_LEFT, true)
 		var dn: String = Pads.dev_name(sl.dev)
 		if dn.length() > 22: dn = dn.substr(0, 21) + "…"
-		txt(dn, Vector2(r.position.x + 24, r.position.y + 92), 19, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
+		if Pads.is_virtual(sl.dev):
+			# telefono: nome scelto, stato della connessione e "pronto"
+			var ps: Dictionary = Phones.session_of_dev(sl.dev)
+			var online: bool = ps.get("online", false)
+			txt(dn, Vector2(r.position.x + 110, r.position.y + 56), 30, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_LEFT, true, 4)
+			var dot := Color(0.35, 0.95, 0.45) if online else Color(1.0, 0.75, 0.2, 0.5 + 0.5 * sin(t * 8.0))
+			draw_circle(Vector2(r.position.x + 32, r.position.y + 86), 7, dot)
+			txt("telefono collegato" if online else "ricollegamento…", Vector2(r.position.x + 46, r.position.y + 93), 18, Color(1, 1, 1, 0.65), HORIZONTAL_ALIGNMENT_LEFT)
+			if not dim:
+				var rd: bool = ps.get("ready", false)
+				var rr := Rect2(Vector2(r.position.x + 24, r.position.y + 106), Vector2(150, 30))
+				panel(rr, Color(0.15, 0.55, 0.25, 0.9) if rd else Color(0.12, 0.11, 0.16, 0.9), Color(1, 1, 1, 0.25), 8)
+				txt("PRONTO" if rd else "non pronto", rr.get_center() + Vector2(0, 7), 18, Color(1, 1, 1, 0.95 if rd else 0.6), HORIZONTAL_ALIGNMENT_CENTER, rd)
+		else:
+			txt(dn, Vector2(r.position.x + 24, r.position.y + 92), 19, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
 		_char_preview(Vector2(r.end.x - 75, r.position.y + 95), main.SHAPES[sl.shape], col, 1.0)
 		txt(main.SHAPE_NAMES[main.SHAPES[sl.shape]], Vector2(r.get_center().x, r.position.y + 172), 30, Color(1, 1, 1, 0.95))
 		txt(Robot.QUIRK.get(main.SHAPES[sl.shape], ""), Vector2(r.get_center().x, r.position.y + 198), 19, Color(1, 1, 1, 0.6))
@@ -415,7 +444,9 @@ func _lobby(S: Vector2, dim := false) -> void:
 		if main.mode == "training":
 			m = "Premi START (o Invio) per entrare nel poligono"
 		txt(m, Vector2(S.x / 2, 560), 32, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 8)
-		txt("Intanto prova i comandi qui sotto!", Vector2(S.x / 2, 600), 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+		txt("Intanto prova i comandi qui sotto!" if not Phones.enabled else "Intanto prova i comandi qui sotto! Con i telefoni basta premere PRONTO", Vector2(S.x / 2, 600), 22, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	if Phones.enabled and not dim and main.mode != "cpu":
+		phone_panel(Rect2(Vector2(S.x - 560, S.y - 290), Vector2(530, 250)), true)
 
 func _setup(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.72))
@@ -843,3 +874,53 @@ func _match_end(S: Vector2) -> void:
 				panel(r, Color(0.05, 0.04, 0.08, 0.8), Color(1, 1, 1, 0.12), 12)
 			txt(labels[i], r.get_center() + Vector2(0, 11), 30, Color(1, 1, 1, 1.0 if on else 0.7), HORIZONTAL_ALIGNMENT_CENTER, true)
 		txt("sinistra / destra per scegliere", Vector2(S.x / 2, S.y - 28), 20, Color(1, 1, 1, 0.45))
+
+# ------------------------------------------------------------------ telefoni come controller
+
+var _qr_text := ""
+var _qr: Array = []
+
+## Riquadro "Gioca col telefono": QR, indirizzo e codice. Si vede in titolo, menu e lobby.
+func phone_panel(r: Rect2, big: bool) -> void:
+	panel(r, Color(0.04, 0.03, 0.07, 0.9), Color(0.45, 0.8, 1.0, 0.55), 16)
+	var x := r.position.x + 18
+	if not Phones.running:
+		txt("TELEFONI COME CONTROLLER", Vector2(r.get_center().x, r.position.y + 44), 22, Color(0.55, 0.85, 1.0), HORIZONTAL_ALIGNMENT_CENTER, true)
+		txt(Phones.last_error if Phones.last_error != "" else "Server spento", Vector2(r.get_center().x, r.position.y + 90), 20, Color(1, 0.6, 0.5))
+		return
+	if Phones.url() == "":
+		txt("TELEFONI COME CONTROLLER", Vector2(r.get_center().x, r.position.y + 44), 22, Color(0.55, 0.85, 1.0), HORIZONTAL_ALIGNMENT_CENTER, true)
+		txt("Nessuna rete Wi-Fi trovata.", Vector2(r.get_center().x, r.position.y + 96), 22, Color(1, 0.75, 0.5))
+		txt("Collegati a un Wi-Fi oppure", Vector2(r.get_center().x, r.position.y + 130), 20, Color(1, 1, 1, 0.75))
+		txt("attiva l'hotspot di questo telefono.", Vector2(r.get_center().x, r.position.y + 156), 20, Color(1, 1, 1, 0.75))
+		return
+	var qt := Phones.qr_text()
+	if qt != _qr_text:
+		_qr_text = qt
+		_qr = preload("res://scripts/qr.gd").encode(qt, "M")
+	var qs := r.size.y - 36.0
+	var qr_r := Rect2(Vector2(x, r.position.y + 18), Vector2(qs, qs))
+	draw_rect(qr_r, Color(1, 1, 1))
+	if _qr.size() > 0:
+		var n := _qr.size()
+		var m := qs / float(n + 6)    # margine bianco di 3 moduli
+		for yy in n:
+			for xx in n:
+				if _qr[yy][xx]:
+					draw_rect(Rect2(qr_r.position + Vector2(xx + 3, yy + 3) * m, Vector2(m, m) + Vector2(0.6, 0.6)), Color(0, 0, 0))
+	var tx := qr_r.end.x + 18
+	var y := r.position.y + 40
+	txt("GIOCA COL TELEFONO", Vector2(tx, y), 20, Color(0.55, 0.85, 1.0), HORIZONTAL_ALIGNMENT_LEFT, true)
+	y += 30
+	txt("Inquadra il QR, oppure apri:", Vector2(tx, y), 17, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+	y += 28
+	var u := Phones.url().trim_prefix("http://")
+	txt(u, Vector2(tx, y), 22 if u.length() < 20 else 18, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_LEFT)
+	y += 34
+	txt("Codice", Vector2(tx, y), 17, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_LEFT)
+	txt(Phones.code, Vector2(tx + 62, y + 4), 34, Color(1, 0.86, 0.4), HORIZONTAL_ALIGNMENT_LEFT, true, 4)
+	y += 34
+	txt("Stessa rete Wi-Fi · niente app", Vector2(tx, y), 16, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_LEFT)
+	if big:
+		y += 24
+		txt("Telefoni collegati: %d / 4" % Phones.online_count(), Vector2(tx, y), 16, Color(0.6, 1.0, 0.7, 0.8), HORIZONTAL_ALIGNMENT_LEFT)

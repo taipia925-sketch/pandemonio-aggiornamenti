@@ -27,6 +27,10 @@ const STD := {
 
 var custom := {}          # guid -> mappatura personalizzata (stesso formato di STD)
 var test_pads := {}       # solo per i test automatici: dev -> {"name": String, "known": bool}
+## Joystick virtuali (telefoni collegati via browser, vedi phones.gd): dev -> {"name", "b": {tasto: true}, "ax": {asse: valore}, "on": bool}
+## Usano gli stessi numeri di tasti e assi dei joystick standard, quindi per il gioco sono joystick come gli altri.
+const VIRT_BASE := 100
+var virt := {}
 var st := {}              # dev -> stato del fotogramma
 var raw_latch := {}       # dev -> {tasto grezzo: true} premuti dall'ultimo poll
 var kb_latch := {}        # tasto/mouse -> true premuti dall'ultimo poll
@@ -60,6 +64,9 @@ func _input(e: InputEvent) -> void:
 
 func connected() -> Array:
 	var out: Array = Input.get_connected_joypads()
+	for d in virt.keys():
+		if virt[d].on:
+			out.append(d)
 	for d in test_pads.keys():
 		if not out.has(d):
 			out.append(d)
@@ -71,6 +78,8 @@ func is_connected_dev(dev: int) -> bool:
 func guid(dev: int) -> String:
 	if test_pads.has(dev):
 		return "test-" + test_pads[dev].name
+	if virt.has(dev):
+		return "virtuale"
 	return Input.get_joy_guid(dev)
 
 func dev_name(dev: int) -> String:
@@ -78,6 +87,8 @@ func dev_name(dev: int) -> String:
 		return "Tastiera e mouse"
 	if test_pads.has(dev):
 		return test_pads[dev].name
+	if virt.has(dev):
+		return virt[dev].name
 	var n := Input.get_joy_name(dev)
 	return n if n != "" else "Joystick %d" % (dev + 1)
 
@@ -86,6 +97,8 @@ func is_known(dev: int) -> bool:
 		return true
 	if test_pads.has(dev):
 		return test_pads[dev].known
+	if virt.has(dev):
+		return true
 	return Input.is_joy_known(dev)
 
 ## Il dispositivo si può usare: riconosciuto, oppure configurato a mano.
@@ -96,6 +109,8 @@ func is_ready(dev: int) -> bool:
 func style(dev: int) -> String:
 	if dev == KB:
 		return "kb"
+	if virt.has(dev):
+		return "phone"
 	var n := dev_name(dev).to_lower()
 	for k in ["ps3", "ps4", "ps5", "dualsense", "dualshock", "playstation", "sony", "ps vita"]:
 		if n.contains(k):
@@ -107,7 +122,12 @@ func style(dev: int) -> String:
 		return "xbox"
 	return "gen"
 
+func is_virtual(dev: int) -> bool:
+	return virt.has(dev)
+
 func map_of(dev: int) -> Dictionary:
+	if virt.has(dev):
+		return STD
 	var g := guid(dev)
 	if custom.has(g):
 		return custom[g]
@@ -116,16 +136,66 @@ func map_of(dev: int) -> Dictionary:
 # ---------------------------------------------------------------- lettura
 
 func _btn(dev: int, i: int) -> bool:
+	if virt.has(dev):
+		return virt[dev].b.has(i)
 	return Input.is_joy_button_pressed(dev, i)
+
+func _axis(dev: int, a: int) -> float:
+	if virt.has(dev):
+		return virt[dev].ax.get(a, 0.0)
+	return Input.get_joy_axis(dev, a)
+
+## Telefoni: aggiunge / aggiorna / toglie un joystick virtuale.
+func virt_add(dev: int, nm: String) -> void:
+	var was: bool = virt.has(dev) and virt[dev].on
+	if not virt.has(dev):
+		virt[dev] = {"name": nm, "b": {}, "ax": {}, "on": true}
+	virt[dev].name = nm
+	virt[dev].on = true
+	if not was:
+		_on_joy(dev, true)
+
+func virt_set(dev: int, buttons: int, axes: Array) -> void:
+	if not virt.has(dev):
+		return
+	var v: Dictionary = virt[dev]
+	var nb := {}
+	for i in 16:
+		if buttons & (1 << i):
+			nb[i] = true
+			if not v.b.has(i):
+				# premuto e rilasciato prima del passo successivo: conta comunque
+				if not raw_latch.has(dev):
+					raw_latch[dev] = {}
+				raw_latch[dev][i] = true
+	v.b = nb
+	for i in mini(axes.size(), 6):
+		v.ax[i] = clampf(float(axes[i]), -1.0, 1.0)
+
+## Rilascia tutto (connessione persa o messaggi fermi): niente tasti bloccati.
+func virt_release(dev: int) -> void:
+	if virt.has(dev):
+		virt[dev].b = {}
+		virt[dev].ax = {}
+
+func virt_lost(dev: int) -> void:
+	if virt.has(dev) and virt[dev].on:
+		virt_release(dev)
+		virt[dev].on = false
+		_on_joy(dev, false)
+
+func virt_remove(dev: int) -> void:
+	virt_lost(dev)
+	virt.erase(dev)
 
 func _bind_on(dev: int, b: Array, latched: Dictionary) -> bool:
 	if b[0] == "b":
 		return _btn(dev, b[1]) or latched.has(b[1])
-	var v := Input.get_joy_axis(dev, b[1]) - float(b[3])
+	var v := _axis(dev, b[1]) - float(b[3])
 	return v * float(b[2]) > 0.5
 
 func _stick(dev: int, m: Array, dz: float) -> Vector2:
-	var v := Vector2(Input.get_joy_axis(dev, m[0]) * float(m[1]), Input.get_joy_axis(dev, m[2]) * float(m[3]))
+	var v := Vector2(_axis(dev, m[0]) * float(m[1]), _axis(dev, m[2]) * float(m[3]))
 	var l := v.length()
 	if l < dz:
 		return Vector2.ZERO
@@ -247,7 +317,13 @@ func pressed(dev: int, a: String) -> bool:
 func any_raw_press(dev: int) -> bool:
 	return raw_any.has(dev)
 
+signal virt_rumble(dev: int, strength: float, dur: float)
+
 func rumble(dev: int, weak: float, strong: float, dur: float) -> void:
+	if virt.has(dev):
+		if G.settings.rumble:
+			virt_rumble.emit(dev, maxf(weak, strong), dur)
+		return
 	if dev >= 0 and G.settings.rumble and not test_pads.has(dev):
 		Input.start_joy_vibration(dev, clampf(weak, 0, 1), clampf(strong, 0, 1), dur)
 

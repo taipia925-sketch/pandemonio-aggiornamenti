@@ -69,6 +69,9 @@ var _shape_q: PhysicsShapeQueryParameters2D
 
 func _ready() -> void:
 	rng.randomize()
+	if OS.has_feature("android"):
+		# su TV 4K / schermi del telefono si disegna a 1080p e si ingrandisce: fluido anche col bagliore attivo
+		get_tree().root.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_CANVAS
@@ -126,12 +129,22 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pads") or args[0].begins_with("--video")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pads") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
 	_start_demo()
 	Music.play("menu")
+
+## Android: il gesto / tasto "indietro" fa come Esc (pausa o indietro nei menu) invece di chiudere il gioco.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		for down in [true, false]:
+			var k := InputEventKey.new()
+			k.physical_keycode = KEY_ESCAPE
+			k.keycode = KEY_ESCAPE
+			k.pressed = down
+			Input.parse_input_event(k)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F11:
@@ -148,10 +161,13 @@ func banner(t: String, c: Color, life := 1.6, sub := "") -> void:
 	banners.append({"t": t, "c": c, "life": life, "max": life, "sub": sub})
 
 func _on_dev_connected(dev: int) -> void:
-	toast("Joystick collegato: " + Pads.dev_name(dev))
+	if Pads.is_virtual(dev):
+		toast("Telefono collegato: " + Pads.dev_name(dev))
+	else:
+		toast("Joystick collegato: " + Pads.dev_name(dev))
 
 func _on_dev_lost(dev: int) -> void:
-	toast("Joystick scollegato")
+	toast(("Telefono scollegato: " + Pads.dev_name(dev)) if Pads.is_virtual(dev) else "Joystick scollegato")
 	if state in ["lobby", "setup"]:
 		for i in MAXP:
 			if slots[i] != null and not slots[i].cpu and slots[i].dev == dev:
@@ -426,7 +442,12 @@ func on_death(victim: Node, from: Node) -> void:
 				banner("PAREGGIO!", Color(1, 1, 1), 1.6))
 
 func pname_of(p: Node) -> String:
-	return ("CPU %d" % (p.idx + 1)) if p.ai != null else ("P%d" % (p.idx + 1))
+	if p.ai != null:
+		return "CPU %d" % (p.idx + 1)
+	# chi gioca col telefono ha scelto un nome
+	if p.idx < slots.size() and slots[p.idx] != null and slots[p.idx].get("name", "") != "":
+		return slots[p.idx].name
+	return "P%d" % (p.idx + 1)
 
 func hit_target(t: Dictionary, b: Dictionary) -> void:
 	t.hp -= b.dmg
@@ -598,7 +619,8 @@ func _join(dev: int) -> void:
 		if s != null: used.append(s.color)
 	var c := free
 	while used.has(c): c = (c + 1) % COLORS.size()
-	slots[free] = {"dev": dev, "shape": free % 4, "color": c, "cpu": false, "lvl": 1}
+	slots[free] = {"dev": dev, "shape": free % 4, "color": c, "cpu": false, "lvl": 1,
+		"name": Pads.dev_name(dev) if Pads.is_virtual(dev) else ""}
 	Sfx.play("join", -2.0)
 	Pads.rumble(dev, 0.4, 0.2, 0.15)
 	_sync_lobby_players()
@@ -608,6 +630,12 @@ func _lobby() -> void:
 		var si := _slot_of(dev)
 		if si < 0:
 			var wants := Pads.any_raw_press(dev) if dev != Pads.KB else (Pads.pressed(dev, "jump") or Pads.pressed(dev, "shoot") or Pads.pressed(dev, "ok"))
+			# un telefono appena collegato entra da solo nel primo posto libero
+			if Pads.is_virtual(dev) and Pads.virt[dev].get("join", false):
+				if humans() < max_humans():
+					Pads.virt[dev].join = false
+					Pads.swallow[dev] = true
+					wants = true
 			if wants and state_t > 0.2:
 				_join(dev)
 				if state != "lobby":
@@ -643,8 +671,11 @@ func _lobby() -> void:
 			if humans() == 0:
 				_to_menu()
 			return
-		if Pads.pressed(dev, "start" if dev != Pads.KB else "enter"):
+		var all_ready := _phones_all_ready()
+		if Pads.pressed(dev, "start" if dev != Pads.KB else "enter") or all_ready:
 			menu_dev = dev
+			if all_ready:
+				Phones.clear_ready()
 			if mode == "training":
 				start_match()
 			else:
@@ -655,6 +686,17 @@ func _lobby() -> void:
 				state = "setup"; setup_i = 0; state_t = 0.0
 				Sfx.play("ui_ok", -2.0)
 			return
+
+## Tutti i giocatori in lobby sono telefoni e hanno premuto "Pronto": si parte senza aspettare START.
+func _phones_all_ready() -> bool:
+	if humans() == 0:
+		return false
+	for sl in slots:
+		if sl == null or sl.cpu:
+			continue
+		if not Pads.is_virtual(sl.dev) or not Phones.is_ready_dev(sl.dev):
+			return false
+	return true
 
 func _to_menu() -> void:
 	state = "menu"; state_t = 0.0; menu_i = 0
@@ -669,6 +711,7 @@ func _to_lobby() -> void:
 			slots[i] = null
 	_load_map(Maps.training())
 	state = "lobby"; state_t = 0.0
+	Phones.clear_ready()
 	_sync_lobby_players()
 	Music.play("menu")
 	Music.set_intensity(0.0)
@@ -974,8 +1017,14 @@ func option_items(in_game: bool) -> Array:
 		["fullscreen", "Schermo intero: " + ("sì" if s.fullscreen else "no")],
 		["numbers", "Numeri dei danni: " + ("sì" if s.get("numbers", false) else "no")],
 	]
+	if OS.has_feature("android"):
+		items = items.filter(func(it): return it[0] != "fullscreen")   # su Android il gioco è sempre a schermo intero
+	if not in_game:
+		items.append(["phones", "Telefoni come controller: " + ("sì" if Phones.enabled else "no")])
+		if Phones.enabled:
+			items.append(["phone_code", "Nuovo codice per i telefoni (ora %s)" % Phones.code])
 	var d := pause_dev if in_game else menu_dev
-	if d != Pads.KB and d >= 0:
+	if d != Pads.KB and d >= 0 and not Pads.is_virtual(d):
 		items.append(["remap", "Configura i tasti di questo joystick"])
 		if Pads.custom.has(Pads.guid(d)) and Pads.is_known(d):
 			items.append(["reset", "Ripristina i tasti predefiniti"])
@@ -1059,6 +1108,15 @@ func _settings_menu(d: int, in_game: bool) -> void:
 				s.deadzone = snappedf(v2, 0.01); changed = true
 		"numbers":
 			if dir != 0 or ok: s.numbers = not s.get("numbers", false); changed = true
+		"phones":
+			if dir != 0 or ok:
+				s.phones = not Phones.enabled; changed = true
+				Phones.set_enabled(s.phones)
+				if s.phones and not Phones.running:
+					toast(Phones.last_error)
+		"phone_code":
+			if ok:
+				Phones.new_code(); toast("Nuovo codice: " + Phones.code); Sfx.play("ui_ok", -4.0)
 		"fullscreen":
 			if dir != 0 or ok:
 				s.fullscreen = not s.fullscreen; changed = true
@@ -1150,6 +1208,8 @@ const WIZ_STEPS := [
 ]
 
 func _wizard_begin(dev: int, ret: String) -> void:
+	if Pads.is_virtual(dev):
+		return    # il telefono ha già i tasti standard: si personalizza dal telefono stesso
 	wiz_return = ret
 	var rest := []
 	for i in JOY_AXIS_MAX:

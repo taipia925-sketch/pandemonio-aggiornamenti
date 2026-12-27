@@ -50,6 +50,7 @@ func _ready() -> void:
 		"mech": call_deferred("_mech")
 		"balance": call_deferred("_balance")
 		"pads": call_deferred("_pads")
+		"phonetest": pass
 
 func L(s: String) -> void:
 	var line := "[%6.1fs] %s" % [f / 60.0, s]
@@ -260,6 +261,8 @@ func _physics_process(_d: float) -> void:
 	for e in script_q:
 		if e[0] == f:
 			e[1].call()
+	if mode == "phonetest":
+		_phonetest_tick()
 	if mode == "flow":
 		_flow_tick()
 		for dev in bots.keys():
@@ -1012,3 +1015,43 @@ func _mech() -> void:
 	L("FINE PROVE MECCANICHE: errori %d" % fails)
 	print("MECH ", "OK" if fails == 0 else "FALLITO")
 	get_tree().quit()
+
+# ===================================================================== telefoni (guidato da tools/phones_test.py)
+## Il programma di prova in Python fa la parte dei telefoni; qui si scrive lo stato del gioco in state.json
+## e si eseguono i comandi di cmd.txt (foto, riavvio del server, joystick fisico simulato).
+
+var _cmd_seen := 0
+
+func _phonetest_tick() -> void:
+	if true:
+		var st := {"f": f, "state": main.state, "mode": main.mode, "slots": [], "players": [], "virt": {}, "sessions": [],
+			"running": Phones.running, "port": Phones.port, "code": Phones.code, "url": Phones.url()}
+		for sl in main.slots:
+			st.slots.append(null if sl == null else {"dev": sl.dev, "name": sl.get("name", ""), "cpu": sl.cpu, "shape": sl.shape, "color": sl.color})
+		for p in main.players:
+			st.players.append({"idx": p.idx, "dev": p.dev, "x": p.global_position.x, "y": p.global_position.y,
+				"vx": p.velocity.x, "vy": p.velocity.y, "alive": p.alive, "name": main.pname_of(p)})
+		for d in Pads.virt.keys():
+			var v: Dictionary = Pads.virt[d]
+			st.virt[str(d)] = {"on": v.on, "b": v.b.keys(), "ax": v.ax.values(), "name": v.name,
+				"held_jump": Pads.held(d, "jump"), "move": [Pads.get_state(d).move.x, Pads.get_state(d).move.y]}
+		for s2 in Phones.sessions.values():
+			st.sessions.append({"id": s2.id, "dev": s2.dev, "online": s2.online, "ready": s2.ready, "name": s2.name})
+		var fa := FileAccess.open(out + "/state.tmp", FileAccess.WRITE)
+		fa.store_string(JSON.stringify(st))
+		fa.close()
+		DirAccess.rename_absolute(out + "/state.tmp", out + "/state.json")
+	if f % 6 == 0 and FileAccess.file_exists(out + "/cmd.txt"):
+		var lines := FileAccess.get_file_as_string(out + "/cmd.txt").split("\n", false)
+		for i in range(_cmd_seen, lines.size()):
+			var c := lines[i].strip_edges().split(" ")
+			L("comando: " + lines[i])
+			match c[0]:
+				"shot": shot(c[1])
+				"restart": Phones.stop(); Phones.start()
+				"stop": Phones.stop()
+				"start": Phones.start()
+				"padbtn": btn(int(c[1]), int(c[2]), c[3] == "1")
+				"padaxis": axis(int(c[1]), int(c[2]), float(c[3]))
+				"quit": save_log(); get_tree().quit()
+		_cmd_seen = lines.size()
