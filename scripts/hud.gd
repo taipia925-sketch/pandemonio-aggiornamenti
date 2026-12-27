@@ -164,6 +164,15 @@ func _wizard(S: Vector2) -> void:
 		var c := Color(1, 0.27, 0.66) if i < w.step else Color(1, 1, 1, 0.15)
 		draw_rect(Rect2(Vector2(r.position.x + i * pw + 3, r.end.y + 24), Vector2(pw - 6, 8)), c)
 	txt("Esc annulla · Tab salta il passo", Vector2(S.x / 2, r.end.y + 90), 22, Color(1, 1, 1, 0.45))
+	# diagnosi: cosa sta leggendo il gioco dal joystick in questo momento
+	var diag := "tasti premuti: " + (", ".join((w.get("btns", []) as Array).map(func(b): return str(b))) if not (w.get("btns", []) as Array).is_empty() else "nessuno")
+	var cur: Array = w.get("cur", [])
+	var parts := []
+	for i in cur.size():
+		if absf(float(cur[i])) > 0.02 or (w.rest as Array).size() > i and absf(float(w.rest[i])) > 0.02:
+			parts.append("%d:%+.2f" % [i, float(cur[i])])
+	diag += "   ·   assi: " + (" ".join(parts) if not parts.is_empty() else "tutti a zero")
+	txt(diag, Vector2(S.x / 2, r.end.y + 135), 20, Color(0.6, 0.85, 1.0, 0.7))
 
 func _lost(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.7))

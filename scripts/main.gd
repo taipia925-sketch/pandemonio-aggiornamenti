@@ -1285,28 +1285,56 @@ func _wizard() -> void:
 			if float(wiz.hi[i]) - float(wiz.lo[i]) > 0.25:
 				wiz.noisy.append(i)
 	var btns := _raw_buttons(dev)
+	var now := Time.get_ticks_msec()
+	var cur := []
+	for i in JOY_AXIS_MAX:
+		cur.append(Input.get_joy_axis(dev, i))
+	wiz.cur = cur
+	wiz.btns = btns
+	if wiz.need_release:
+		# "mollato" = nessun tasto e assi fermi per un attimo. Il riposo di ogni asse si prende ADESSO:
+		# alcuni joystick hanno assi che a riposo non stanno a zero (grilletti a -1) e il gioco lo scopre solo dopo il primo movimento.
+		var prev_v: Array = wiz.get("last", cur)
+		var still := btns.is_empty()
+		for i in JOY_AXIS_MAX:
+			if absf(cur[i] - float(prev_v[i])) > 0.06:
+				still = false
+		for ax_i in wiz.used_axes:
+			if absf(cur[ax_i]) > 0.4:
+				still = false             # la levetta appena usata deve tornare al centro
+		wiz.last = cur
+		if not still:
+			wiz.still_since = now
+		elif now - int(wiz.get("still_since", now)) > 150:
+			wiz.rest = cur.duplicate()
+			wiz.need_release = false
+		return
 	var axes_moved := []
+	var best := 0.0
 	for i in JOY_AXIS_MAX:
 		if wiz.noisy.has(i):
 			continue
-		var v := Input.get_joy_axis(dev, i) - float(wiz.rest[i])
-		if absf(v) > 0.6:
-			axes_moved.append([i, signf(v)])
-	if wiz.need_release:
-		if btns.is_empty() and axes_moved.is_empty():
-			wiz.need_release = false
-		return
+		var v := float(cur[i]) - float(wiz.rest[i])
+		if absf(v) > 0.5:
+			# prima l'asse che si è mosso di più
+			if absf(v) > best:
+				axes_moved.push_front([i, signf(v)]); best = absf(v)
+			else:
+				axes_moved.append([i, signf(v)])
 	var stp: Array = WIZ_STEPS[wiz.step]
 	var skip: bool = Input.is_physical_key_pressed(KEY_TAB) and not wiz.get("tab", false)
 	wiz.tab = Input.is_physical_key_pressed(KEY_TAB)
 	var done := false
 	if stp[0] == "stick":
-		if not axes_moved.is_empty():
-			var ax: Array = axes_moved[0]
+		var free_ax := []
+		for ax in axes_moved:
 			if not wiz.used_axes.has(ax[0]):
-				wiz.map[stp[1]] = [ax[0], ax[1]]
-				wiz.used_axes.append(ax[0])
-				done = true
+				free_ax.append(ax)
+		if not free_ax.is_empty():
+			var ax: Array = free_ax[0]
+			wiz.map[stp[1]] = [ax[0], ax[1]]
+			wiz.used_axes.append(ax[0])
+			done = true
 		elif not btns.is_empty() or skip:
 			done = true
 	else:
@@ -1332,6 +1360,7 @@ func _wizard() -> void:
 		Pads.rumble(dev, 0.3, 0.0, 0.06)
 		wiz.step += 1
 		wiz.need_release = true
+		wiz.still_since = Time.get_ticks_msec()
 		if wiz.step >= WIZ_STEPS.size():
 			_wizard_end(true)
 

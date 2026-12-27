@@ -547,12 +547,16 @@ func _key_tap(k: Key) -> void:
 func _do_wizard(d: int) -> void:
 	await _fly(20)
 	for a in [0, 1, 3, 4]:
-		axis(d, a, 1.0); await _fly(10)
-		axis(d, a, 0.0); await _fly(12)
+		axis(d, a, 1.0); await _fly(12)
+		axis(d, a, 0.0)
+		if a == 0:
+			axis(d, 5, -1.0)      # come certi joystick veri: un grilletto "si sveglia" a -1 dopo il primo movimento
+		await _fly(24)
 	for b in [2, 7, 6, 1, 3, 9]:
 		await _press(d, b)
-		await _fly(12)
+		await _fly(24)
 	await _fly(20)
+	axis(d, 5, 0.0)
 
 func _pads() -> void:
 	await _fly(60)
