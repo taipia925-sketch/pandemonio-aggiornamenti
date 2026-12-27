@@ -1,11 +1,11 @@
 extends Node
 ## Stato globale: versione, impostazioni, tempo di gioco (fermo immagine e rallentatore).
 
-const VERSION := "1.7.0"
+const VERSION := "1.8.0"
 
 var font_ui: Font
 var font_title: Font
-var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "shake": 1.0, "flash": true, "rumble": true, "deadzone": 0.18, "fullscreen": false}
+var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "shake": 1.0, "flash": true, "rumble": true, "deadzone": 0.18, "fullscreen": true, "numbers": false, "v": 18}
 
 # Tempo della simulazione
 var hitstop := 0.0        # secondi reali di fermo immagine rimasti
@@ -35,6 +35,11 @@ func load_settings() -> void:
 	if c.load("user://settings.cfg") == OK:
 		for k in settings.keys():
 			settings[k] = c.get_value("settings", k, settings[k])
+		# dalla 1.8 si gioca a schermo intero (prima partiva in finestra): lo si imposta una volta sola
+		if int(c.get_value("settings", "v", 0)) < 18:
+			settings.fullscreen = true
+			settings.v = 18
+			save_settings()
 	apply_window()
 	apply_audio()
 
@@ -56,7 +61,7 @@ func save_settings() -> void:
 	c.save("user://settings.cfg")
 
 func apply_window() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args().size() > 0:
 		return
 	if settings.fullscreen:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)

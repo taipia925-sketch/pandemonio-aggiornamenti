@@ -47,7 +47,7 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 					if owner.S.slow > 0.0: p.slow_t = maxf(p.slow_t, owner.S.slow)
 			# chi è intoccabile (scatto fantasma, appena rinato) non viene neanche spinto; il salto-bomba sì
 			if p == owner or not p.untouchable(owner):
-				p.velocity += dir * 650.0 * f * p.S.kb_resist
+				p.velocity += dir * 470.0 * f * p.S.kb_resist
 	main.world.damage_area(pos, r, dmg)
 	G.fx_add.flash(pos, r * 1.3, Color(1, 0.9, 0.6, 0.9), 0.14)
 	G.fx_add.ring(pos, r * 0.3, r * 1.05, col.lightened(0.3), 0.3, 6.0, 0.55)
@@ -83,7 +83,7 @@ func shockwave(p: Node) -> void:
 			q.hurt(70.0, dir, p, p.col, "boom")
 			if p.S.poison > 0.0: q.add_poison(p.S.poison, p)
 			if p.S.slow > 0.0: q.slow_t = maxf(q.slow_t, p.S.slow)
-			q.velocity += dir * 1100.0 * q.S.kb_resist
+			q.velocity += dir * 800.0 * q.S.kb_resist
 	for b in main.bullets.list:
 		if b.owner != p and (b.pos as Vector2).distance_to(c) < 270.0:
 			b.owner = p; b.col = p.col

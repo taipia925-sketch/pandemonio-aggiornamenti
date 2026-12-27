@@ -173,7 +173,7 @@ func world_def() -> Dictionary:
 ## Ambiente nel punto del personaggio.
 func env_for(p: Node, on_floor: bool) -> Dictionary:
 	var c: Vector2 = p.center()
-	var feet: Vector2 = p.global_position + Vector2(0, 20)
+	var feet: Vector2 = p.global_position + Vector2(0, p.FEET + 1.0)
 	var e := {"grav": grav_mul, "water": false, "under": false, "ice": false, "carry": Vector2.ZERO, "push": Vector2.ZERO, "vine": false}
 	for f in feats:
 		match f.k:
@@ -460,7 +460,7 @@ func _step_rocks(dt: float) -> void:
 		r.rot += dt * 3.0
 		var dead := false
 		for p in main.players:
-			if p.alive and p.center().distance_to(np) < r.r + 16.0:
+			if p.alive and p.center().distance_to(np) < r.r + 12.0:
 				p.hurt(24.0, Vector2(0, 1), null, Color(0.8, 0.9, 1.0) if r.kind == "icicle" else Color(0.7, 0.65, 0.55))
 				dead = true
 		if not dead:
@@ -533,7 +533,7 @@ func _hazards(dt: float) -> void:
 			continue
 		p.env_cd -= dt
 		var c: Vector2 = p.center()
-		var feet: Vector2 = p.global_position + Vector2(0, 20)
+		var feet: Vector2 = p.global_position + Vector2(0, p.FEET + 1.0)
 		# caduta nel vuoto
 		if c.y > SIZE.y + 60.0:
 			p.die(Vector2.DOWN, null)

@@ -599,6 +599,29 @@ func _pads() -> void:
 	var a0: int = main.players[0].ammo
 	axis(0, JOY_AXIS_TRIGGER_RIGHT, 1.0); await _fly(4); axis(0, JOY_AXIS_TRIGGER_RIGHT, 0.0); await _fly(4)
 	ck("P1 spara col grilletto", main.players[0].ammo < a0, "colpi %d -> %d" % [a0, main.players[0].ammo])
+	# pausa dal DualSense: si scende fino a "Configura i tasti" e lo si apre con Croce
+	await _press(1, JOY_BUTTON_START); await _fly(10)
+	ck("pausa dal DualSense", main.state == "pause" and main.pause_dev == 1, main.state)
+	var guard := 0
+	while main.menu_items()[main.menu_i][0] != "remap" and guard < 20:
+		await _press(1, JOY_BUTTON_DPAD_DOWN); guard += 1
+	await _press(1, JOY_BUTTON_A); await _fly(10)
+	ck("Croce apre 'Configura i tasti' dalla pausa", main.state == "wizard", "%s (voce %s)" % [main.state, main.menu_items()[main.menu_i][0]])
+	if main.state == "wizard":
+		await _key_tap(KEY_ESCAPE); await _fly(10)
+	ck("uscendo dalla configurazione si torna alla pausa", main.state == "pause", main.state)
+	await _press(1, JOY_BUTTON_DPAD_DOWN); await _press(1, JOY_BUTTON_A); await _fly(10)
+	ck("Croce su 'Abbandona' riporta alla scelta personaggi", main.state == "lobby", main.state)
+	if main.state == "lobby":
+		await _press(0, JOY_BUTTON_START); await _fly(25)
+		await _press(0, JOY_BUTTON_START); await _fly(30)
+		for k in 2000:
+			await get_tree().physics_frame
+			if main.state == "cards" and main.pick_p != null and main.pick_p.ai == null and main.pick_t > 1.0 and main.pick_done < 0.0:
+				await _press(main.pick_p.dev, JOY_BUTTON_A)
+			if main.state == "play":
+				break
+	ck("si rientra in partita", main.state == "play", main.state)
 	# P2 perde il joystick: la tastiera prende il suo posto
 	Pads.test_pads.erase(1); Pads._on_joy(1, false); await _fly(5)
 	ck("joystick di P2 staccato: gioco fermo", main.state == "lost" and main.lost_player == main.players[1], main.state)
@@ -656,6 +679,7 @@ func _balance() -> void:
 	for r in nr:
 		var hands := []
 		for p in main.players:
+			p.shape = main.SHAPES[rng.randi() % main.SHAPES.size()]
 			var ids := []
 			while ids.size() < 3:
 				var id: String = all_ids[rng.randi() % all_ids.size()]
@@ -678,6 +702,10 @@ func _balance() -> void:
 				games[id] = games.get(id, 0) + 1
 				if w != null and w == main.players[k]:
 					wins[id] = wins.get(id, 0) + 1
+			var sid: String = "@" + main.players[k].shape
+			games[sid] = games.get(sid, 0) + 1
+			if w != null and w == main.players[k]:
+				wins[sid] = wins.get(sid, 0) + 1
 		if w == null:
 			draws += 1
 		main.state = "play"
@@ -692,6 +720,9 @@ func _balance() -> void:
 	for rw in rows:
 		var c := Cards.by_id(rw[0])
 		L("  %-16s %-12s vince %3d%%  (%d partite)" % [rw[0], Cards.RARITY_NAMES[c[2]], int(round(rw[1] * 100)), rw[2]])
+	for sh in main.SHAPES:
+		var g2: int = games.get("@" + sh, 0)
+		L("  personaggio %-10s vince %3d%%  (%d partite)" % [sh, int(round(100.0 * wins.get("@" + sh, 0) / maxf(1, g2))), g2])
 	save_log()
 	get_tree().quit()
 

@@ -72,7 +72,7 @@ static func draw(ci: CanvasItem, at: Vector2, sc: float, o: Dictionary) -> void:
 		return
 	var px: float = H[shape] / main_t.get_height()      # unità per pixel (uguale per la posa speciale)
 	var sz := body.get_size() * px
-	var spd := clampf(absf(vx) / 520.0, 0.0, 1.0)
+	var spd := clampf(absf(vx) / 310.0, 0.0, 1.0)
 	var wad := 0.0
 	var bob := 0.0
 	if on_floor and not alt:

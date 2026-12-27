@@ -16,9 +16,19 @@ const LABELS := {"jump": "Salto", "shoot": "Spara", "parry": "Parata", "dash": "
 func screen_flash(a: float) -> void:
 	flash_a = maxf(flash_a, a)
 
+var trans := 0.0              # dissolvenza tra le schermate
+var last_state := ""
+const TRANS_FROM := {"title": 1, "menu": 1, "options": 1, "lobby": 1, "match_end": 1, "cards": 1, "round_end": 1}
+
 func _process(d: float) -> void:
 	t += d
 	flash_a = maxf(0.0, flash_a - d * 2.5)
+	if main and main.state != last_state:
+		# niente dissolvenza per pausa, scollegamento e configurazione: lì serve vedere subito
+		if TRANS_FROM.has(last_state) and not main.state in ["pause", "lost", "wizard", "setup"]:
+			trans = 1.0
+		last_state = main.state
+	trans = maxf(0.0, trans - d * 4.0)
 	queue_redraw()
 
 # ------------------------------------------------------------------ testo
@@ -160,8 +170,11 @@ func _lost(S: Vector2) -> void:
 
 # ------------------------------------------------------------------ disegno
 
+var hit_rects: Array = []     # voci dell'ultimo elenco disegnato: servono al mouse
+
 func _draw() -> void:
 	var S := size
+	hit_rects = []
 	match main.state:
 		"title": _title_screen(S)
 		"menu": _menu(S)
@@ -175,6 +188,8 @@ func _draw() -> void:
 		"lost": _play(S); _lost(S)
 		"match_end": _match_end(S)
 	_banners(S)
+	if trans > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, trans * trans * 0.85))
 	var y := 60.0
 	for to in main.toasts:
 		var a := clampf(to.life * 2.0, 0.0, 1.0)
@@ -215,29 +230,93 @@ func _banners(S: Vector2) -> void:
 # ------------------------------------------------------------------ titolo e menu
 
 func _title_screen(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.35))
-	_title(Vector2(S.x / 2, S.y * 0.42), 190)
-	txt("un caos di carte, colpi e mondi che crollano", Vector2(S.x / 2, S.y * 0.42 + 150), 34, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
-	var a := 0.55 + 0.45 * sin(t * 4.0)
-	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.72), 44, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
-	txt("qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.72 + 48), 24, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+	_vignette(S, 0.45)
+	_title(Vector2(S.x / 2, S.y * 0.36), 180)
+	txt("un caos di carte, colpi e mondi che crollano", Vector2(S.x / 2, S.y * 0.36 + 145), 34, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
+	# la squadra degli 8 in fila, che saltella
+	_parade(Vector2(S.x / 2, S.y * 0.69), 150.0, 1.35)
+	var a := 0.6 + 0.4 * sin(t * 4.0)
+	var pr := Rect2(Vector2(S.x / 2 - 330, S.y * 0.80 - 46), Vector2(660, 112))
+	panel(pr, Color(0.04, 0.03, 0.07, 0.82), Color(1, 0.8, 0.3, 0.35 + 0.3 * a), 18)
+	txt("PREMI UN TASTO", Vector2(S.x / 2, S.y * 0.80 + 8), 46, Color(1, 0.86, 0.4, a), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	txt("qualsiasi joystick, oppure tastiera e mouse", Vector2(S.x / 2, S.y * 0.80 + 50), 24, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+
+## Bordo scuro e centro un po' velato: i menu restano leggibili sopra la partita dimostrativa.
+func _vignette(S: Vector2, k: float) -> void:
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, k))
+	for i in 6:
+		var m := 40.0 * i
+		draw_rect(Rect2(Vector2(m, m), S - Vector2(m, m) * 2.0), Color(0, 0, 0, 0.06), false, 80.0)
+
+## Scheda di un personaggio nel menu: piedistallo, nome e particolarità; entra con una dissolvenza.
+func _showcase(r: Rect2, id: String, col: Color, age: float) -> void:
+	var a := clampf(age * 3.0, 0.0, 1.0) * clampf((4.0 - age) * 3.0, 0.0, 1.0)
+	panel(r, Color(0.04, 0.03, 0.07, 0.78 * a), Color(col.r, col.g, col.b, 0.6 * a), 18)
+	var c := Vector2(r.get_center().x, r.position.y + 250)
+	var glow := col; glow.a = 0.22 * a
+	draw_circle(c + Vector2(0, -60), 110.0, glow)
+	draw_set_transform(c + Vector2(0, 62), 0, Vector2(1.0, 0.3))
+	draw_circle(Vector2.ZERO, 70.0, Color(0, 0, 0, 0.45 * a))
+	draw_set_transform(Vector2.ZERO)
+	var hop := absf(sin(t * 3.0)) * 10.0
+	Robot.draw(self, c + Vector2(0, -hop), 2.6, {"shape": id, "col": col, "facing": 1.0, "t": t, "a": a,
+		"aim": Vector2(1, -0.25).normalized(), "on_floor": true})
+	txt(Robot.NAMES.get(id, id), Vector2(c.x, r.position.y + 360), 28, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
+	txt(Robot.QUIRK.get(id, ""), Vector2(c.x, r.position.y + 394), 21, Color(col.r, col.g, col.b, a).lightened(0.3))
+
+## Gli 8 personaggi in fila che saltellano a turno (titolo e menu).
+func _parade(c: Vector2, gap: float, sc: float, ids: Array = []) -> void:
+	if ids.is_empty():
+		ids = main.SHAPES
+	var n := ids.size()
+	for i in n:
+		var x := c.x + (i - (n - 1) * 0.5) * gap
+		var ph := fmod(t * 1.6 + i * 0.37, 3.0)
+		var hop := 0.0
+		var sq := Vector2.ONE
+		if ph < 0.45:
+			var k := ph / 0.45
+			hop = sin(k * PI) * 34.0
+			sq = Vector2(0.9, 1.12) if k < 0.5 else Vector2(1.0, 1.0)
+		elif ph < 0.6:
+			sq = Vector2(1.15, 0.86)
+		var p := Vector2(x, c.y - hop)
+		draw_set_transform(Vector2(x, c.y + 32 * sc), 0, Vector2(1.0, 0.35))
+		draw_circle(Vector2.ZERO, 26.0 * sc * (1.0 - hop / 90.0), Color(0, 0, 0, 0.35))
+		draw_set_transform(Vector2.ZERO)
+		var face := 1.0 if x < c.x else -1.0
+		var aim := Vector2(face, -0.2).normalized()
+		Robot.draw(self, p, sc, {"shape": ids[i], "col": main.COLORS[i % main.COLORS.size()], "facing": face, "t": t + i,
+			"aim": aim, "on_floor": hop < 1.0, "sq": sq, "gun": false})
 
 func _list(S: Vector2, top: float, items: Array, sel: int, w := 720.0, h := 62.0) -> void:
 	for i in items.size():
 		var y := top + i * h
 		var on := i == sel
 		var r := Rect2(Vector2(S.x / 2 - w / 2, y), Vector2(w, h - 10))
+		hit_rects.append(r)
+		var ty := y + (h - 10) / 2.0 + 10.0
 		if on:
-			panel(r, Color(1, 0.27, 0.66, 0.28), Color(1, 0.27, 0.66, 0.95), 12)
+			# voce scelta: lava e oro come il logo, con una lieve pulsazione
+			var pu := 0.5 + 0.5 * sin(t * 5.0)
+			panel(r.grow(2.0 + pu * 2.0), Color(1, 0.45, 0.1, 0.10), Color(1, 0.6, 0.2, 0.25), 14)
+			panel(r, Color(0.55, 0.16, 0.05, 0.82), Color(1, 0.78, 0.3, 0.95), 12)
+			draw_rect(Rect2(r.position + Vector2(6, 4), Vector2(r.size.x - 12, r.size.y * 0.35)), Color(1, 0.85, 0.5, 0.10))
 			var ax := r.position.x + 22 + sin(t * 8.0) * 4.0
-			draw_colored_polygon(PackedVector2Array([Vector2(ax, y + 14), Vector2(ax + 16, y + 26), Vector2(ax, y + 38)]), Color(1, 1, 1))
+			var my := y + (h - 10) / 2.0
+			draw_colored_polygon(PackedVector2Array([Vector2(ax, my - 11), Vector2(ax + 15, my), Vector2(ax, my + 11)]), Color(1, 0.9, 0.55))
+			draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - ax + r.position.x, my - 11), Vector2(r.end.x - ax + r.position.x - 15, my), Vector2(r.end.x - ax + r.position.x, my + 11)]), Color(1, 0.9, 0.55))
 		else:
-			panel(r, Color(0.05, 0.04, 0.08, 0.72), Color(1, 1, 1, 0.08), 12)
-		txt(items[i], Vector2(S.x / 2, y + 36), 30, Color(1, 1, 1, 1.0 if on else 0.72))
+			panel(r, Color(0.05, 0.04, 0.08, 0.78), Color(1, 0.75, 0.4, 0.14), 12)
+		txt(items[i], Vector2(S.x / 2, ty), int(minf(30.0, h * 0.5)), Color(1, 0.97, 0.88) if on else Color(1, 1, 1, 0.7))
 
 func _menu(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.03, 0.02, 0.05, 0.45))
+	_vignette(S, 0.55)
 	_title(Vector2(S.x / 2, 230), 130)
+	# vetrina: due personaggi che cambiano ogni pochi secondi
+	var k := int(t / 4.0)
+	_showcase(Rect2(Vector2(S.x * 0.045, S.y * 0.33), Vector2(320, 420)), main.SHAPES[k % 8], main.COLORS[k % 6], fmod(t, 4.0))
+	_showcase(Rect2(Vector2(S.x * 0.955 - 320, S.y * 0.33), Vector2(320, 420)), main.SHAPES[(k + 4) % 8], main.COLORS[(k + 3) % 6], fmod(t, 4.0))
 	var labels := []
 	for m in main.MENU: labels.append(m[1])
 	_list(S, 380, labels, main.menu_i)
@@ -320,14 +399,16 @@ func _lobby(S: Vector2, dim := false) -> void:
 				draw_rect(cr.grow(2), Color(col.r, col.g, col.b, 0.9), false, 3.0)
 			Robot.portrait(self, cr.get_center(), pw8 - 8, main.SHAPES[k], col, "", 1.0 if on else 0.4)
 		var st := Pads.style(sl.dev)
-		var x := r.position.x + 24
+		# suggerimenti tasti: misurati e centrati, così non escono mai dal riquadro
 		var y0 := r.end.y - 22
-		x += glyph(Vector2(x, y0 + 6), "reload", st, 26) + 6
-		x += txt("personaggio", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
-		x += glyph(Vector2(x, y0 + 6), "alt", st, 26) + 6
-		x += txt("colore", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 16
-		x += glyph(Vector2(x, y0 + 6), "back", st, 26) + 6
-		txt("tieni: esci", Vector2(x, y0 - 2), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT)
+		var hints := [["reload", "personaggio"], ["alt", "colore"], ["back", "tieni: esci"]]
+		var tw := 0.0
+		for hh in hints:
+			tw += 32.0 + G.font_ui.get_string_size(hh[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 12.0
+		var x := r.get_center().x - (tw - 12.0) / 2.0
+		for hh in hints:
+			x += glyph(Vector2(x, y0 + 6), hh[0], st, 24) + 6
+			x += txt(hh[1], Vector2(x, y0 - 2), 18, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_LEFT) + 12
 	if main.humans() > 0 and not dim:
 		var a := 0.75 + 0.25 * sin(t * 5.0)
 		var m := "Premi START (o Invio) per continuare"
@@ -640,7 +721,7 @@ func _play(S: Vector2) -> void:
 			var c := Color(1, 1, 1) if left_t > 10.0 else Color(1, 0.55, 0.3)
 			txt("%d" % ceili(maxf(0.0, left_t)), Vector2(cr.get_center().x, cr.position.y + 84), 46, c, HORIZONTAL_ALIGNMENT_CENTER, true)
 	else:
-		txt("∞", Vector2(cr.get_center().x, cr.position.y + 84), 46, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_CENTER, true)
+		txt("A %d" % main.conf.rounds, Vector2(cr.get_center().x, cr.position.y + 80), 36, Color(1, 0.85, 0.45, 0.85), HORIZONTAL_ALIGNMENT_CENTER, true)
 	# suggerimenti per i primi secondi del primo round
 	if main.round_n <= 1 and main.play_time < 8.0 and main.state == "play":
 		var a2 := clampf((8.0 - main.play_time) / 2.0, 0.0, 1.0)
@@ -663,14 +744,15 @@ func _play(S: Vector2) -> void:
 func _pause(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.01, 0.04, 0.6))
 	var items: Array = main.menu_items()
-	var h := 90.0 + items.size() * 56.0 + 60.0
-	var r := Rect2(Vector2(S.x / 2 - 420, S.y / 2 - h / 2 - 60), Vector2(840, h))
+	var rh := minf(56.0, (S.y - 420.0) / items.size())    # righe più basse se le voci sono tante
+	var h := 90.0 + items.size() * rh + 50.0
+	var r := Rect2(Vector2(S.x / 2 - 420, maxf(10.0, (S.y - 230.0) / 2 - h / 2 + 10.0)), Vector2(840, h))
 	panel(r)
 	txt("PAUSA", Vector2(S.x / 2, r.position.y + 68), 52, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var labels := []
 	for it in items: labels.append(it[1])
-	_list(S, r.position.y + 100, labels, main.menu_i, 760, 56)
-	txt("Su / giù: scegli · sinistra / destra: cambia · Salto: conferma · Pausa: riprendi", Vector2(S.x / 2, r.end.y - 22), 20, Color(1, 1, 1, 0.5))
+	_list(S, r.position.y + 96, labels, main.menu_i, 760, rh)
+	txt("Su / giù: scegli · sinistra / destra: cambia · A / Croce / R2 / clic: conferma · START: riprendi", Vector2(S.x / 2, r.end.y - 18), 19, Color(1, 1, 1, 0.55))
 	# carte del giocatore in pausa
 	var me = main._player_of_dev(main.pause_dev)
 	if me != null and me.cards.size() > 0:
@@ -681,8 +763,11 @@ func _pause(S: Vector2) -> void:
 		if gr.size() > maxn:
 			gr = gr.slice(gr.size() - maxn)
 		var x0 := S.x / 2 - gr.size() * (cw + 8) / 2
+		var strip := Rect2(Vector2(minf(x0 - 20, S.x / 2 - 220), S.y - 206), Vector2(maxf(gr.size() * (cw + 8) + 32, 440), 202))
+		panel(strip, Color(0.04, 0.03, 0.07, 0.88), Color(me.col.r, me.col.g, me.col.b, 0.6), 14)
+		txt("Le carte di %s" % main.pname_of(me), Vector2(S.x / 2, S.y - 184), 20, Color(me.col.r, me.col.g, me.col.b).lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER, true)
 		for k in gr.size():
-			var rr := Rect2(Vector2(x0 + k * (cw + 8), S.y - 176), Vector2(cw, 168))
+			var rr := Rect2(Vector2(x0 + k * (cw + 8), S.y - 172), Vector2(cw, 164))
 			card(rr, gr[k][0], false, 0.95, true)
 			if gr[k][1] > 1:
 				panel(Rect2(rr.end - Vector2(46, 34), Vector2(42, 30)), Color(0.05, 0.04, 0.08, 0.9), Color(1, 0.8, 0.3, 0.8), 8)
@@ -735,9 +820,10 @@ func _match_end(S: Vector2) -> void:
 		if p.st_dmg > best_dmg.st_dmg: best_dmg = p
 		if p.st_perfect > best_par.st_perfect: best_par = p
 		if p.st_shots > 0 and (best_acc.st_shots == 0 or float(p.st_hits) / p.st_shots > float(best_acc.st_hits) / maxf(1.0, best_acc.st_shots)): best_acc = p
-	awards.append(["Più danni", best_dmg])
+	# un premio va solo a chi ha davvero fatto qualcosa (prima con tutti a zero vinceva sempre P1)
+	if best_dmg.st_dmg > 0: awards.append(["Più danni", best_dmg])
 	if best_par.st_perfect > 0: awards.append(["Muro vivente", best_par])
-	awards.append(["Occhio di falco", best_acc])
+	if best_acc.st_hits > 0: awards.append(["Occhio di falco", best_acc])
 	var ay := y0 + 70 + ps.size() * 64 + 20
 	var ax := S.x / 2 - awards.size() * 200
 	for aw in awards:

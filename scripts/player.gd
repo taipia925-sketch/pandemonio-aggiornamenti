@@ -5,17 +5,20 @@ extends CharacterBody2D
 const Cards := preload("res://scripts/cards.gd")
 const Robot := preload("res://scripts/robot.gd")
 # --- movimento (valori fissi del "feel"; quelli che cambiano con le carte sono in S)
-const ACC_T := 0.08              # velocità piena in 0,08 s
-const AIR := 0.8                 # controllo in aria 80%
-const GRAV := 2900.0
+# Taglia: tutto il corpo (disegno e colpibilità) è in proporzione a K. Con 0,75 il personaggio occupa
+# rispetto all'arena circa quanto nei giochi del genere (misurato su una partita registrata).
+const K := 0.75
+const ACC_T := 0.07              # velocità piena in 0,07 s: scatti secchi, niente pattinaggio
+const AIR := 0.85                # controllo in aria 85%
+const GRAV := 3000.0             # salto rapido: in cima in circa 0,32 s
 const CUT := 0.45                # salto variabile
-const MAXFALL := 1500.0
+const MAXFALL := 1000.0          # si cade veloci ma leggibili
 const COYOTE := 0.10
 const BUFFER := 0.12
-const WALL_SLIDE := 120.0         # aggrappato al muro scivoli piano
-const WALLJ := Vector2(560, 1020)
+const WALL_SLIDE := 100.0         # aggrappato al muro scivoli piano
+const WALLJ := Vector2(380, 900)
 const WALL_LOCK := 0.10
-const FEET := 19.0               # i piedi stanno 19 px sotto il centro della capsula
+const FEET := 19.0 * K           # i piedi stanno sotto il centro della capsula
 const PERFECT := 0.08
 const PD := 1.0 / 60.0
 const RUN := 560.0
@@ -128,6 +131,7 @@ var spin_t := 0.0                # fusillo: avvitamento nel doppio salto
 var air_t := 0.0
 var tumble := 0.0                # patata che rotola giù dai bordi / broccolo che cade di testa
 var fell_off := false
+var grip_was := false
 var dance := 0.0
 
 func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
@@ -140,8 +144,8 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	safe_margin = 0.5
 	var cs := CollisionShape2D.new()
 	var cap := CapsuleShape2D.new()
-	cap.radius = 13.0
-	cap.height = 38.0
+	cap.radius = 13.0 * K
+	cap.height = 38.0 * K
 	cs.shape = cap
 	add_child(cs)
 	# contorno del colore del giocatore, disegnato dietro al robot
@@ -197,13 +201,13 @@ func spawn_at(p: Vector2) -> void:
 	reset_physics_interpolation()
 
 func center() -> Vector2:
-	return global_position + Vector2(0, -6)
+	return global_position + Vector2(0, -6.0 * K)
 
 ## Distanza tra un segmento (un colpo che viaggia) e il corpo del robot disegnato: una linea dalla testa ai piedi.
-const BODY_R := 13.0
+const BODY_R := 13.0 * K
 func body_dist(a: Vector2, b: Vector2) -> float:
-	var top := global_position + Vector2(0, -26)
-	var bot := global_position + Vector2(0, 10)
+	var top := global_position + Vector2(0, -26.0 * K)
+	var bot := global_position + Vector2(0, 10.0 * K)
 	var cp := Geometry2D.get_closest_points_between_segments(a, b, top, bot)
 	return (cp[0] as Vector2).distance_to(cp[1])
 
@@ -286,7 +290,7 @@ func step(dt: float) -> void:
 			G.fx.ghost(self)
 		if S.dash_blade > 0.0:
 			for q in main.players:
-				if q != self and q.alive and not dash_hit.has(q.idx) and q.center().distance_to(center()) < 40.0:
+				if q != self and q.alive and not dash_hit.has(q.idx) and q.center().distance_to(center()) < 40.0 * K:
 					dash_hit[q.idx] = true
 					q.hurt(S.dash_blade, dash_dir, self, col)
 					main.gadgets.slash(center() - dash_dir * 60.0, center() + dash_dir * 60.0, col)
@@ -329,10 +333,16 @@ func step(dt: float) -> void:
 		if wall != 0 and velocity.y > grip and mv.y < 0.6:
 			velocity.y = move_toward(velocity.y, grip, 12000.0 * dt)
 			sliding = true
+			if not grip_was:
+				# presa sul muro: si sente e si vede
+				Sfx.play("land", -12.0, 1.4)
+				sq = Vector2(0.85, 1.12)
+				G.fx.dust(global_position + Vector2(wall * 13, -4), 3, 0.0)
 			slide_fx -= dt
 			if slide_fx <= 0.0:
 				slide_fx = 0.05
 				G.fx.dust(global_position + Vector2(wall * 13, -6), 1, 0.0)
+		grip_was = sliding
 		velocity += env.push * dt
 		if env.has("lift"):
 			velocity.y = maxf(velocity.y, -700.0)
@@ -364,7 +374,7 @@ func step(dt: float) -> void:
 			Sfx.play("jump", -4.0)
 			G.fx.dust(global_position + Vector2(0, FEET), 5, 0.0)
 		elif wall != 0:
-			velocity = Vector2(-wall * WALLJ.x, -WALLJ.y * S.jump_v / 1080.0)
+			velocity = Vector2(-wall * WALLJ.x, -WALLJ.y * S.jump_v / float(Cards.BASE.jump_v))
 			wall_lock = WALL_LOCK
 			facing = -wall
 			jumping = true; jump_buf = 0.0
@@ -528,7 +538,7 @@ func _blink(off: Vector2) -> void:
 	G.fx.ghost(self)
 	if combos.has("quantica"):
 		for q in main.players:
-			if q != self and q.alive and main.bullets._seg_dist(from, best, q.center()) < 50.0:
+			if q != self and q.alive and main.bullets._seg_dist(from, best, q.center()) < 50.0 * K:
 				q.hurt(60.0, (best - from).normalized(), self, col)
 		main.gadgets.slash(from + Vector2(0, -4), best + Vector2(0, -4), col)
 	global_position = best
@@ -574,7 +584,7 @@ func _fire() -> void:
 	burst_t = 0.055
 	_shoot_once(false)
 	# rinculo che spinge (più forte in aria)
-	var push: float = (150.0 if is_on_floor() else 250.0) * S.recoil
+	var push: float = (90.0 if is_on_floor() else 150.0) * S.recoil
 	velocity -= aim * push
 	if not is_on_floor() and aim.y > 0.5:
 		velocity.y = minf(velocity.y, -200.0 * minf(2.0, S.recoil))
@@ -591,7 +601,7 @@ func _shoot_once(extra: bool) -> void:
 	var dmg := cur_dmg()
 	var big := false
 	if S.last_shot > 0.0 and ammo == 0 and not extra:
-		dmg *= 2.5; big = true
+		dmg *= 3.0; big = true
 	var crit = randf() < S.crit
 	if crit:
 		dmg *= 2.0
@@ -610,7 +620,8 @@ func _shoot_once(extra: bool) -> void:
 			bd.w = 7.0 if not big else 12.0
 			main.gadgets.beam(self, m, dir, dmg, 1 + int(S.bounces), bd)
 		else:
-			var b: Dictionary = main.bullets.fire(self, m, dir * S.bullet_v * randf_range(0.96, 1.04) + velocity * 0.12, dmg)
+			var bv: float = S.bullet_v * (1.35 if big else 1.0)
+			var b: Dictionary = main.bullets.fire(self, m, dir * bv * randf_range(0.96, 1.04) + velocity * 0.12, dmg)
 			b.crit = crit
 			b.small = n > 1 or S.fire_cd < 0.12      # pallini e mitragliatrice: effetti d'impatto più piccoli
 			if big:
@@ -704,7 +715,7 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 		if from.S.lifesteal > 0.0:
 			from.heal(real * from.S.lifesteal)
 	# spinta: cresce col danno ma senza scaraventare fuori mappa con i colpi pesanti
-	velocity += (dir * (220.0 + minf(dmg, 45.0) * 10.0) * knock + Vector2(0, -180)) * S.kb_resist
+	velocity += (dir * (150.0 + minf(dmg, 45.0) * 6.5) * knock + Vector2(0, -130)) * S.kb_resist
 	sq = Vector2(1.3, 0.75)
 	var pos := center()
 	G.freeze(clampf(0.05 + dmg * 0.0008, 0.05, 0.08))
@@ -739,7 +750,7 @@ func dot(d: float, src: Node, c: Color) -> void:
 	hp -= d
 	since_hurt = 0.0
 	hurt_t = maxf(hurt_t, 0.06)
-	G.fx.number(center() + Vector2(0, -60), int(round(d)), c, false)
+	G.fx.number(center() + Vector2(0, -60.0 * K), int(round(d)), c, false)
 	if is_instance_valid(src) and src != self:
 		src.st_dmg += real
 		last_from = src
@@ -803,7 +814,7 @@ func trigger(ev: String, ctx: Dictionary = {}) -> void:
 func ring_shots(n: int, off: float, k := 0.5) -> void:
 	for i in n:
 		var d := Vector2.from_angle(off + i * TAU / n)
-		var b: Dictionary = main.bullets.fire(self, center() + d * 44.0, d * S.bullet_v * 0.85, cur_dmg() * k)
+		var b: Dictionary = main.bullets.fire(self, center() + d * 44.0 * K, d * S.bullet_v * 0.85, cur_dmg() * k)
 		b.counted = true          # non conta nella mira
 	Sfx.play("shot", -5.0, 1.3)
 
@@ -875,6 +886,7 @@ func _land_quirk(vy: float) -> void:
 			velocity.x += randf_range(-1.0, 1.0) * 170.0
 			if vy > 600.0:
 				velocity.y = -vy * 0.22
+				Sfx.play("boing", -10.0, 1.3)
 			alt_t = 0.22
 		"broccolo":    # atterra di testa
 			if air_t > 0.45 or tumble > 1.0:
@@ -882,17 +894,20 @@ func _land_quirk(vy: float) -> void:
 		"uovo":        # si spalma
 			if vy > 850.0:
 				alt_t = 0.45
+				Sfx.play("land", -2.0, 0.55)
 				sq = Vector2(1.25, 0.8)
 		"pomodoro":    # si schiaccia, gommoso
 			sq = Vector2(1.6, 0.5)
 			if vy > 700.0:
 				alt_t = 0.25
+				Sfx.play("boing", -8.0, 0.7)
 		"wurstel":
 			alt_t = 0.2
 		"patata":      # rimbalzo goffo
 			if vy > 650.0:
 				velocity.y = -210.0
 				alt_t = 0.25
+				Sfx.play("land", -2.0, 0.7)
 	tumble = 0.0
 
 func _animate(dt: float, on_floor: bool, mv: Vector2) -> void:
@@ -1009,7 +1024,7 @@ func _process(_d: float) -> void:
 	if outline:
 		outline.queue_redraw()
 
-const RS := 0.88                                 # il robot è disegnato un po' più grande della capsula
+const RS := 0.88 * K                                 # il robot è disegnato un po' più grande della capsula
 const R_AT := Vector2(0, FEET - 32.0 * RS)       # i piedi restano a terra
 const OUTLINE_W := 2.6
 const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
@@ -1070,7 +1085,8 @@ func _draw() -> void:
 		draw_arc(c, SHIELD_R, 0, TAU, 48, oc, 4.0 if perfect else 3.0, true)
 		draw_arc(c, SHIELD_R + 6.0, -PI / 2, -PI / 2 + TAU * k, 32, Color(oc.r, oc.g, oc.b, 0.5), 2.0, true)
 	_status_fx(a)
-	_hud(a)
+	if not (main and main.demo):
+		_hud(a)
 
 func _alt_pose() -> bool:
 	if alt_t > 0.0:
@@ -1139,18 +1155,20 @@ func _eyes(r: Rect2, a: float) -> void:
 
 func _hud(a: float) -> void:
 	# vita, colpi e parata vicino al personaggio
-	var base := Vector2(0, -56)
-	var w := 52.0 * clampf(max_hp / 100.0, 1.0, 2.0)
-	draw_rect(Rect2(base + Vector2(-w / 2 - 2, -2), Vector2(w + 4, 10)), Color(0, 0, 0, 0.7 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 6)), Color(1, 1, 1, 0.9 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 6)), Color(col.r, col.g, col.b, a))
-	# nome del giocatore sopra la barra
-	var f: Font = G.font_title
-	var nm: String = main.pname_of(self) if main and main.has_method("pname_of") else pname
-	var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	draw_string_outline(f, base + Vector2(-nw / 2, -8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.85 * a))
-	draw_string(f, base + Vector2(-nw / 2, -8), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(col.r, col.g, col.b, a))
-	var py := base.y + 11.0
+	var base := Vector2(0, -56.0 * K - 4.0)
+	# essenziale come nei giochi del genere: barretta sottile, colpi a trattini, nome solo a inizio round
+	var w := 40.0 * clampf(max_hp / 100.0, 1.0, 2.0)
+	draw_rect(Rect2(base + Vector2(-w / 2 - 1.5, -1.5), Vector2(w + 3, 8)), Color(0, 0, 0, 0.6 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 5)), Color(1, 1, 1, 0.9 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 5)), Color(col.r, col.g, col.b, a))
+	var show_name: bool = main != null and (main.state in ["countdown", "lobby", "setup"] or main.play_time < 2.5 or main.mode == "training")
+	if show_name:
+		var f: Font = G.font_title
+		var nm: String = main.pname_of(self) if main.has_method("pname_of") else pname
+		var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		draw_string_outline(f, base + Vector2(-nw / 2, -7), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.85 * a))
+		draw_string(f, base + Vector2(-nw / 2, -7), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(col.r, col.g, col.b, a))
+	var py := base.y + 9.0
 	if reload_t > 0.0:
 		var k := 1.0 - reload_t / maxf(0.01, reload_total)
 		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 4)), Color(0, 0, 0, 0.5 * a))
@@ -1166,15 +1184,15 @@ func _hud(a: float) -> void:
 				var on := i < ammo
 				draw_rect(Rect2(Vector2(-w / 2 + i * (pw + 3.0), py), Vector2(pw, 5)), Color(1, 1, 1, (0.95 if on else 0.18) * a))
 	# icona parata: anello che si riempie
-	var pc := base + Vector2(-w / 2 - 14, 3)
+	var pc := base + Vector2(-w / 2 - 10, 2.5)
 	var pk := 1.0 - clampf(parry_cd / S.parry_cd, 0.0, 1.0)
-	draw_arc(pc, 6.0, 0, TAU, 16, Color(0, 0, 0, 0.6 * a), 4.0, true)
-	draw_arc(pc, 6.0, -PI / 2, -PI / 2 + TAU * pk, 16, Color(col.r, col.g, col.b, a) if pk >= 1.0 else Color(1, 1, 1, 0.5 * a), 3.0, true)
+	draw_arc(pc, 5.0, 0, TAU, 16, Color(0, 0, 0, 0.6 * a), 3.5, true)
+	draw_arc(pc, 5.0, -PI / 2, -PI / 2 + TAU * pk, 16, Color(col.r, col.g, col.b, a) if pk >= 1.0 else Color(1, 1, 1, 0.5 * a), 2.5, true)
 	# scatto: puntino
 	var dk := 1.0 - clampf(dash_cd / S.dash_cd, 0.0, 1.0)
-	var dc := base + Vector2(w / 2 + 14, 3)
-	draw_circle(dc, 5.0, Color(0, 0, 0, 0.6 * a))
-	draw_circle(dc, 3.5 * dk, Color(1, 1, 1, (1.0 if dk >= 1.0 else 0.5) * a))
+	var dc := base + Vector2(w / 2 + 10, 2.5)
+	draw_circle(dc, 4.0, Color(0, 0, 0, 0.6 * a))
+	draw_circle(dc, 2.8 * dk, Color(1, 1, 1, (1.0 if dk >= 1.0 else 0.5) * a))
 
 func _c(c: Color, a: float, flash: bool) -> Color:
 	if flash:

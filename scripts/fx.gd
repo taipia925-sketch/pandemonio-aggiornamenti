@@ -76,8 +76,12 @@ func part(tx: Texture2D, p: Vector2, v: Vector2, av: float, w: float, mod: Color
 		"rot": randf() * TAU, "av": av, "bounce": 0.4, "clink": true})
 
 func number(p: Vector2, val: int, c: Color, big: bool) -> void:
+	if not G.settings.get("numbers", false):
+		return            # come nei giochi del genere: niente numeri, parlano barra ed effetti
+	if G.hud != null and G.hud.main != null and G.hud.main.demo:
+		return            # la partita dimostrativa dietro ai menu non sporca le scritte
 	_add({"k": "num", "p": p + Vector2(randf_range(-12, 12), 0), "v": Vector2(randf_range(-60, 60), -420), "life": 0.85,
-		"c": c.lightened(0.35), "s": 46.0 if big else 36.0, "g": 900.0, "drag": 1.5, "txt": str(val)})
+		"c": c.lightened(0.35), "s": 38.0 if big else 29.0, "g": 900.0, "drag": 1.5, "txt": str(val)})
 
 func ghost(pl: Node) -> void:
 	# scia dello scatto: copie trasparenti del robot vero (non più la vecchia forma geometrica)

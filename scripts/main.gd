@@ -26,7 +26,7 @@ var cam: Camera2D
 var hud: Control
 var rng := RandomNumberGenerator.new()
 
-var conf := {"world": -1, "cpu": 1, "lvl": 1, "rounds": 5, "end": true}
+var conf := {"world": -1, "cpu": 1, "lvl": 1, "rounds": 5, "end": false}
 var end_enabled := true
 var round_n := 0
 var play_time := 0.0
@@ -190,6 +190,32 @@ func any_pressed(act: String) -> int:
 func ok_pressed(d: int) -> bool:
 	return Pads.pressed(d, "ok") or (d == Pads.KB and Pads.pressed(d, "shoot"))
 
+## Conferma nei menu: oltre al tasto OK valgono anche salto e grilletto (certi driver, per esempio
+## un DualSense con Steam aperto, non danno a Croce il numero standard).
+func menu_ok(d: int) -> bool:
+	return ok_pressed(d) or Pads.pressed(d, "jump") or Pads.pressed(d, "shoot")
+
+var last_mouse := Vector2(-1, -1)
+## Mouse sugli elenchi: passandoci sopra si sceglie la voce, cliccando la si conferma.
+## Ritorna [indice, cliccato].
+func mouse_list(cur: int) -> Array:
+	if G.hud == null:
+		return [cur, false]
+	var rs: Array = G.hud.hit_rects
+	var mp: Vector2 = G.hud.get_local_mouse_position()
+	var moved := last_mouse.x >= 0.0 and mp.distance_to(last_mouse) > 2.0
+	last_mouse = mp
+	var idx := -1
+	for i in rs.size():
+		if (rs[i] as Rect2).has_point(mp):
+			idx = i
+	var clicked := idx >= 0 and Pads.pressed(Pads.KB, "shoot")
+	if idx >= 0 and (moved or clicked):
+		if idx != cur and not clicked:
+			Sfx.play("ui_move", -6.0)
+		cur = idx
+	return [cur, clicked]
+
 # =================================================================== ciclo
 
 func _physics_process(delta: float) -> void:
@@ -280,7 +306,7 @@ func _separate() -> void:
 			if not a.alive or not b.alive:
 				continue
 			var d: Vector2 = b.global_position - a.global_position
-			if d.length() < 26.0 and absf(d.y) < 30.0:
+			if d.length() < 26.0 * PlayerS.K and absf(d.y) < 30.0 * PlayerS.K:
 				var push := signf(d.x) if absf(d.x) > 0.5 else 1.0
 				a.velocity.x -= push * 60.0
 				b.velocity.x += push * 60.0
@@ -290,8 +316,8 @@ func _unstick() -> void:
 	if _shape_q == null:
 		_shape_q = PhysicsShapeQueryParameters2D.new()
 		var cap := CapsuleShape2D.new()
-		cap.radius = 10.0
-		cap.height = 32.0
+		cap.radius = 10.0 * PlayerS.K
+		cap.height = 32.0 * PlayerS.K
 		_shape_q.shape = cap
 		_shape_q.collision_mask = 1
 	for p in players:
@@ -511,9 +537,14 @@ func _nav(n: int, i: int) -> int:
 
 func _menu() -> void:
 	menu_i = _nav(MENU.size(), menu_i)
+	var mm := mouse_list(menu_i)
+	menu_i = clampi(mm[0], 0, MENU.size() - 1)
 	var d := -999
 	for dv in devices():
-		if ok_pressed(dv):
+		if dv == Pads.KB:
+			if Pads.pressed(dv, "ok") or mm[1]:
+				d = dv
+		elif menu_ok(dv):
 			d = dv
 	if any_pressed("back") != -999 and state_t > 0.3:
 		state = "title"; state_t = 0.0; Sfx.play("ui_back", -4.0); return
@@ -705,7 +736,9 @@ func _setup() -> void:
 	var dir := 0
 	if Pads.pressed(d, "left"): dir = -1
 	if Pads.pressed(d, "right"): dir = 1
-	var ok := ok_pressed(d)
+	var mm := mouse_list(setup_i)
+	setup_i = clampi(mm[0], 0, items.size() - 1)
+	var ok: bool = (menu_ok(d) if d != Pads.KB else Pads.pressed(d, "ok")) or mm[1]
 	if Pads.pressed(d, "back") and state_t > 0.2:
 		state = "lobby"; state_t = 0.0; Sfx.play("ui_back", -4.0); return
 	if Pads.pressed(d, "start" if d != Pads.KB else "enter") and state_t > 0.2:
@@ -939,6 +972,7 @@ func option_items(in_game: bool) -> Array:
 		["rumble", "Vibrazione: " + ("sì" if s.rumble else "no")],
 		["deadzone", "Zona morta levette: %.2f" % s.deadzone],
 		["fullscreen", "Schermo intero: " + ("sì" if s.fullscreen else "no")],
+		["numbers", "Numeri dei danni: " + ("sì" if s.get("numbers", false) else "no")],
 	]
 	var d := pause_dev if in_game else menu_dev
 	if d != Pads.KB and d >= 0:
@@ -984,9 +1018,14 @@ func _settings_menu(d: int, in_game: bool) -> void:
 	var dir := 0
 	if Pads.pressed(d, "left"): dir = -1
 	if Pads.pressed(d, "right"): dir = 1
-	var ok := ok_pressed(d)
-	if in_game and (Pads.pressed(d, "start") or (Pads.pressed(d, "back") and d != Pads.KB)):
-		state = "play"; Sfx.play("ui_back", -4.0); return
+	var mm := mouse_list(menu_i)
+	menu_i = clampi(mm[0], 0, items.size() - 1)
+	id = items[menu_i][0]
+	var ok: bool = (menu_ok(d) if d != Pads.KB else Pads.pressed(d, "ok")) or mm[1]
+	# la pausa si chiude solo con START (o "Riprendi"): un Cerchio/B letto al posto della Croce
+	# la faceva richiudere a ogni pressione
+	if in_game and Pads.pressed(d, "start"):
+		state = "play"; Pads.swallow[d] = true; Sfx.play("ui_back", -4.0); return
 	if not in_game and any_pressed("back") != -999 and state_t > 0.2:
 		state = options_return; state_t = 0.0; menu_i = 0; Sfx.play("ui_back", -4.0); return
 	var s := G.settings
@@ -1018,6 +1057,8 @@ func _settings_menu(d: int, in_game: bool) -> void:
 				if v2 > 0.36: v2 = 0.06
 				if v2 < 0.06: v2 = 0.36
 				s.deadzone = snappedf(v2, 0.01); changed = true
+		"numbers":
+			if dir != 0 or ok: s.numbers = not s.get("numbers", false); changed = true
 		"fullscreen":
 			if dir != 0 or ok:
 				s.fullscreen = not s.fullscreen; changed = true
