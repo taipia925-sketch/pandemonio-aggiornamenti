@@ -133,7 +133,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--fisica") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -485,7 +485,6 @@ func hit_target(t: Dictionary, b: Dictionary) -> void:
 	t.hp -= b.dmg
 	t.flash = 1.0
 	var dir: Vector2 = b.vel.normalized()
-	G.freeze(0.05)
 	G.cam.kick(dir, 0.2)
 	G.fx_add.spark(t.pos, -dir, 10, Color(1, 0.85, 0.3), 700.0, 0.8)
 	G.fx.number(t.pos + Vector2(0, -50), int(round(b.dmg)), b.col, b.dmg > 25.0)

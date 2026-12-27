@@ -1,5 +1,5 @@
 extends RefCounted
-## Le 40 mappe: 5 mondi × 8, ognuna disegnata a mano attorno a un'idea diversa (tools/mappe2.py).
+## Le 10 arene: 5 mondi × 2, ognuna progettata a mano attorno a un'idea di gioco (tools/arene.py).
 ## Ogni mappa è simmetrica, così nessun lato è avvantaggiato.
 
 const SIZE := Vector2(1120, 600)
@@ -36,61 +36,31 @@ static func rect_poly(r: Rect2) -> PackedVector2Array:
 ## "p" [x,y,...] = sagoma a sinistra (con la gemella) · "pc" [x,y,...] = sagoma al centro (già simmetrica)
 const T := 40.0
 const BOX := 56.0
-## Generato da tools/mappe2.py: [nome, idea, elementi] per mondo.
-const MAPS := [
+## Generato da tools/arene.py: [nome, idea, elementi] per mondo. Vedi lì la legenda.
+const ARENE := [
 	[
-		["Margherita", "una grande pizza sospesa sopra la fossa del forno", [["s", 2, 12, 8, 5], ["c", 8, 14, 1], ["s", 0, 5, 4, 1], ["c", 4, 4, 1], ["k", 9, 7, 1, 1], ["b", 5, 12], ["pl", 0, 9, 2]]],
-		["Diavola", "due fette inclinate che scivolano verso la fossa al centro", [["p", [0, 9, 12, 13, 12, 17, 0, 17]], ["c", 5, 4, 1], ["s", 4, 5, 4, 1], ["s", 8, 9, 2, 1], ["plc", 12, 6], ["k", 6, 9.5, 1, 1.5], ["b", 3, 10.2], ["pl", 1, 6, 2]]],
-		["Pala", "un'unica lunga pala sul vuoto, con un riparo in mezzo", [["c", 10, 20, 1], ["c", 7, 2, 3], ["s", 1, 6, 4, 1], ["s", 7, 4, 3, 1], ["k", 7, 8, 1, 2], ["b", 10, 10], ["pl", 5, 13, 3], ["plc", 4, 4]]],
-		["Forno a Legna", "si combatte dentro la cupola del forno o sopra il tetto", [["c", 12, 26, 5], ["pc", [6, 9, 7.5, 6, 10, 4, 14, 3.2, 18, 4, 20.5, 6, 22, 9, 21, 9, 19.6, 6.6, 17.6, 5, 14, 4.3, 10.4, 5, 8.4, 6.6, 7, 9]], ["b", 10, 12], ["s", 0, 7, 3, 1], ["k", 12, 10, 1, 2], ["pl", 2, 9, 3], ["plc", 1.8, 4]]],
-		["Calzone", "una gobba enorme in mezzo: i colpi passano sopra la cresta", [["pc", [4, 17, 4, 13, 7, 10.6, 10, 9.3, 14, 8.8, 18, 9.3, 21, 10.6, 24, 13, 24, 17]], ["s", 0, 7, 3, 1], ["c", 4, 4, 1], ["b", 8, 10.3], ["pl", 0, 11, 3], ["plc", 6, 6], ["kc", 7.8, 2, 1]]],
-		["Brace", "carboni ardenti sparsi nel vuoto: niente pavimento, solo salti", [["s", 2, 11, 3, 2], ["s", 7, 13, 2, 2], ["s", 9, 8, 2, 2], ["s", 4, 6, 2, 2], ["c", 11, 2, 2], ["c", 4, 2, 2], ["k", 5, 9.5, 1.5, 1.5], ["pl", 1, 7, 2], ["plc", 8, 3]]],
-		["Focaccia", "un pavimento pieno di buchi in cui si può cadere", [["s", 0, 12, 5, 5], ["s", 7, 12, 4, 5], ["c", 12, 2, 5], ["s", 3, 8, 3, 1], ["c", 6, 6, 1], ["b", 2, 12], ["k", 8, 10, 2, 2], ["pl", 0, 8, 2]]],
-		["Lievito", "una piramide di pasta al centro: chi tiene la cima comanda", [["s", 0, 13, 6, 4], ["c", 13, 12, 4], ["c", 10, 8, 3], ["c", 7, 4, 3], ["s", 1, 8, 3, 1], ["k", 4, 11, 1, 2], ["b", 1, 13], ["pl", 5.5, 10, 2.5]]],
+		["Pizza al Taglio", "aperta: due basi basse, il tavolo al centro col barile da far saltare, ripari che si rompono", [["s", 1, 12, 8, 3], ["c", 9, 8, 1], ["s", 3, 7, 4, 1], ["c", 4, 4, 1], ["s", 0, 4, 2, 1], ["k", 8, 10, 1, 2], ["b", 3, 12], ["bombc", 9], ["sp", 3, 12, 4, 7]]],
+		["Batticarne", "stretta: un corridoio lungo con due presse che battono, ponti sopra e rifugi ai lati", [["c", 12, 26, 3], ["s", 2, 8, 5, 1], ["c", 6, 5, 1], ["s", 5, 4, 3, 1], ["s", 0, 9, 1, 3], ["kc", 10, 1, 2], ["crush", 10], ["b", 4, 12], ["sp", 2, 12, 3, 8]]],
 	],
 	[
-		["Ripiano Alto", "tre ripiani sottili, con i buchi in punti diversi", [["s", 1, 13, 10, 1], ["s", 0, 9, 5, 1], ["c", 9, 10, 1], ["s", 3, 5, 6, 1], ["b", 3, 13], ["b", 10, 9], ["k", 6, 3, 1, 2], ["kc", 7, 1, 2]]],
-		["Cassetto Verdure", "un cassetto aperto ai due lati: si passa dentro o sopra", [["c", 9, 16, 1], ["c", 13, 16, 1], ["s", 0, 11, 4, 1], ["s", 3, 5, 3, 1], ["b", 9, 13], ["k", 8, 11, 1, 2], ["b", 1, 11], ["plc", 5, 4]]],
-		["Cubetti", "la vaschetta del ghiaccio: un pavimento a scomparti", [["c", 12, 22, 5], ["s", 6, 10, 1, 2], ["s", 10, 10, 1, 2], ["c", 10, 1, 2], ["s", 2, 6, 3, 1], ["c", 6, 4, 1], ["b", 4, 12], ["b", 8, 12], ["kc", 8, 2, 2], ["pl", 0, 9, 2]]],
-		["Barattoli", "barattoli di altezze diverse con il coperchio che sporge", [["s", 2, 10, 2, 7], ["s", 1.5, 9.5, 3, 0.5], ["s", 6, 7, 2, 10], ["s", 5.5, 6.5, 3, 0.5], ["s", 10, 11, 2, 6], ["s", 9.5, 10.5, 3, 0.5], ["c", 4, 4, 1], ["pl", 3.5, 9, 2], ["b", 6, 6.5], ["k", 12, 8, 1, 1]]],
-		["Sportello", "due muri appesi: si passa sotto o si salta sopra", [["c", 13, 24, 4], ["s", 9, 4, 1, 6], ["c", 8, 4, 1], ["s", 3, 9, 3, 1], ["b", 5, 13], ["b", 12, 13], ["kc", 11, 1, 2], ["pl", 6, 6, 2]]],
-		["Freezer", "un soffitto basso e una colonna in mezzo: i colpi rimbalzano", [["c", 13, 22, 4], ["c", 4, 16, 1], ["c", 9, 2, 4], ["s", 3, 9, 3, 1], ["k", 6, 11, 1, 2], ["b", 3, 13], ["pl", 5, 8, 3]]],
-		["Panetto di Burro", "un grosso panetto al centro e i bordi bassi ai lati", [["c", 8, 10, 6], ["s", 0, 12, 7, 5], ["s", 3, 7, 3, 1], ["c", 4, 2, 1], ["kc", 6, 2, 2], ["b", 2, 12], ["pl", 7, 10, 2]]],
-		["Portauova", "un pavimento a onde come il portauova", [["p", [0, 11, 2, 13, 4, 11, 6, 13, 8, 11, 10, 13, 12, 11, 12, 17, 0, 17]], ["c", 11, 4, 6], ["c", 6, 6, 1], ["s", 3, 6, 2, 1], ["sp", 3.5, 11, 7.5, 11], ["b", 1.5, 13], ["pl", 5, 8, 3], ["kc", 9, 2, 2]]],
+		["Ripiani", "verticale: tre ripiani con i buchi sfalsati; i ponti di ghiaccio sui buchi crollano se ci si ferma", [["s", 1, 12, 9, 1], ["crmc", 12, 8], ["s", 0, 8, 5, 1], ["c", 8, 10, 1], ["crm", 5, 8, 4], ["s", 3, 4, 6, 1], ["b", 3, 12], ["b", 11, 8], ["sp", 3, 12, 1, 8]]],
+		["Freezer", "aperta con pericoli: pavimento di ghiaccio sul vuoto al centro, stalattiti, trampolini verso l'alto", [["s", 0, 12, 10, 3], ["crmc", 12, 8], ["c", 2, 22, 1], ["s", 2, 8, 5, 1], ["c", 7, 4, 1], ["k", 8, 10, 1, 2], ["ice", 9.5], ["icec"], ["pad", 1, 12, 1150], ["sp", 3, 12, 3, 8]]],
 	],
 	[
-		["Lattughe", "colline morbide da una parte all'altra", [["p", [0, 12, 3, 10.5, 6, 11, 9, 12.5, 12, 11.5, 14, 11, 14, 17, 0, 17]], ["s", 4, 6, 3, 1], ["c", 4, 3, 1], ["b", 6, 11.2], ["k", 11, 10, 1.5, 1.5], ["pl", 8, 8, 3]]],
-		["Carote", "punte di carota che spuntano dal terreno e ciuffi di foglie sospesi", [["c", 13, 26, 4], ["p", [4, 13, 5.5, 10.5, 7, 13]], ["p", [9, 13, 10, 11.5, 11, 13]], ["pc", [12.5, 13, 14, 9.5, 15.5, 13]], ["s", 3, 7, 3, 1], ["c", 5, 4, 1], ["k", 1, 11, 1, 2], ["b", 8, 13], ["pl", 7, 10, 3]]],
-		["Spaventapasseri", "una grande croce in mezzo divide il campo", [["c", 13, 26, 4], ["c", 4, 2, 9], ["c", 6, 10, 1], ["s", 1, 9, 3, 1], ["b", 4, 13], ["k", 9, 11, 1, 2], ["pl", 5, 5, 3]]],
-		["Zucca", "una zucca enorme al centro del campo", [["c", 13, 26, 4], ["pc", [10.5, 13, 9, 11.5, 9.5, 9.5, 11.5, 8.2, 16.5, 8.2, 18.5, 9.5, 19, 11.5, 17.5, 13]], ["s", 2, 7, 4, 1], ["c", 7, 1, 1], ["b", 5, 13], ["k", 1, 11, 1, 2], ["pl", 6, 10, 2]]],
-		["Recinto", "una staccionata bassa da scavalcare e due rami sopra", [["c", 13, 26, 4], ["c", 10.5, 16, 0.5], ["s", 6, 11, 1, 2], ["s", 10, 11, 1, 2], ["s", 1, 7, 3, 1], ["c", 6, 4, 1], ["b", 2, 13], ["b", 8, 13], ["pl", 4, 9, 2]]],
-		["Serra", "il tetto spiovente della serra: dentro al riparo o sopra a scivolare", [["c", 13, 22, 4], ["pc", [5, 8, 14, 3.5, 23, 8, 22, 8.6, 14, 4.4, 6, 8.6]], ["c", 10, 6, 1], ["s", 0, 9, 3, 1], ["b", 9, 13], ["k", 7, 11, 1, 2], ["pl", 1, 6, 3]]],
-		["Fagiolo Magico", "una pianta di fagioli che sale: tutto si gioca in verticale", [["s", 0, 13, 6, 4], ["c", 13, 4, 4], ["s", 9, 10, 2, 1], ["c", 8, 3, 1], ["s", 9, 6, 2, 1], ["c", 3, 3, 1], ["s", 2, 8, 3, 1], ["k", 2, 11, 1, 2], ["b", 4, 13], ["pl", 6, 11, 2]]],
-		["Zucchine", "zucchine giganti inclinate verso il centro", [["p", [0, 6, 1, 5.2, 10, 9.2, 9, 10]], ["s", 0, 13, 9, 4], ["c", 12, 4, 1], ["c", 5, 2, 1], ["b", 3, 13], ["k", 6, 11, 1, 2], ["plc", 9, 4]]],
+		["Orto Pensile", "isole sospese collegate da piattaforme mobili; i trampolini sull'isola centrale portano in cima", [["s", 1, 11, 5, 2], ["s", 7, 8, 3, 1], ["c", 10, 6, 2], ["c", 4, 4, 1], ["mov", 2, 6, 3, 3, 0, 5], ["pad", 11.5, 10, 1250], ["b", 4, 11], ["k", 7, 6, 1, 2], ["sp", 2, 11, 8.5, 8]]],
+		["Fagiolo Magico", "verticale: un gambo sottile al centro con le foglie a scala; i trampolini alla base lanciano in alto", [["s", 0, 13, 8, 2], ["c", 4, 1, 6], ["c", 3.5, 5, 0.5], ["s", 10.5, 10, 3, 0.5], ["s", 7, 7, 3, 0.5], ["s", 2, 9, 3, 0.5], ["pad", 6, 13, 1200], ["b", 2, 13], ["sp", 3, 13, 3, 9]]],
 	],
 	[
-		["Tovaglia", "il tavolo apparecchiato: sopra, sotto e sulle sedie", [["c", 8, 20, 1], ["s", 5, 9, 1, 8], ["s", 0, 11, 3, 1], ["s", 0, 8, 1, 3], ["k", 8, 6, 1, 2], ["b", 12, 8], ["pl", 7, 13, 5]]],
-		["Torta a Piani", "una torta a tre piani con le candeline in cima", [["c", 12, 14, 5], ["c", 9, 10, 3], ["c", 6, 6, 3], ["s", 12, 4, 1, 2], ["s", 0, 10, 3, 1], ["k", 9.5, 7, 1, 2], ["b", 1, 10], ["pl", 4, 7, 3]]],
-		["Candeline", "candele alte nel vuoto: si salta da una cima all'altra", [["s", 1, 10, 2, 7], ["s", 5, 8, 2, 9], ["s", 9, 11, 2, 6], ["c", 6, 2, 11], ["pl", 3, 9, 2], ["pl", 7, 10, 2], ["b", 1, 10]]],
-		["Brindisi", "due bicchieri e una bottiglia in mezzo", [["c", 13, 26, 4], ["s", 3, 10, 1, 3], ["s", 8, 10, 1, 3], ["c", 9, 2, 4], ["c", 5, 4, 1], ["s", 4, 6, 3, 1], ["b", 1, 13], ["k", 5.5, 11, 1, 2], ["pl", 10, 7, 2]]],
-		["Antipasto", "piattini disposti in cerchio attorno al centro", [["c", 3, 4, 1], ["s", 7, 5, 3, 1], ["s", 4, 9, 3, 1], ["s", 7, 13, 3, 1], ["c", 14, 4, 1], ["c", 9, 2, 1], ["k", 8, 4, 1, 1], ["b", 5, 9], ["plc", 11, 3]]],
-		["Festoni", "due festoni appesi a V e una fossa sotto", [["p", [0, 4, 14, 9, 14, 9.8, 0, 4.8]], ["s", 0, 13, 10, 4], ["c", 12, 2, 1], ["b", 3, 13], ["k", 7, 11, 1, 2], ["pl", 4, 8, 3]]],
-		["Tazzina", "una tazzina sul piattino in mezzo al vuoto", [["c", 12, 10, 1], ["s", 10, 8, 1, 4], ["s", 0, 10, 4, 1], ["s", 2, 6, 3, 1], ["c", 4, 4, 1], ["k", 12, 11, 1, 1], ["b", 1, 10], ["pl", 6, 9, 3]]],
-		["Vassoio", "un vassoio largo sorretto da un solo piede", [["c", 10, 16, 1], ["c", 11, 2, 6], ["s", 0, 13, 5, 4], ["s", 1, 7, 3, 1], ["c", 6, 6, 1], ["b", 8, 10], ["k", 11, 8, 1, 2], ["pl", 1, 10.5, 3]]],
+		["Tavola Imbandita", "sopra e sotto il tavolo; i portali sotto il tavolo portano agli angoli in alto, il barile è al centro", [["c", 13, 26, 2], ["c", 7, 20, 1], ["s", 5, 8, 1, 5], ["s", 0, 9, 3, 1], ["c", 3, 6, 1], ["s", 0, 4, 4, 1], ["bombc", 7], ["port", 9, 12, "l", 2, 3, "r", 0], ["b", 9, 7], ["sp", 2, 13, 1, 9]]],
+		["Torta Nuziale", "verticale a piani: chi sale è più esposto; le candeline in cima sputano fiamme", [["c", 12, 20, 3], ["c", 9, 14, 3], ["c", 6, 8, 3], ["s", 0, 9, 3, 1], ["s", 1, 5, 4, 1], ["vent", 11.5, 6], ["k", 6, 10.5, 1, 1.5], ["sp", 4, 12, 1, 9]]],
 	],
 	[
-		["Lavandino", "una vasca a scodella: si scivola verso il fondo", [["p", [1, 6, 2.2, 6, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["c", 6, 4, 1], ["b", 8, 11.8], ["k", 12, 10.3, 1.5, 1.5], ["pl", 5, 8, 3], ["plc", 3.5, 4]]],
-		["Tappo", "la vasca con lo scarico aperto in mezzo", [["p", [1, 6, 2.2, 6, 4, 11.8, 12.8, 11.8, 12.8, 13, 3, 13]], ["s", 6, 8, 2, 1], ["c", 5, 3, 1], ["b", 9, 11.8], ["k", 5, 10.3, 1, 1.5], ["plc", 9, 3]]],
-		["Scolapiatti", "piatti in piedi sulla griglia: ripari sottili da scavalcare", [["c", 10, 16, 1], ["s", 7, 7.5, 0.5, 2.5], ["s", 10, 7.5, 0.5, 2.5], ["c", 7.5, 0.5, 2.5], ["s", 0, 13, 5, 4], ["s", 1, 6, 3, 1], ["b", 8, 10], ["k", 3, 11, 1, 2], ["plc", 4, 4]]],
-		["Rubinetto", "un grosso rubinetto appeso al centro", [["c", 13, 24, 4], ["c", 0, 2, 4], ["c", 4, 8, 1], ["s", 5, 9, 3, 1], ["s", 0, 6, 2, 1], ["b", 3, 13], ["k", 9, 11, 1, 2], ["pl", 9, 7, 2]]],
-		["Pentolone", "una pentola larga e bassa: dentro ci si ripara", [["c", 13, 24, 4], ["s", 8, 10, 1, 3], ["s", 2, 7, 3, 1], ["s", 7, 5, 2, 1], ["c", 4, 2, 1], ["k", 11, 11, 1, 2], ["b", 4, 13], ["plc", 7.5, 4]]],
-		["Piatti Sporchi", "piatti inclinati uno sull'altro", [["p", [1, 8, 9, 10, 9, 11, 1, 9]], ["p", [5, 12, 13, 14, 13, 15, 5, 13]], ["c", 5, 4, 1], ["k", 3, 7.5, 1, 1], ["pl", 0, 12, 3], ["plc", 9, 4]]],
-		["Spugna", "una spugna piena di fessure in cui si può cadere", [["s", 4, 9, 4, 5], ["s", 10, 9, 3, 5], ["s", 1, 5, 3, 1], ["c", 4, 4, 1], ["s", 0, 12, 2, 1], ["sp", 6, 9, 11.5, 9], ["b", 5, 9], ["k", 8, 9, 2, 1], ["pl", 4, 2.5, 3]]],
-		["Bolle", "bolle tonde di grandezze diverse sospese nel vuoto", [["p", [6.48, 11.61, 5.61, 12.48, 4.39, 12.48, 3.52, 11.61, 3.52, 10.39, 4.39, 9.52, 5.61, 9.52, 6.48, 10.39]], ["p", [10.7, 7.5, 10, 8.2, 9, 8.2, 8.3, 7.5, 8.3, 6.5, 9, 5.8, 10, 5.8, 10.7, 6.5]], ["pc", [16.03, 12.34, 14.84, 13.53, 13.16, 13.53, 11.97, 12.34, 11.97, 10.66, 13.16, 9.47, 14.84, 9.47, 16.03, 10.66]], ["pc", [14.92, 3.88, 14.38, 4.42, 13.62, 4.42, 13.08, 3.88, 13.08, 3.12, 13.62, 2.58, 14.38, 2.58, 14.92, 3.12]], ["p", [3.83, 5.34, 3.34, 5.83, 2.66, 5.83, 2.17, 5.34, 2.17, 4.66, 2.66, 4.17, 3.34, 4.17, 3.83, 4.66]], ["sp", 5, 9.55, 9.5, 5.8], ["pl", 0, 9, 2], ["kc", 7, 1, 1], ["k", 7, 12, 1, 1]]],
+		["Lavandino", "una vasca: le bolle al centro sollevano fino alla mensola; i piatti galleggiano avanti e indietro", [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["s", 8, 3.5, 3.5, 0.5], ["liftc", 3, 11.8], ["mov", 4, 7, 3, 3, 0, 6], ["k", 7, 10.3, 1, 1.5], ["b", 10, 11.8], ["sp", 6, 11.8, 1.1, 5]]],
+		["Scolapiatti", "articolata: piatti in piedi come ripari sottili; lo scarico in basso è un portale che riporta in alto", [["c", 10, 18, 1], ["s", 7, 7.5, 0.5, 2.5], ["s", 10.5, 7.5, 0.5, 2.5], ["s", 0, 13, 5, 2], ["s", 1, 6, 4, 1], ["c", 4, 6, 1], ["port", 9.5, 14, "u", 3, 4.6, "r", 1], ["bomb", 12, 10], ["b", 2, 13], ["sp", 2, 13, 2, 6]]],
 	],
 ]
 
-const N := 8
+const N := 2
 
 static func _poly_t(a: Array, mirror: bool) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -101,12 +71,12 @@ static func _poly_t(a: Array, mirror: bool) -> PackedVector2Array:
 		out.reverse()
 	return out
 
-## Costruisce i dati di una mappa. world = 0..4, idx = 0..13
+## Costruisce i dati di un'arena. world = 0..4, idx = 0..N-1
 static func build(world: int, idx: int) -> Dictionary:
-	var W: Dictionary = WORLDS[world]
-	var lay: Array = MAPS[world][idx]
+	var lay: Array = ARENE[world][idx]
 	var m := {"name": lay[0], "idea": lay[1], "world": world, "idx": idx, "arch": lay[0],
 		"solids": [], "plats": [], "blocks": [], "barrels": [], "spawns": [], "pit": {}, "feats": [], "targets": [], "boxes": []}
+	var later := []
 	for e in lay[2]:
 		match e[0]:
 			"s":
@@ -128,15 +98,66 @@ static func build(world: int, idx: int) -> Dictionary:
 				m.blocks.append(r); m.blocks.append(mirror_r(r))
 			"kc":
 				m.blocks.append(Rect2(SIZE.x / 2.0 - e[2] * T / 2.0, e[1] * T, e[2] * T, e[3] * T))
-			"pl":
-				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, 14.0)
-				m.plats.append(r); m.plats.append(mirror_r(r))
-			"plc":
-				m.plats.append(Rect2(SIZE.x / 2.0 - e[2] * T / 2.0, e[1] * T, e[2] * T, 14.0))
 			"b":
-				# cassa fisica: si appoggia sulla superficie della casella indicata (e la gemella a destra)
 				var c := Vector2(e[1] * T + T / 2.0, e[2] * T - BOX / 2.0)
 				m.boxes.append(c); m.boxes.append(mirror_v(c))
+			"bomb":
+				var c := Vector2((e[1] + 0.5) * T, e[2] * T - 28.0)
+				m.barrels.append(c); m.barrels.append(mirror_v(c))
+			"bombc":
+				m.barrels.append(Vector2(SIZE.x / 2.0, e[1] * T - 28.0))
+			"mov":
+				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, 14.0)
+				var off := Vector2(e[4], e[5]) * T * 0.5
+				# la piattaforma oscilla attorno al centro della corsa
+				m.feats.append({"k": "mover", "rect": Rect2(r.position + off, r.size), "off": off, "period": float(e[6])})
+				m.feats.append({"k": "mover", "rect": Rect2(mirror_r(r).position + Vector2(-off.x, off.y), r.size), "off": Vector2(-off.x, off.y), "period": float(e[6])})
+			"movc":
+				var off := Vector2(e[3], e[4]) * T * 0.5
+				var r := Rect2(SIZE.x / 2.0 - e[2] * T / 2.0, e[1] * T, e[2] * T, 14.0)
+				m.feats.append({"k": "mover", "rect": Rect2(r.position + off, r.size), "off": off, "period": float(e[5])})
+			"crm":
+				var r := Rect2(e[1] * T, e[2] * T, e[3] * T, 14.0)
+				m.feats.append({"k": "crumble", "rect": r}); m.feats.append({"k": "crumble", "rect": mirror_r(r)})
+			"crmc":
+				m.feats.append({"k": "crumble", "rect": Rect2(SIZE.x / 2.0 - e[2] * T / 2.0, e[1] * T, e[2] * T, 14.0)})
+			"pad":
+				var p := Vector2((e[1] + 0.5) * T, e[2] * T)
+				m.feats.append({"k": "pad", "pos": p, "power": float(e[3])})
+				m.feats.append({"k": "pad", "pos": mirror_v(p), "power": float(e[3])})
+			"vent":
+				var p := Vector2(e[1] * T, e[2] * T)
+				m.feats.append({"k": "vent", "pos": p, "h": 300.0, "ph": 0.0})
+				m.feats.append({"k": "vent", "pos": mirror_v(p), "h": 300.0, "ph": 3.5})
+			"liftc":
+				m.feats.append({"k": "bubbles", "rect": Rect2(SIZE.x / 2.0 - 32.0, e[1] * T, 64.0, (e[2] - e[1]) * T)})
+			"lift":
+				for x in [e[1] * T, SIZE.x - e[1] * T]:
+					m.feats.append({"k": "bubbles", "rect": Rect2(x - 32.0, e[2] * T, 64.0, (e[3] - e[2]) * T)})
+			"port":
+				var dirs := {"l": Vector2.LEFT, "r": Vector2.RIGHT, "u": Vector2.UP, "d": Vector2.DOWN}
+				var a := Vector2(e[1], e[2]) * T
+				var b := Vector2(e[4], e[5]) * T
+				var one: bool = int(e[7]) == 1
+				m.feats.append({"k": "portal", "a": a, "b": b, "da": dirs[e[3]], "db": dirs[e[6]], "one": one, "c": Color(1.0, 0.35, 0.9)})
+				m.feats.append({"k": "portal", "a": mirror_v(a), "b": mirror_v(b), "da": dirs[e[3]] * Vector2(-1, 1), "db": dirs[e[6]] * Vector2(-1, 1), "one": one, "c": Color(0.3, 1.0, 0.85)})
+			"crush", "ice", "icec":
+				later.append(e)
+	# elementi che dipendono dal terreno già costruito
+	for e in later:
+		match e[0]:
+			"crush":
+				for x in [e[1] * T, SIZE.x - e[1] * T]:
+					var bot := surface_below(m, Vector2(x, 60.0))
+					m.feats.append({"k": "crusher", "x": x, "top": 0.0, "bottom": bot, "w": 110.0, "ph": 0.0 if x < SIZE.x / 2.0 else 4.0})
+			"ice", "icec":
+				var xs := [SIZE.x / 2.0] if e[0] == "icec" else [e[1] * T, SIZE.x - e[1] * T]
+				for x in xs:
+					var y := 0.0
+					for r in _all_rects(m):
+						if x >= r.position.x and x <= r.end.x and r.end.y < 300.0:
+							y = maxf(y, r.end.y)
+					m.feats.append({"k": "icicle", "pos": Vector2(x, y), "ph": 1.5 if x == SIZE.x / 2.0 else 0.0})
 	m.spawns = find_spawns(m)
 	for e in lay[2]:
 		if e[0] == "sp":      # punti di partenza fissati a mano (superficie della casella)

@@ -103,6 +103,7 @@ var env_cd := 0.0
 var env_cd2 := 0.0
 var breath := 3.0
 var portal_cd := 0.0
+var portal_log: Array = []      # quando ha usato i portali (protezione dai giri infiniti)
 var in_water := false
 var last_from: Node = null
 
@@ -660,7 +661,6 @@ func try_parry(b: Dictionary) -> bool:
 		b.perfect = true
 		main.bullets.add_payload(b, self)
 		st_perfect += 1
-		G.slowmo(0.22, 0.2)
 		G.fx_add.ring(center(), 30.0, 170.0, Color(1, 1, 1), 0.45, 8.0, 0.9)
 		G.fx_add.ring(center(), 20.0, 110.0, col, 0.35, 5.0, 0.8)
 		G.fx_add.flash(center(), 120.0, Color(1, 1, 1, 0.8), 0.12)
@@ -719,7 +719,7 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 	velocity += (dir * (150.0 + minf(dmg, 45.0) * 6.5) * knock + Vector2(0, -130)) * S.kb_resist
 	sq = Vector2(1.3, 0.75)
 	var pos := center()
-	G.freeze(clampf(0.05 + dmg * 0.0008, 0.05, 0.08))
+	# niente fermo immagine: il gioco non si ferma mai (i tasti premuti in quell'istante andavano persi)
 	G.cam.kick(dir, clampf(0.12 + dmg * 0.004, 0.12, 0.38))
 	G.fx_add.flash(pos, 70.0, Color(1, 1, 1, 0.9), 0.08)
 	G.fx_add.spark(pos, dir, 14, bcol, 900.0, 0.7)
@@ -843,8 +843,11 @@ func die(dir: Vector2, from: Node) -> void:
 		revive_t = 0.8; revive_hp = max_hp * 0.25; revive_kind = "second"
 		main.banner("SECONDA VITA", col, 1.0)
 		return
-	G.slowmo(0.25, 0.75)
-	G.cam.focus(center(), 0.9)
+	# rallentatore solo sull'eliminazione che chiude il round (con 3-4 giocatori gli altri stanno ancora combattendo)
+	var left: int = main.players.filter(func(q): return q.alive or q.revive_t > 0.0).size()
+	if left <= 1:
+		G.slowmo(0.35, 0.5)
+		G.cam.focus(center(), 0.7)
 	G.cam.kick(dir, 0.7)
 	if G.flash_on():
 		G.hud.screen_flash(0.35)

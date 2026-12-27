@@ -51,8 +51,50 @@ func push(b: Dictionary) -> void:
 
 func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 	var b := make(owner_, pos, vel, dmg)
+	# l'arma può sporgere dentro (o oltre) un muro: si controlla il tratto dal centro del personaggio
+	# alla bocca dell'arma, così attaccati a un muro il colpo lo prende invece di passarci attraverso
+	if owner_.has_method("center") and not b.ghost and (owner_.center() as Vector2).distance_to(pos) < 70.0:
+		var c: Vector2 = owner_.center()
+		var hit := sweep(c, pos, b.r)
+		if not hit.is_empty():
+			var n: Vector2 = hit.normal
+			if b.bounces > 0:
+				b.bounces -= 1
+				b.vel = (b.vel as Vector2).bounce(n)
+				b.pos = hit.position + n * 2.0
+				b.prev = b.pos; b.wbase = b.pos; b.trail = [b.pos]
+			else:
+				impact_wall(b, hit.position, n, hit.collider)
+				return b
 	push(b)
 	return b
+
+var _circle := CircleShape2D.new()
+var _sq := PhysicsShapeQueryParameters2D.new()
+
+## Il colpo (un cerchio, non un punto) va da a a b: dove tocca il terreno? {} se non tocca niente.
+## Se parte già dentro un muro, lo tocca subito.
+func sweep(a: Vector2, b: Vector2, r: float) -> Dictionary:
+	var space := G.space
+	_circle.radius = clampf(r * 0.5, 2.0, 8.0)
+	_sq.shape = _circle
+	_sq.collision_mask = 1
+	_sq.transform = Transform2D(0.0, a)
+	_sq.motion = b - a
+	var res := space.cast_motion(_sq)
+	if res.is_empty() or res[1] >= 1.0:
+		return {}
+	var p: Vector2 = a + (b - a) * res[1]
+	_sq.transform = Transform2D(0.0, p)
+	_sq.motion = Vector2.ZERO
+	var info := space.get_rest_info(_sq)
+	var n := -(b - a).normalized() if b != a else Vector2.UP
+	var col: Object = null
+	if not info.is_empty():
+		if (info.normal as Vector2).length() > 0.5:
+			n = info.normal
+		col = instance_from_id(info.collider_id)
+	return {"position": a + (b - a) * res[0], "normal": n, "collider": col}
 
 ## Colpo semplice (torretta, pioggia): niente effetti delle carte.
 func fire_simple(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> void:
@@ -191,9 +233,8 @@ func step(dt: float) -> void:
 					Sfx.play("wall_hit", -10.0)
 		# --- 4) terreno
 		if not dead and not b.ghost:
-			var q := PhysicsRayQueryParameters2D.create(from, to, 1)
-			var hit := space.intersect_ray(q)
-			if hit:
+			var hit := sweep(from, to, b.r)
+			if not hit.is_empty():
 				var n: Vector2 = hit.normal
 				if b.bounces > 0:
 					b.bounces -= 1
@@ -217,8 +258,10 @@ func step(dt: float) -> void:
 					impact_wall(b, to, n, hit.collider)
 		# --- 5) portali
 		if not dead and b.portal_cd <= 0.0:
-			var ex: Vector2 = W.portal_exit(to, 0.0)
-			if ex != Vector2.INF:
+			var pe: Dictionary = W.portal_enter(to)
+			if not pe.is_empty():
+				var ex: Vector2 = pe.pos
+				b.vel = (pe.dir as Vector2) * (b.vel as Vector2).length()
 				to = ex
 				b.wbase = ex
 				b.prev = ex

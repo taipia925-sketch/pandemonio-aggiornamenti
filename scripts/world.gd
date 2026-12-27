@@ -153,17 +153,16 @@ func _body(layer: int, poly: PackedVector2Array, one_way: bool) -> StaticBody2D:
 	add_child(b)
 	return b
 
+## Piattaforma: solida da tutti i lati, per i personaggi e per i colpi (come ogni altra superficie).
 func _plat_body(r: Rect2) -> StaticBody2D:
 	var b := StaticBody2D.new()
-	b.collision_layer = L_PLAT
+	b.collision_layer = L_SOLID
 	b.collision_mask = 0
 	var c := CollisionShape2D.new()
 	var sh := RectangleShape2D.new()
 	sh.size = r.size
 	c.shape = sh
 	c.position = r.size * 0.5
-	c.one_way_collision = true
-	c.one_way_collision_margin = 6.0
 	b.add_child(c)
 	b.position = r.position
 	add_child(b)
@@ -199,7 +198,7 @@ func push_box(b: Object, imp: Vector2, at: Vector2) -> void:
 func _set_body_on(b: Variant, on: bool) -> void:
 	if not is_instance_valid(b):
 		return
-	b.collision_layer = 0 if not on else (L_PLAT if b.get_child(0) is CollisionShape2D else L_SOLID)
+	b.collision_layer = 0 if not on else L_SOLID
 
 # =================================================================== domande dei personaggi e dei colpi
 
@@ -272,15 +271,25 @@ func bullet_grav(pos: Vector2) -> float:
 	return g
 
 ## Portali: restituisce il punto di uscita (o INF).
-func portal_exit(pos: Vector2, rad: float) -> Vector2:
+const PORTAL_R := 30.0      # si entra quando il centro è a meno di così dalla bocca
+const PORTAL_OUT := 58.0    # si esce un po' fuori dalla bocca d'uscita, nella sua direzione
+
+## Si entra in un portale? {} se no, altrimenti {pos, dir, c}: punto e direzione d'uscita.
+## Ogni bocca ha una direzione d'uscita fissa; nei sensi unici si entra solo dalla bocca a.
+func portal_enter(pos: Vector2) -> Dictionary:
 	for f in feats:
 		if f.k != "portal":
 			continue
-		if pos.distance_to(f.a) < 40.0 + rad:
-			return f.b + (pos - f.a)
-		if pos.distance_to(f.b) < 40.0 + rad:
-			return f.a + (pos - f.b)
-	return Vector2.INF
+		if pos.distance_to(f.a) < PORTAL_R:
+			return {"pos": f.b + f.db * PORTAL_OUT, "dir": f.db, "c": f.c, "from": f.a}
+		if not f.get("one", false) and pos.distance_to(f.b) < PORTAL_R:
+			return {"pos": f.a + f.da * PORTAL_OUT, "dir": f.da, "c": f.c, "from": f.b}
+	return {}
+
+## Compatibilità: solo il punto d'uscita.
+func portal_exit(pos: Vector2, _rad: float) -> Vector2:
+	var e := portal_enter(pos)
+	return e.pos if not e.is_empty() else Vector2.INF
 
 ## Un punto solido per i colpi oltre al terreno: presse abbassate, stalattiti.
 func bullet_blocker(pos: Vector2) -> String:
@@ -306,6 +315,7 @@ func damage_block(o: Dictionary, dmg: float, from: Vector2) -> void:
 	if o.has("pos"):
 		if o.hp <= 0.0:
 			o.alive = false
+			o.back_t = 9.0          # il barile ricompare dopo un po'
 			o.body.queue_free()
 			dirty = true; queue_redraw()
 			main.gadgets.explosion(o.pos + Vector2(0, -10), 150.0, 42.0, null, pal.accent, 1.0)
@@ -358,6 +368,23 @@ func step(dt: float, round_live: bool) -> void:
 	_step_rocks(dt)
 	for o in blocks:
 		o.hit = maxf(0.0, o.hit - dt * 6.0)
+	# barili esplosi: ricompaiono quando nessuno ci sta sopra
+	for o in barrels:
+		if not o.alive and o.get("back_t", -1.0) > 0.0:
+			o.back_t -= dt
+			if o.back_t <= 0.0:
+				var busy := false
+				for p in main.players:
+					if p.alive and (o.rect as Rect2).grow(30.0).has_point(p.center()):
+						busy = true
+				if busy:
+					o.back_t = 0.5
+				else:
+					o.alive = true; o.hp = 20.0
+					o.body = _body(L_SOLID, Maps.rect_poly(o.rect), false)
+					o.body.set_meta("barrel", o)
+					o.spawn_t = 1.0
+					dirty = true; queue_redraw()
 	if round_live and world >= 0 and main.end_enabled:
 		if t >= end_t and not end_on:
 			end_on = true
@@ -611,14 +638,24 @@ func _hazards(dt: float) -> void:
 						p.velocity.x = signf(c.x - f.a.x + 0.01) * 700.0
 				"portal":
 					if p.portal_cd <= 0.0:
-						var ex := portal_exit(c, 0.0)
-						if ex != Vector2.INF:
-							G.fx_add.ring(c, 10.0, 70.0, f.c, 0.3, 4.0, 0.9)
-							p.global_position = ex - (c - p.global_position)
+						var pe := portal_enter(c)
+						if not pe.is_empty():
+							G.fx_add.ring(c, 10.0, 70.0, pe.c, 0.3, 4.0, 0.9)
+							p.global_position = pe.pos - (c - p.global_position)
+							# si esce nella direzione della bocca, con una velocità sensata (né ferma né sparata)
+							var spd := clampf(p.velocity.length(), 380.0, 650.0)
+							p.velocity = pe.dir * spd
 							p.reset_physics_interpolation()
-							p.portal_cd = 0.4
+							p.portal_cd = 0.5
+							# protezione: chi passa 3 volte in 2,5 s lascia stare i portali per 2 s
+							var now := t
+							p.portal_log = p.portal_log.filter(func(x): return now - x < 2.5)
+							p.portal_log.append(now)
+							if p.portal_log.size() >= 3:
+								p.portal_cd = 2.0
+								p.portal_log.clear()
 							Sfx.play("portal", -3.0)
-							G.fx_add.ring(ex, 10.0, 70.0, f.c, 0.3, 4.0, 0.9)
+							G.fx_add.ring(pe.pos, 10.0, 70.0, pe.c, 0.3, 4.0, 0.9)
 				"pad":
 					if p.is_on_floor() and absf(feet.x - f.pos.x) < 44.0 and absf(feet.y - f.pos.y) < 14.0 and p.velocity.y >= -10.0:
 						p.velocity.y = -f.power
@@ -881,60 +918,66 @@ func _draw_back() -> void:
 						ci.draw_polyline(PackedVector2Array([Vector2(x, r.position.y - 1), Vector2(x + 7 * d, r.position.y + 3), Vector2(x, r.position.y + 7)]), Color(1.0, 0.7, 0.2, 0.9), 2.5)
 					x += 40.0
 			"crusher":
+				# batticarne piatto: asta e testa a tinta unita; prima di battere lampeggia e mostra dove cade
 				var cr := _crusher_rect(f)
-				var rod: Texture2D = Tex.t("press_rod")
-				var rs := 30.0 / rod.get_width()
-				var rod_h := maxf(10.0, cr.end.y - 40.0 - f.top)
-				Tex.nine(ci, rod, Rect2(f.x - 15, f.top, 30, rod_h), [0, 70, 0, 70], rs)
-				var ph: Texture2D = Tex.t("press_head")
-				var hw: float = cr.size.x + 16.0
-				var hh := hw * ph.get_height() / ph.get_width()
-				var hr := Rect2(f.x - hw / 2, cr.end.y - hh, hw, hh)
-				ci.draw_texture_rect(ph, hr, false)
+				var fc0: Color = FLAT[world if FLAT.has(world) else -1][0]
+				ci.draw_rect(Rect2(f.x - 9, f.top, 18, maxf(0.0, cr.end.y - 26.0 - f.top)), fc0.darkened(0.2))
+				var head := Rect2(f.x - f.w / 2.0, cr.end.y - 30.0, f.w, 30.0)
+				ci.draw_rect(head, Color(0.75, 0.76, 0.8))
+				for k in 5:
+					ci.draw_rect(Rect2(head.position.x + 6 + k * (f.w - 12) / 5.0, head.end.y - 8, (f.w - 12) / 5.0 - 4, 8), Color(0.55, 0.56, 0.6))
 				if f.get("st", "") == "warn":
 					var a := 0.5 + 0.5 * sin(t * 30.0)
-					ci.draw_rect(Rect2(f.x - f.w / 2, cr.end.y, f.w, f.bottom - cr.end.y), Color(1, 0.3, 0.1, 0.18 * a))
-					ci.draw_circle(Vector2(f.x, hr.position.y + hh * 0.55), 7.0, Color(1, 0.3, 0.1, a))
+					ci.draw_rect(Rect2(f.x - f.w / 2, cr.end.y, f.w, f.bottom - cr.end.y), Color(1, 0.25, 0.1, 0.22 * a))
+					ci.draw_rect(head, Color(1, 0.3, 0.1, 0.6 * a))
 			"vent":
+				# fornello/candelina: base piatta; avviso = fiammella che trema, poi colonna di fuoco
 				var p: Vector2 = f.pos
-				var vt: Texture2D = Tex.t("vent")
-				var hot := 0.0 if f.get("st", "") == "idle" else (0.5 + 0.5 * sin(t * 40.0) if f.get("st", "") == "warn" else 1.0)
-				var vw := 70.0
-				var vh := vw * vt.get_height() / vt.get_width()
-				ci.draw_texture_rect(vt, Rect2(p.x - vw / 2, p.y - vh + 4, vw, vh), false, Color(1, 1, 1).lerp(Color(1.8, 1.4, 1.0), hot))
+				var stv: String = f.get("st", "")
+				ci.draw_rect(Rect2(p.x - 26, p.y - 12, 52, 12), Color(0.3, 0.3, 0.33))
+				ci.draw_rect(Rect2(p.x - 18, p.y - 16, 36, 4), Color(0.45, 0.45, 0.5))
+				if stv == "warn":
+					var fl := 10.0 + 6.0 * sin(t * 40.0)
+					ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-8, -16), p + Vector2(8, -16), p + Vector2(0, -16 - fl)]), Color(1.0, 0.75, 0.2))
+					ci.draw_rect(Rect2(p.x - 36, p.y - f.h, 72, f.h - 16), Color(1, 0.5, 0.1, 0.08 + 0.06 * sin(t * 30.0)))
+				elif stv == "fire":
+					var hh: float = f.h - 16.0
+					for k in 3:
+						var wv := 30.0 - k * 9.0 + sin(t * 25.0 + k) * 4.0
+						var cc: Color = [Color(1.0, 0.45, 0.1), Color(1.0, 0.7, 0.2), Color(1.0, 0.95, 0.6)][k]
+						ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-wv, -16), p + Vector2(wv, -16), p + Vector2(wv * 0.5, -16 - hh * (1.0 - k * 0.2)), p + Vector2(-wv * 0.5, -16 - hh * (1.0 - k * 0.2))]), cc)
 			"icicle":
 				if f.get("state", "") in ["hang", "shake"]:
 					var sh2 := Vector2(sin(t * 60.0) * 2.5, 0) if f.get("state", "") == "shake" else Vector2.ZERO
 					var b: Vector2 = f.pos + sh2
-					var it: Texture2D = Tex.t("icicle")
-					var iw := 34.0
-					ci.draw_texture_rect(it, Rect2(b.x - iw / 2, b.y - 6, iw, iw * it.get_height() / it.get_width()), false)
+					ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-16, 0), b + Vector2(16, 0), b + Vector2(0, 52)]), Color(0.9, 0.97, 1.0))
+					ci.draw_colored_polygon(PackedVector2Array([b + Vector2(2, 0), b + Vector2(16, 0), b + Vector2(0, 52)]), Color(0.72, 0.86, 0.95))
 			"pad":
+				# trampolino piatto: molla gialla che si schiaccia quando lancia
 				var p2: Vector2 = f.pos
 				var sq: float = f.squash
-				if world == 2:
-					var mt2: Texture2D = Tex.t("mushroom")
-					var mw := 104.0 + sq * 14.0
-					var mh := mw * mt2.get_height() / mt2.get_width() * (1.0 - sq * 0.35)
-					ci.draw_texture_rect(mt2, Rect2(p2.x - mw / 2, p2.y - mh + 4, mw, mh), false)
-				else:
-					var pt: Texture2D = Tex.t("ice_pad")
-					var pw := 54.0 + sq * 8.0
-					var ph2 := pw * pt.get_height() / pt.get_width() * (1.0 - sq * 0.4)
-					ci.draw_texture_rect(pt, Rect2(p2.x - pw / 2, p2.y - ph2 + 2, pw, ph2), false)
+				var hp2 := 14.0 * (1.0 - sq * 0.5)
+				ci.draw_rect(Rect2(p2.x - 30, p2.y - 6, 60, 6), Color(0.3, 0.3, 0.33))
+				for k in 3:
+					ci.draw_line(Vector2(p2.x - 18 + k * 18, p2.y - 6), Vector2(p2.x - 18 + k * 18, p2.y - 6 - hp2), Color(0.5, 0.5, 0.55), 3.0)
+				ci.draw_rect(Rect2(p2.x - 34, p2.y - 12 - hp2, 68, 8), Color(1.0, 0.85, 0.2))
 			"portal":
-				var ring: Texture2D = Tex.t("portal_metal") if world == 3 else Tex.t("portal_stone")
-				for e in [[f.a, f.c], [f.b, f.c]]:
+				# disegno piatto: anello del colore della coppia, la tacca indica da che parte si esce
+				for e in [[f.a, f.da], [f.b, f.db]]:
 					var pp: Vector2 = e[0]
-					var pc2: Color = e[1]
-					ci.draw_circle(pp, 40.0, Color(0.02, 0.0, 0.05, 0.85))
-					for k in 3:
-						var rr := 38.0 - k * 10.0
-						ci.draw_arc(pp, rr, t * (3.0 + k), t * (3.0 + k) + TAU * 0.7, 24, Color(pc2.r, pc2.g, pc2.b, 0.9 - k * 0.25), 5.0 - k, true)
-					ci.draw_circle(pp, 12.0 + 3.0 * sin(t * 5.0), Color(pc2.r, pc2.g, pc2.b, 0.5))
-					var rw := 118.0
-					var rh := rw * ring.get_height() / ring.get_width()
-					ci.draw_texture_rect(ring, Rect2(pp.x - rw / 2, pp.y - rh * 0.5, rw, rh), false)
+					var pc2: Color = f.c
+					var dr: Vector2 = e[1]
+					var is_exit_only: bool = f.get("one", false) and pp == f.b
+					var is_entry_only: bool = f.get("one", false) and pp == f.a
+					ci.draw_circle(pp, PORTAL_R + 6.0, Color(pc2.r * 0.25, pc2.g * 0.25, pc2.b * 0.25, 0.9))
+					ci.draw_arc(pp, PORTAL_R + 4.0, 0, TAU, 32, pc2, 6.0, true)
+					ci.draw_arc(pp, PORTAL_R - 6.0 + 3.0 * sin(t * 4.0), t * 3.0, t * 3.0 + TAU * 0.6, 20, Color(pc2.r, pc2.g, pc2.b, 0.7), 3.0, true)
+					var tip := pp + dr * (PORTAL_R + 18.0)
+					ci.draw_colored_polygon(PackedVector2Array([tip, pp + dr * (PORTAL_R + 4.0) + dr.orthogonal() * 10.0, pp + dr * (PORTAL_R + 4.0) - dr.orthogonal() * 10.0]), pc2)
+					if is_entry_only:
+						ci.draw_circle(pp, 8.0, Color(0, 0, 0, 0.6))
+					if is_exit_only:
+						ci.draw_circle(pp, 6.0, pc2)
 			"vine":
 				var vt2: Texture2D = Tex.t("vine")
 				var L: float = f.bottom - f.top
@@ -966,10 +1009,9 @@ func _draw_back() -> void:
 					var y3 := r3.end.y - fmod(t * 260.0 + k * 47.0, r3.size.y)
 					var x3 := r3.position.x + r3.size.x * 0.5 + sin(t * 3.0 + k) * 22.0
 					ci.draw_arc(Vector2(x3, y3), 4.0 + (k % 3) * 2.0, 0, TAU, 12, Color(0.7, 0.95, 1.0, 0.7), 1.5, true)
-				var bt: Texture2D = Tex.t("bubble_vent")
-				var bw := minf(90.0, r3.size.x + 20.0)
-				var bh := bw * bt.get_height() / bt.get_width()
-				ci.draw_texture_rect(bt, Rect2(r3.get_center().x - bw / 2, r3.end.y - bh + 6, bw, bh), false)
+				# bocchetta piatta in fondo alla colonna, e la colonna appena visibile
+				ci.draw_rect(r3, Color(1, 1, 1, 0.06))
+				ci.draw_rect(Rect2(r3.get_center().x - 30, r3.end.y - 10, 60, 10), Color(0.85, 0.95, 1.0))
 	# rocce che cadono e avvisi
 	for r4 in rocks:
 		if r4.warn > 0.0:
@@ -992,15 +1034,20 @@ func _hazard_stripes_on(ci: CanvasItem, r: Rect2) -> void:
 		ci.draw_rect(Rect2(x, r.position.y, w, r.size.y), Color(1.0, 0.75, 0.1) if i % 2 == 0 else Color(0.08, 0.06, 0.05))
 		x += w; i += 1
 
+## Barile esplosivo piatto: rosso con la fascia e il simbolo; lampeggia quando viene colpito, appare piano quando torna.
 func _draw_barrel(ci: CanvasItem, o: Dictionary) -> void:
 	var r: Rect2 = o.rect
-	var flash: float = o.hit
-	var tx: Texture2D = Tex.t("spore_pod") if world == 2 else Tex.t("barrel_%d" % _wi())
-	ci.draw_rect(Rect2(r.position + Vector2(5, r.size.y - 8), Vector2(r.size.x, 10)), Color(0, 0, 0, 0.25))
-	var mod := Color(1, 1, 1).lerp(Color(2.5, 2.5, 2.5), flash)
-	if world == 2:
-		mod = mod * Color(1, 1, 1).lerp(Color(1.3, 1.3, 1.3), 0.5 + 0.5 * sin(t * 4.0))
-	Tex.draw_fit(ci, tx, r.grow(6), mod)
+	var a := 1.0
+	if o.get("spawn_t", 0.0) > 0.0:
+		o.spawn_t = maxf(0.0, o.spawn_t - get_physics_process_delta_time())
+		a = 1.0 - o.spawn_t
+	var body := Color(0.86, 0.18, 0.16, a).lerp(Color(1, 1, 1, a), o.hit)
+	ci.draw_rect(Rect2(r.position + Vector2(4, 0), r.size - Vector2(8, 0)), body)
+	ci.draw_rect(Rect2(r.position.x + 4, r.position.y + 6, r.size.x - 8, 6), Color(0.6, 0.1, 0.1, a))
+	ci.draw_rect(Rect2(r.position.x + 4, r.end.y - 12, r.size.x - 8, 6), Color(0.6, 0.1, 0.1, a))
+	var c := r.get_center()
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -11), c + Vector2(11, 8), c + Vector2(-11, 8)]), Color(1, 0.9, 0.3, a))
+	ci.draw_rect(Rect2(c.x - 1.5, c.y - 4, 3, 7), Color(0.2, 0.1, 0.05, a))
 
 # =================================================================== disegno davanti (liquidi, nebbia, tormenta)
 

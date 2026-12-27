@@ -48,6 +48,7 @@ func _ready() -> void:
 		"quick": call_deferred("_quick")
 		"beam": call_deferred("_beam")
 		"mech": call_deferred("_mech")
+		"fisica": call_deferred("_fisica")
 		"balance": call_deferred("_balance")
 		"pace": call_deferred("_pace")
 		"layouts": call_deferred("_layouts")
@@ -357,7 +358,7 @@ func _torture() -> void:
 			main.state = "play"
 	# fine del mondo: nessuno può farsi male per 34 s, poi il mondo deve chiudere il round da solo
 	for w in 5:
-		for idx in [0, 7]:
+		for idx in [0, Maps.N - 1]:
 			var m2: Dictionary = Maps.build(w, idx)
 			for p in main.players:
 				p.apply_cards([])
@@ -435,7 +436,7 @@ func _quick() -> void:
 	for i in 4:
 		main._make_player(i)
 	var idxs := [2, 1, 4, 3, 0]
-	var builds := [["gas", "gomma", "esplosivo"], ["pallettoni", "veleno", "spine"], ["scia_fuoco", "caos", "cercatore"], ["torretta", "granate", "fulmine", "frammenti"]]
+	var builds := [["scia_fuoco", "gomma", "esplosivo"], ["pallettoni", "veleno", "spine"], ["gelo", "elastico", "cercatore"], ["corona", "granate", "fulmine", "frammenti"]]
 	for i in 4:
 		main.players[i].apply_cards(builds[i])
 	for w in 5:
@@ -448,8 +449,8 @@ func _quick() -> void:
 				p.invuln = 0.1 if p.hp > 30.0 else 0.5
 		shot("q_w%d" % w)
 	main.pick_p = main.players[0]
-	main.pick_p.apply_cards(["gas", "granate", "pallettoni"])
-	main.offer = ["esplosivo", "gas", "caos", "corona", "veleno"]
+	main.pick_p.apply_cards(["scia_fuoco", "granate", "pallettoni"])
+	main.offer = ["esplosivo", "scia_fuoco", "elastico", "corona", "veleno"]
 	main.pick_sel = 1
 	main.pick_t = 2.0
 	main.pick_done = -1.0
@@ -484,11 +485,11 @@ func _worlds(montage := false) -> void:
 	for i in 4:
 		main._make_player(i)
 	var sets := [["esplosivo", "gomma"], ["laser", "specchio"], ["fulmine", "pallettoni"], ["buco_nero", "cercatore"],
-		["mitragliatrice", "veleno"], ["granate", "torretta"], ["orbite", "pioggia"], ["supernova", "jetpack"]]
+		["mitragliatrice", "veleno"], ["granate", "corona"], ["orbite", "spine"], ["supernova", "jetpack"]]
 	if montage:
 		# nel video: le abilità che si sommano (copie, Eco, Risonanza)
-		sets = [["esplosivo", "gomma"], ["gas", "pallettoni"], ["torretta", "veleno", "frammenti"], ["corona", "cercatore", "esplosivo"],
-			["scia_fuoco", "caos"], ["specchio", "esplosivo", "gas"], ["granate", "fulmine", "frammenti"], ["mine", "gas", "buco_nero"]]
+		sets = [["esplosivo", "gomma"], ["scia_fuoco", "pallettoni"], ["corona", "veleno", "frammenti"], ["corona", "cercatore", "esplosivo"],
+			["scia_fuoco", "elastico"], ["specchio", "esplosivo", "veleno"], ["granate", "fulmine", "frammenti"], ["mine", "gelo", "buco_nero"]]
 	var k := 0
 	if montage:
 		main.slots.resize(2)
@@ -1063,37 +1064,35 @@ func _mech() -> void:
 		main.bullets.clear(); main.gadgets.clear(); G.dbg.boom = 0
 		var b0: Dictionary = main.bullets.fire(me, Vector2(480, 300), Vector2(-500, 1300), me.S.dmg)
 		b0.life = 6.0
-		await _fly(180)
+		for fr in 180:
+			await _fly(1)
+			if OS.get_environment("BTRACE") != "" and main.bullets.list.size() > 0 and fr % 3 == 0:
+				var bq: Dictionary = main.bullets.list[0]
+				print("  fr %d pos %s vel %s rimb %d boom %d" % [fr, str(bq.pos.round()), str(bq.vel.round()), bq.bounces, G.dbg.boom])
 		ck("concatena: %s -> esplosioni" % ", ".join(cs[0]), G.dbg.boom >= cs[1], "%d (attese almeno %d)" % [G.dbg.boom, cs[1]])
-	# b) Gas + Pallettoni: una nube per pallino
-	ab = _mech_setup(["gas", "pallettoni", "pallettoni"], []); me = ab[0]      # due carte: 5 chicchi larghi
+	# b) Salsa Piccante + Pallettoni: un fuoco per chicco
+	ab = _mech_setup(["scia_fuoco", "pallettoni", "pallettoni"], []); me = ab[0]
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
 	me.global_position = Vector2(640, 300); me.velocity = Vector2.ZERO; me.reset_physics_interpolation()
-	me.aim = Vector2(-1, -0.2).normalized()      # in aria, lontano dalle casse
+	me.aim = Vector2(-1, 0.6).normalized()
 	me._shoot_once(false)
-	await _fly(150)
-	ck("concatena: gas + pallettoni -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())
-	# c) Torretta + Veleno: la torretta spara colpi velenosi
-	ab = _mech_setup(["torretta", "veleno", "mira_fissa"], []); me = ab[0]; en = ab[1]
+	await _fly(90)
+	ck("concatena: salsa piccante + pallettoni -> più fuochi", main.gadgets.flames.size() >= 2, "%d fiamme" % main.gadgets.flames.size())
+	# c) Corona + Veleno: i colpi della corona avvelenano
+	ab = _mech_setup(["corona", "veleno"], []); me = ab[0]; en = ab[1]
 	await _fly(5)
 	main.bullets.clear(); main.gadgets.clear()
+	en.global_position = me.global_position + Vector2(120, 0); en.reset_physics_interpolation()
+	await _fly(3)
 	me.trigger("parry")
 	var got := false
-	for k in 240:
+	for k in 90:
 		await get_tree().physics_frame
-		en.hp = en.max_hp; en.invuln = 0.0
 		if en.poison_t > 0.0:
 			got = true
 			break
-	ck("concatena: torretta + veleno -> la torretta avvelena", got, "veleno %.1f" % en.poison_t)
-	# d) Mine + Gas: la mina lascia la nube
-	ab = _mech_setup(["mine", "gas"], []); me = ab[0]; en = ab[1]
-	await _fly(5)
-	main.bullets.clear(); main.gadgets.clear()
-	main.gadgets.add_mine(me, en.global_position + Vector2(0, 20), false)
-	await _fly(60)
-	ck("concatena: mine + gas -> nube dalla mina", main.gadgets.gases.size() >= 1 and en.hp < en.max_hp, "nubi %d vita %d" % [main.gadgets.gases.size(), int(en.hp)])
+	ck("concatena: corona + veleno -> la corona avvelena", got, "veleno %.1f" % en.poison_t)
 	# e) Specchio + Esplosivo: il colpo rimandato esplode
 	ab = _mech_setup(["specchio", "esplosivo"], []); me = ab[0]; en = ab[1]
 	await _fly(5)
@@ -1110,7 +1109,8 @@ func _mech() -> void:
 	var hom := 0
 	for b2 in main.bullets.list:
 		if b2.homing > 0.0: hom += 1
-	ck("concatena: corona + cercatore -> 8 colpi a ricerca", hom == 8, "%d" % hom)
+	# a terra, il colpo della corona sparato verso il basso tocca subito il pavimento (non lo attraversa più)
+	ck("concatena: corona + cercatore -> colpi a ricerca", hom >= 7, "%d" % hom)
 	# g) Salto bomba + Fulmine: l'esplosione fulmina
 	ab = _mech_setup(["salto_bomba", "fulmine"], []); me = ab[0]; en = ab[1]
 	en.global_position = me.global_position + Vector2(200, 0)
@@ -1119,26 +1119,6 @@ func _mech() -> void:
 	en.hp = en.max_hp
 	me.trigger("jump")
 	ck("concatena: salto bomba + fulmine -> fulmina", main.gadgets.arcs.size() > 0 and en.hp < en.max_hp, "archi %d vita %d" % [main.gadgets.arcs.size(), int(en.hp)])
-	# h) Frammenti + Gas: anche i frammenti lasciano nubi
-	ab = _mech_setup(["frammenti", "gas"], []); me = ab[0]
-	await _fly(5)
-	main.bullets.clear(); main.gadgets.clear()
-	main.bullets.fire(me, Vector2(480, 360), Vector2(-1400, 0), me.S.dmg)
-	await _fly(60)
-	ck("concatena: frammenti + gas -> più nubi", main.gadgets.gases.size() >= 2, "%d nubi" % main.gadgets.gases.size())
-	# i) due Bolle di Gas: nube più grande, non doppia
-	ab = _mech_setup(["gas", "gas"], []); me = ab[0]
-	await _fly(5)
-	main.gadgets.clear()
-	main.gadgets.add_gas(me, Vector2(560, 400), 1.0)
-	main.gadgets.add_gas(me, Vector2(565, 400), 1.0)
-	ck("gas doppio: una nube più grande", main.gadgets.gases.size() == 1 and main.gadgets.gases[0].r > 100.0, "%d nubi r %.0f" % [main.gadgets.gases.size(), main.gadgets.gases[0].r])
-	# 14) nube tossica: fa danno davvero
-	ab = _mech_setup(["gas"], [])
-	await _fly(5)
-	main.gadgets.add_gas(ab[0], ab[1].center(), 1.0)
-	await _fly(100)
-	ck("la nube tossica fa danno", ab[1].hp < ab[1].max_hp - 20.0, "vita %d" % int(ab[1].hp))
 	# 16) fuoco: tante fiamme ma danno limitato (4 ogni 0,25 s)
 	ab = _mech_setup(["scia_fuoco"], [])
 	await _fly(5)
@@ -1244,6 +1224,9 @@ func _phonetest_tick() -> void:
 ## Partita vera tra due CPU dal flusso normale (carte comprese), per il video di prova.
 func _show() -> void:
 	main._stop_demo()
+	if OS.get_environment("SHOW_ALL") != "":
+		await _show_all()
+		return
 	main.mode = "duel"
 	main.slots = [null, null, null, null]
 	main.conf.cpu = 2
@@ -1265,5 +1248,229 @@ func _show() -> void:
 			await _fly(240)
 			break
 	L("FINE SHOW")
+	save_log()
+	get_tree().quit()
+
+
+## Video: 4 CPU, un round su ogni arena, con qualche carta a testa per vedere le abilità.
+func _show_all() -> void:
+	main.mode = "cpu"
+	main.conf.rounds = 999
+	main.end_enabled = false
+	main.slots = []
+	for i in 4:
+		main.slots.append({"dev": -10 - i, "shape": [0, 3, 5, 6][i], "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 4:
+		main._make_player(i)
+	var builds := [["gomma", "esplosivo"], ["pallettoni", "veleno"], ["cercatore", "gelo"], ["mitragliatrice", "scia_fuoco"]]
+	for r in Maps.count():
+		for i in 4:
+			main.players[i].apply_cards(builds[(i + r) % 4] if r >= 2 else [])
+			main.players[i].score = 0
+		main.round_n = r
+		main.round_won = true
+		main.next_round(Maps.build(r / Maps.N, r % Maps.N))
+		var fr := 0
+		while fr < 60 * 20:
+			await get_tree().physics_frame
+			fr += 1
+			if main.state in ["round_end", "cards", "match_end"]:
+				break
+		L("arena %d %s: %.1f s" % [r, main.cur_map.get("name", "?"), fr / 60.0])
+		for k in 120:
+			if main.state != "round_end":
+				break
+			await get_tree().physics_frame
+		main.state = "play"
+	L("FINE SHOW")
+	save_log()
+	get_tree().quit()
+
+
+# =================================================================== fisica e collisioni
+func _wall(r: Rect2, layer := 1) -> StaticBody2D:
+	var wb := StaticBody2D.new()
+	wb.collision_layer = layer
+	var cs := CollisionShape2D.new()
+	var sh := RectangleShape2D.new(); sh.size = r.size
+	cs.shape = sh; cs.position = r.size / 2.0
+	if layer == 4:
+		cs.one_way_collision = true
+	wb.add_child(cs); wb.position = r.position
+	main.add_child(wb)
+	return wb
+
+func _fisica() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	main.round_n = 0
+	main.conf.rounds = 99
+	main.next_round(Maps.training())
+	for p in main.players:
+		p.ai = Idle.new()
+	await _fly(150)
+	main.targets_node.list.clear()
+	var ab := _mech_setup([], [])
+	var a = ab[0]; var b = ab[1]
+	# 1) sparare attaccati a un muro: il colpo non deve passare dall'altra parte
+	var w1 := _wall(Rect2(500, 100, 40, 500))
+	await _fly(2)
+	var leaks := 0
+	for k in 8:
+		ab = _mech_setup([], [])
+		a.global_position = Vector2(500 - 14 - k * 3, 486); a.reset_physics_interpolation()
+		b.global_position = Vector2(700, 486); b.reset_physics_interpolation()
+		await _fly(8)
+		a.aim = Vector2(1, -0.05 * k).normalized()
+		var bl: Dictionary = main.bullets.fire(a, a.muzzle(), a.aim * 1800.0, 20.0)
+		bl.grav = 0.0
+		await _fly(30)
+		if b.hp < b.max_hp:
+			leaks += 1
+	w1.queue_free()
+	w1 = _wall(Rect2(500, 100, 12, 500))
+	await _fly(2)
+	var leaks2 := 0
+	var mz := Vector2.ZERO
+	for k in 8:
+		ab = _mech_setup([], [])
+		a.global_position = Vector2(500 - 14 - k * 2, 486); a.reset_physics_interpolation()
+		b.global_position = Vector2(560, 486); b.reset_physics_interpolation()
+		await _fly(8)
+		a.aim = Vector2(1, -0.05 * k).normalized()
+		mz = a.muzzle()
+		main.bullets.fire(a, a.muzzle(), a.aim * 1800.0, 20.0).grav = 0.0
+		await _fly(30)
+		if b.hp < b.max_hp:
+			leaks2 += 1
+	ck("muro sottile, l'arma sporge oltre: il colpo non passa", leaks2 == 0, "%d su 8 (bocca %s, muro 500-512)" % [leaks2, str(mz.round())])
+	ck("sparare attaccati al muro: il colpo non passa", leaks == 0, "%d colpi su 8 passati attraverso il muro (bocca dell'arma %s, muro da x 500)" % [leaks, str(a.muzzle().round())])
+	w1.queue_free()
+	# 2) colpo velocissimo contro un muro sottile
+	var w2 := _wall(Rect2(740, 100, 14, 500))
+	await _fly(2)
+	ab = _mech_setup([], [])
+	a.global_position = Vector2(500, 486); b.global_position = Vector2(900, 486)
+	a.reset_physics_interpolation(); b.reset_physics_interpolation()
+	await _fly(8)
+	for k in 5:
+		main.bullets.fire(a, a.center() + Vector2(40, 0), Vector2(5000, 0), 10.0).grav = 0.0
+		await _fly(6)
+	await _fly(20)
+	ck("colpo velocissimo contro muro sottile: si ferma", b.hp == b.max_hp, "vita %d" % int(b.hp))
+	w2.queue_free()
+	# 3) ripiano sottile delle arene (come lo costruisce il mondo): il colpo si ferma, come per gli omini
+	var w3: StaticBody2D = main.world._plat_body(Rect2(740, 100, 14, 500))
+	await _fly(2)
+	ab = _mech_setup([], [])
+	a.global_position = Vector2(500, 486); b.global_position = Vector2(900, 486)
+	a.reset_physics_interpolation(); b.reset_physics_interpolation()
+	await _fly(8)
+	for k in 4:
+		main.bullets.fire(a, a.center() + Vector2(40, 0), Vector2(1200 + k * 900, 0), 10.0).grav = 0.0
+		await _fly(8)
+	await _fly(30)
+	ck("ripiano sottile: i colpi si fermano (si vede pieno, è pieno)", b.hp == b.max_hp, "vita %d" % int(b.hp))
+	w3.queue_free()
+	# 4) caduta velocissima su un pavimento sottile
+	var w4 := _wall(Rect2(960, 300, 150, 14))
+	await _fly(2)
+	ab = _mech_setup([], [])
+	var landed := 0
+	for k in 6:
+		a.global_position = Vector2(1035, -60 + k * 20); a.velocity = Vector2(0, 1500 + k * 400); a.reset_physics_interpolation()
+		await _fly(50)
+		if a.global_position.y < 310.0 and a.is_on_floor():
+			landed += 1
+		L("   caduta %d: y %.1f pavimento %s vel %s" % [k, a.global_position.y, str(a.is_on_floor()), str(a.velocity.round())])
+	ck("caduta velocissima su pavimento sottile: si atterra", landed == 6, "%d su 6, ultima y %d" % [landed, a.global_position.y])
+	w4.queue_free()
+	await _fly(2)
+	# 5) portali di tutte le arene: chi ci finisce dentro da ogni direzione non deve restare in un giro
+	var nport := 0
+	for w in 5:
+		for idx in Maps.N:
+			var pm: Dictionary = Maps.build(w, idx)
+			var ports: Array = pm.feats.filter(func(f): return f.k == "portal")
+			if ports.is_empty():
+				continue
+			main.round_n = 0
+			main.next_round(pm)
+			await _fly(100)
+			for p in main.players:
+				p.ai = Idle.new()
+			for f in ports:
+				var mouths := [f.a] if f.get("one", false) else [f.a, f.b]
+				for mo in mouths:
+					for v in [Vector2(0, 600), Vector2(500, 0), Vector2(-500, 0), Vector2(0, -700)]:
+						a.revive_t = 0.0; a.alive = true; a.hp = a.max_hp
+						a.portal_cd = 0.0; a.portal_log.clear()
+						a.global_position = (mo as Vector2) - (v as Vector2).normalized() * 34.0 - (a.center() - a.global_position)
+						a.velocity = v
+						a.reset_physics_interpolation()
+						var tele := 0
+						var last: Vector2 = a.global_position
+						for fr in 240:
+							await get_tree().physics_frame
+							if a.global_position.distance_to(last) > 120.0:
+								tele += 1
+							last = a.global_position
+							if not a.alive:
+								break
+						nport += 1
+						ck("portale %s bocca %s entrando con %s: nessun giro (passaggi %d)" % [pm.name, str((mo as Vector2).round()), str(v), tele], tele <= 2, "posizione finale %s" % str(a.global_position.round()))
+	L("INFO  prove sui portali: %d" % nport)
+	# un colpo dentro un portale esce dall'altra parte nella direzione della bocca
+	var tp: Dictionary = Maps.build(3, 0)
+	main.next_round(tp)
+	await _fly(100)
+	for p in main.players:
+		p.ai = Idle.new()
+	var pf: Dictionary = tp.feats.filter(func(f): return f.k == "portal")[0]
+	var bl2: Dictionary = main.bullets.fire(b, (pf.a as Vector2) + Vector2(60, 0), Vector2(-900, 0), 5.0)
+	bl2.grav = 0.0
+	await _fly(4)
+	ck("colpo nel portale: esce dalla bocca d'arrivo nella sua direzione", bl2.pos.distance_to(pf.b) < 150.0 and signf(bl2.vel.x) == signf(pf.db.x), "pos %s vel %s" % [str(bl2.pos.round()), str(bl2.vel.round())])
+	# 6) fluidità: 4 CPU che combattono, tempo di ogni passo di fisica
+	main.slots = []
+	for i in 4:
+		main.slots.append({"dev": -10 - i, "shape": i * 2, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 4:
+		main._make_player(i)
+	var times: Array = []
+	var worst := {}
+	for r in 6:
+		main.round_n = r
+		main.next_round(Maps.build(r % Maps.WORLDS.size(), (r * 3) % Maps.N))
+		var t_prev := Time.get_ticks_usec()
+		for fr in 60 * 15:
+			await get_tree().physics_frame
+			var now := Time.get_ticks_usec()
+			var ms := (now - t_prev) / 1000.0
+			t_prev = now
+			if main.state == "play":
+				times.append(ms)
+				if ms > worst.get("ms", 0.0):
+					worst = {"ms": ms, "fr": fr, "map": main.world.map_name if "map_name" in main.world else str(r), "bullets": main.bullets.list.size()}
+			if main.state == "round_end" and fr > 60:
+				break
+	times.sort()
+	var n := times.size()
+	var avg := 0.0
+	for x in times: avg += x
+	avg /= maxf(1, n)
+	var over := times.filter(func(x): return x > 16.7).size()
+	L("INFO  passi di gioco misurati %d · medio %.2f ms · 99%% sotto %.2f ms · massimo %.2f ms · sopra 16,7 ms: %d" % [n, avg, times[int(n * 0.99)] if n > 0 else 0.0, times[n - 1] if n > 0 else 0.0, over])
+	L("INFO  passo più lento: %s" % str(worst))
+	L("FINE PROVE FISICA: errori %d" % fails)
+	print("FISICA ", "OK" if fails == 0 else "FALLITO")
 	save_log()
 	get_tree().quit()
