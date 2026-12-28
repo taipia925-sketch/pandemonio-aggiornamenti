@@ -37,6 +37,7 @@ var timer := 0.0
 var winner: Node = null
 var match_winner: Node = null
 var banners: Array = []
+var point_fx: Dictionary = {}   # schermata del punto a fine duello/round (la disegna l'HUD)
 var toasts: Array = []
 var used_maps: Array = []
 var cur_map: Dictionary = {}
@@ -468,12 +469,10 @@ func on_death(victim: Node, from: Node) -> void:
 		var tw := create_tween()
 		tw.tween_interval(0.9 if round_won else 0.5)
 		tw.tween_callback(func():
+			point_fx = {"t0": Time.get_ticks_msec(), "w": winner, "round": round_won, "dur": timer}
 			if winner != null and round_won:
-				banner("%s VINCE IL ROUND" % pname_of(winner), winner.col, 1.6)
 				Sfx.play("round_win", -2.0)
 			elif winner != null:
-				banner("%s VINCE IL DUELLO" % pname_of(winner), winner.col, 1.4,
-					"%d a %d" % [winner.duel_w, _best_other_duels(winner)])
 				Sfx.play("round_win", -6.0, 1.15)
 			else:
 				banner("PAREGGIO!", Color(1, 1, 1), 1.6))
@@ -963,6 +962,7 @@ func next_round(force_map: Dictionary = {}) -> void:
 		G.fx_add.ring(p.center(), 10.0, 90.0, p.col, 0.4, 5.0, 0.9)
 
 func _after_round() -> void:
+	point_fx = {}
 	if winner != null and winner.score >= conf.rounds:
 		match_winner = winner
 		state = "match_end"; state_t = 0.0; menu_i = 0

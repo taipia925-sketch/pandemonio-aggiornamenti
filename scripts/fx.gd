@@ -45,6 +45,14 @@ func muzzle(p: Vector2, dir: Vector2, c: Color) -> void:
 	flash(p, 34.0, Color(c.r, c.g, c.b, 0.7), 0.06)
 	spark(p, dir, 4, c, 500.0, 0.35)
 
+## Schizzo d'impatto: gocce piene del colore del colpo, partono a ventaglio, si allungano con la velocità e
+## cadono. Colore pieno (non luce): si vedono anche sugli sfondi chiari e non abbagliano.
+func splash(p: Vector2, dir: Vector2, n: int, c: Color, speed := 520.0, spread := 0.9) -> void:
+	for i in n:
+		var a := dir.angle() + randf_range(-spread, spread)
+		var v := Vector2.from_angle(a) * speed * randf_range(0.3, 1.0)
+		_add({"k": "drop", "p": p, "v": v, "life": randf_range(0.25, 0.5), "c": c, "s": randf_range(2.2, 4.2), "g": 1300.0, "drag": 2.2})
+
 func dust(p: Vector2, n: int, vx: float) -> void:
 	for i in n:
 		_add({"k": "smoke", "p": p + Vector2(randf_range(-10, 10), 0), "v": Vector2(vx * randf_range(0.4, 1.0) + randf_range(-90, 90), randf_range(-90, -20)),
@@ -149,6 +157,13 @@ func _draw() -> void:
 				var l := 38.0 * (1.0 - k * 0.5)
 				draw_colored_polygon(PackedVector2Array([p + n * 9.0, p + dir * l, p - n * 9.0, p - dir * 4.0]), Color(c.r, c.g, c.b, 0.9 * (1.0 - k)))
 				draw_colored_polygon(PackedVector2Array([p + n * 4.0, p + dir * l * 0.6, p - n * 4.0]), Color(1, 1, 1, 1.0 - k))
+			"drop":
+				var dv: Vector2 = d.v
+				var rr: float = d.s * (1.0 - k * 0.6)
+				var st := dv * 0.018
+				var aa := 1.0 if k < 0.6 else (1.0 - k) / 0.4
+				draw_line(p - st, p, Color(c.r, c.g, c.b, aa), rr * 1.6, true)
+				draw_circle(p, rr, Color(c.r, c.g, c.b, aa))
 			"smoke":
 				draw_circle(p, d.s * (1.0 + k * 1.4), Color(c.r, c.g, c.b, c.a * (1.0 - k)))
 			"shell":

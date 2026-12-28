@@ -15,6 +15,10 @@ var applying := false
 var apk_path := ""        # Android: APK scaricata, pronta da installare
 var fake_android := OS.get_environment("PANDEMONIO_FAKE_ANDROID") != ""   # solo per le prove sul computer
 var http: HTTPRequest
+var downloading := false  # scaricamento in corso: il menu mostra la barra
+var dl_speed := 0.0       # byte al secondo, media mobile
+var _dl_last := 0
+var _dl_t := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -33,6 +37,36 @@ func _ready() -> void:
 	if url == "":
 		url = MANIFEST % REPO
 	http.request(url, ["User-Agent: Pandemonio-updater", "Cache-Control: no-cache"])
+
+## Avanzamento dello scaricamento: x = byte scaricati, y = totale (0 se il server non lo dice).
+func progress() -> Vector2:
+	if http == null or not downloading:
+		return Vector2.ZERO
+	return Vector2(http.get_downloaded_bytes(), maxi(0, http.get_body_size()))
+
+## Secondi che mancano, stimati dalla velocità media (-1 se ancora non si sa).
+func eta() -> float:
+	var p := progress()
+	if p.y <= 0.0 or dl_speed < 1000.0:
+		return -1.0
+	return (p.y - p.x) / dl_speed
+
+func _process(dt: float) -> void:
+	if not downloading or http == null:
+		return
+	_dl_t += dt
+	if _dl_t >= 0.5:
+		var now := http.get_downloaded_bytes()
+		var sp := float(now - _dl_last) / _dl_t
+		dl_speed = sp if dl_speed <= 0.0 else lerpf(dl_speed, sp, 0.3)
+		_dl_last = now
+		_dl_t = 0.0
+
+func _start_dl() -> void:
+	downloading = true
+	dl_speed = 0.0
+	_dl_last = 0
+	_dl_t = 0.0
 
 func _exe() -> String:
 	return OS.get_executable_path()
@@ -75,9 +109,11 @@ func _on_info(result: int, code: int, _h: PackedStringArray, body: PackedByteArr
 	http.request_completed.connect(_on_zip.bind(ver))
 	http.timeout = 600.0
 	http.download_file = zip_path
+	_start_dl()
 	http.request(url, ["User-Agent: Pandemonio-updater"])
 
 func _on_zip(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray, ver: String) -> void:
+	downloading = false
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		status = ""
 		return
@@ -98,9 +134,11 @@ func _get_apk(url: String, ver: String) -> void:
 	http.request_completed.connect(_on_apk.bind(ver))
 	http.timeout = 900.0
 	http.download_file = ProjectSettings.globalize_path(dest + ".part")
+	_start_dl()
 	http.request(url, ["User-Agent: Pandemonio-updater"])
 
 func _on_apk(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray, ver: String) -> void:
+	downloading = false
 	var part := _apk_file(ver) + ".part"
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(part))

@@ -56,6 +56,13 @@ func _on_joy(dev: int, connected: bool) -> void:
 		device_lost.emit(dev)
 
 func _input(e: InputEvent) -> void:
+	# il cursore si vede solo quando si usa il mouse: col joystick sparisce
+	if e is InputEventMouseMotion and (e as InputEventMouseMotion).relative.length() > 2.0:
+		if Input.mouse_mode == Input.MOUSE_MODE_HIDDEN:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.4):
+		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and not OS.has_feature("android"):
+			Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if e is InputEventJoypadButton and e.pressed:
 		if not raw_latch.has(e.device):
 			raw_latch[e.device] = {}

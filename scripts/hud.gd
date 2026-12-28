@@ -208,6 +208,8 @@ func _draw() -> void:
 		"wizard": _wizard(S)
 		"lost": _play(S); _lost(S)
 		"match_end": _match_end(S)
+	if main.state == "round_end" and not main.point_fx.is_empty():
+		_point_screen(S)
 	_banners(S)
 	if trans > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, trans * trans * 0.85))
@@ -227,9 +229,36 @@ func _draw() -> void:
 		if Phones.enabled and main.state in ["title", "menu"]:
 			phone_panel(Rect2(Vector2(S.x - 560, S.y - 280), Vector2(530, 230)), false)
 		if Upd.status != "":
-			var w2: float = G.font_ui.get_string_size(Upd.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 50
-			panel(Rect2(Vector2(S.x / 2 - w2 / 2, S.y - 110), Vector2(w2, 54)), Color(0.2, 0.1, 0.07, 0.92), Color(0.4, 1.0, 0.5, 0.7))
-			txt(Upd.status, Vector2(S.x / 2, S.y - 74), 26, Color(0.6, 1.0, 0.7))
+			update_bar(S)
+
+## Avviso di aggiornamento in basso; mentre scarica, una barra con percentuale, MB e tempo che manca.
+func update_bar(S: Vector2) -> void:
+	var pr: Vector2 = Upd.progress()
+	var dl: bool = Upd.downloading
+	var w2: float = maxf(G.font_ui.get_string_size(Upd.status, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 50, 620.0 if dl else 0.0)
+	var h2 := 96.0 if dl else 54.0
+	var top := S.y - 110.0
+	panel(Rect2(Vector2(S.x / 2 - w2 / 2, top), Vector2(w2, h2)), Color(0.2, 0.1, 0.07, 0.92), Color(0.4, 1.0, 0.5, 0.7))
+	txt(Upd.status, Vector2(S.x / 2, top + 36), 26, Color(0.6, 1.0, 0.7))
+	if not dl:
+		return
+	var bar := Rect2(Vector2(S.x / 2 - w2 / 2 + 24, top + 50), Vector2(w2 - 48, 16))
+	draw_rect(bar.grow(2), Color(0, 0, 0, 0.8))
+	draw_rect(bar, Color(0.12, 0.2, 0.14))
+	var info := "in attesa del server…"
+	if pr.y > 0.0:
+		var k := clampf(pr.x / pr.y, 0.0, 1.0)
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * k, bar.size.y)), Color(0.4, 1.0, 0.5))
+		info = "%d%%  ·  %.1f / %.1f MB" % [int(k * 100.0), pr.x / 1048576.0, pr.y / 1048576.0]
+		var e: float = Upd.eta()
+		if e >= 0.0:
+			info += "  ·  mancano circa %s" % (("%d s" % int(ceil(e))) if e < 90.0 else ("%d min" % int(ceil(e / 60.0))))
+	elif pr.x > 0.0:
+		# il server non dice il totale: barra che scorre e MB scaricati
+		var t := fmod(Time.get_ticks_msec() / 1000.0 * 0.6, 1.0)
+		draw_rect(Rect2(bar.position + Vector2(bar.size.x * t * 0.75, 0), Vector2(bar.size.x * 0.25, bar.size.y)), Color(0.4, 1.0, 0.5))
+		info = "%.1f MB scaricati" % (pr.x / 1048576.0)
+	txt(info, Vector2(S.x / 2, top + 88), 18, Color(0.85, 1.0, 0.9, 0.9))
 
 func _banners(S: Vector2) -> void:
 	var y := S.y * 0.36
@@ -661,6 +690,13 @@ func _cards(S: Vector2) -> void:
 	var ch := 500.0
 	var gap := 34.0
 	var total := n * cw + (n - 1) * gap
+	# il personaggio che sceglie, gigante, dietro le carte: entra dal basso e ondeggia piano
+	var gin := clampf(main.pick_t / 0.4, 0.0, 1.0)
+	var gy := S.y * 0.58 + (1.0 - (1.0 - pow(1.0 - gin, 3.0))) * 400.0 + sin(t * 1.6) * 8.0
+	draw_circle(Vector2(S.x / 2, gy), 520.0, Color(p.col.r, p.col.g, p.col.b, 0.16 * gin))
+	Robot.portrait(self, Vector2(S.x / 2, gy), 980.0, p.shape, p.col, "angry", 0.6 * gin)
+	draw_set_transform(Vector2.ZERO)
+	var mid := (n - 1) * 0.5
 	for i in n:
 		var appear := clampf((main.pick_t - i * 0.07) / 0.3, 0.0, 1.0)
 		var e := 1.0 - pow(1.0 - appear, 3.0)
@@ -675,10 +711,16 @@ func _cards(S: Vector2) -> void:
 			else:
 				a *= 1.0 - k
 				y0 += k * 120.0
-		var r := Rect2(Vector2(x0, y0), Vector2(cw, ch))
+		# ventaglio: le carte ai lati sono ruotate e un po' più in basso; quella scelta si raddrizza
+		var off := i - mid
+		var ang := 0.0 if sel else off * 0.06
+		y0 += absf(off) * absf(off) * 14.0
+		var r := Rect2(Vector2(-cw / 2, -ch / 2), Vector2(cw, ch))
 		if sel and main.pick_done < 0.0:
 			r = r.grow(6)
+		draw_set_transform(Vector2(x0 + cw / 2, y0 + ch / 2), ang)
 		card(r, main.offer[i], sel, a, false, p.cards)
+		draw_set_transform(Vector2.ZERO)
 	# carte già prese e combo vicine
 	var owned: Array = p.cards
 	if owned.size() > 0:
@@ -784,6 +826,132 @@ func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 	if n > shown.size():
 		txt("+%d" % (n - shown.size()), Vector2(r.end.x - 8, y + 22), 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
 
+## Schermata del punto: lo schermo si scurisce, al centro chi ha vinto (nel suo colore) e sotto i rombi di tutti;
+## il rombo appena conquistato arriva grande e si incastra. Al meglio di 3 duelli: i duelli; a round vinto: i punti.
+func _point_screen(S: Vector2) -> void:
+	var pf: Dictionary = main.point_fx
+	var age := (Time.get_ticks_msec() - int(pf.t0)) / 1000.0
+	var w: Node = pf.w
+	if w == null or not is_instance_valid(w):
+		return
+	var fade_in := clampf(age / 0.18, 0.0, 1.0)
+	var rnd: bool = pf.round
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.02, 0.02, 0.04, 0.62 * fade_in))
+	var cy := S.y * 0.40
+	# fascia inclinata nel colore di chi vince: entra da sinistra e attraversa lo schermo
+	var sl := clampf(age / 0.25, 0.0, 1.0)
+	var bx := lerpf(-S.x, 0.0, 1.0 - pow(1.0 - sl, 3.0))
+	var bh := 150.0
+	var band := PackedVector2Array([Vector2(bx, cy - bh * 0.55 + 40), Vector2(bx + S.x + 80, cy - bh * 0.55 - 40),
+		Vector2(bx + S.x + 80, cy + bh * 0.45 - 40), Vector2(bx, cy + bh * 0.45 + 40)])
+	draw_colored_polygon(band, Color(w.col.r * 0.16 + 0.02, w.col.g * 0.16 + 0.02, w.col.b * 0.16 + 0.03, 0.92))
+	var edge := PackedVector2Array([band[0], band[1]])
+	draw_polyline(edge, Color(w.col.r, w.col.g, w.col.b, 0.9), 4.0, true)
+	draw_polyline(PackedVector2Array([band[3], band[2]]), Color(w.col.r, w.col.g, w.col.b, 0.9), 4.0, true)
+	# nome e cosa ha vinto
+	var pop := 1.0 + maxf(0.0, 0.2 - age) * 1.5
+	var title_s := int(84 * pop)
+	txt(main.pname_of(w), Vector2(S.x / 2, cy), title_s, Color(w.col.r, w.col.g, w.col.b, fade_in), HORIZONTAL_ALIGNMENT_CENTER, true, 10)
+	txt("VINCE IL ROUND" if rnd else "VINCE IL DUELLO", Vector2(S.x / 2, cy + 56), 34, Color(1, 1, 1, 0.85 * fade_in), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
+	# rombi: una riga per giocatore (chi ha vinto per primo e più grande)
+	var ps: Array = main.players.duplicate()
+	ps.erase(w)
+	ps.push_front(w)
+	var y := cy + 130.0
+	for p in ps:
+		var big: bool = p == w
+		var need: int = int(main.conf.rounds) if rnd else int(main.conf.get("duels", 1))
+		var have: int = int(p.score) if rnd else int(p.duel_w)
+		if need > 9:
+			txt("%s  %d / %d" % [main.pname_of(p), have, need], Vector2(S.x / 2, y + 14), 34 if big else 24, p.col, HORIZONTAL_ALIGNMENT_CENTER, true, 6)
+			y += 58.0 if big else 42.0
+			continue
+		var r := 30.0 if big else 15.0
+		var gap := r * 2.0 + (16.0 if big else 10.0)
+		var x0 := S.x / 2 - (need - 1) * gap / 2.0
+		for j in need:
+			var c := Vector2(x0 + j * gap, y + r)
+			var dia := func(rad: float) -> PackedVector2Array:
+				return PackedVector2Array([c + Vector2(0, -rad), c + Vector2(rad, 0), c + Vector2(0, rad), c + Vector2(-rad, 0)])
+			var fresh: bool = big and j == have - 1
+			draw_colored_polygon(dia.call(r + 3.0), Color(0, 0, 0, 0.7 * fade_in))
+			if j < have and not fresh:
+				draw_colored_polygon(dia.call(r), Color(p.col.r, p.col.g, p.col.b, fade_in))
+				draw_colored_polygon(dia.call(r * 0.45), Color(1, 1, 1, 0.35 * fade_in))
+			else:
+				var o: PackedVector2Array = dia.call(r)
+				o.append(o[0])
+				draw_polyline(o, Color(p.col.r, p.col.g, p.col.b, 0.5 * fade_in), 3.0 if big else 2.0, true)
+			if fresh:
+				# il rombo nuovo arriva da grande e si incastra, poi un lampo
+				var k := clampf((age - 0.25) / 0.3, 0.0, 1.0)
+				if age > 0.25:
+					var e := 1.0 - pow(1.0 - k, 3.0)
+					var rr := lerpf(r * 3.2, r, e)
+					draw_colored_polygon(dia.call(rr), Color(p.col.r, p.col.g, p.col.b, minf(1.0, k * 2.0)))
+					if k >= 1.0:
+						draw_colored_polygon(dia.call(r * 0.45), Color(1, 1, 1, 0.35))
+						var fl := clampf(1.0 - (age - 0.55) / 0.35, 0.0, 1.0)
+						if fl > 0.0:
+							var ring: PackedVector2Array = dia.call(r + (1.0 - fl) * 30.0)
+							ring.append(ring[0])
+							draw_polyline(ring, Color(1, 1, 1, fl), 4.0, true)
+		y += r * 2.0 + (26.0 if big else 14.0)
+
+## Riquadro compatto in partita: ritratto piccolo, nome, punti (rombi) e duelli, ultime carte come icone.
+func _score_pill(p: Node, r: Rect2, right: bool) -> void:
+	var c: Color = p.col
+	panel(r, Color(0.05, 0.05, 0.07, 0.6), Color(c.r, c.g, c.b, 0.55), 12)
+	var dead: bool = p.hp <= 0.0
+	var pr := Rect2(Vector2(r.end.x - r.size.y + 4 if right else r.position.x + 4, r.position.y + 4), Vector2(r.size.y - 8, r.size.y - 8))
+	draw_rect(pr, Color(c.r * 0.3, c.g * 0.3, c.b * 0.3, 0.9))
+	Robot.portrait(self, pr.get_center() + Vector2(0, 3), pr.size.x * 0.8, p.shape, c, "dead" if dead else ("hurt" if p.hurt_t > 0.0 else ""), 0.4 if dead else 1.0, fmod(t + p.idx, 3.3) < 0.12)
+	var inner_l := r.position.x + (12.0 if right else r.size.y + 6.0)
+	var inner_r := r.end.x - (r.size.y + 6.0 if right else 12.0)
+	var al := HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
+	txt(main.pname_of(p), Vector2(inner_r if right else inner_l, r.position.y + 21), 17, c, al, true, 4)
+	# punti: rombi pieni nel colore del giocatore
+	var need: int = main.conf.rounds
+	if need > 8:
+		txt("%d / %d" % [p.score, need], Vector2(inner_l if right else inner_r, r.position.y + 21), 17, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_LEFT if right else HORIZONTAL_ALIGNMENT_RIGHT)
+		need = 0
+	for j in need:
+		var off := j * 16.0 + 6.0
+		var cc := Vector2(inner_l + off, r.position.y + 15) if right else Vector2(inner_r - off, r.position.y + 15)
+		var pts := PackedVector2Array([cc + Vector2(0, -6), cc + Vector2(6, 0), cc + Vector2(0, 6), cc + Vector2(-6, 0)])
+		if j < p.score:
+			draw_colored_polygon(pts, c)
+		else:
+			pts.append(pts[0])
+			draw_polyline(pts, Color(c.r, c.g, c.b, 0.45), 1.5, true)
+	# duelli vinti nel round in corso: pallini piccoli
+	var dn: int = int(main.conf.get("duels", 1))
+	var y2 := r.position.y + 37.0
+	var x2 := inner_l if not right else inner_r
+	var dir := 1.0 if not right else -1.0
+	if dn >= 2:
+		for j in dn:
+			var cd := Vector2(x2 + dir * (5.0 + j * 13.0), y2)
+			if j < p.duel_w:
+				draw_circle(cd, 4.5, c.lightened(0.4))
+			else:
+				draw_arc(cd, 4.0, 0, TAU, 12, Color(1, 1, 1, 0.4), 1.5, true)
+		x2 += dir * (dn * 13.0 + 10.0)
+	# ultime carte prese, piccole
+	var grp := group_cards(p.cards)
+	var cs := 18.0
+	var room := int((inner_r - inner_l - absf(x2 - (inner_l if not right else inner_r))) / (cs + 3.0))
+	var shown := grp.slice(maxi(0, grp.size() - room))
+	for g in shown:
+		var rr := Rect2(Vector2(x2 if not right else x2 - cs, y2 - cs / 2), Vector2(cs, cs))
+		var tx: Texture2D = Tex.card(g[0])
+		if tx != null:
+			draw_texture_rect(tx, rr, false)
+		else:
+			draw_rect(rr, Color(0.3, 0.3, 0.3))
+		draw_rect(rr, Color(0, 0, 0, 0.7), false, 1.5)
+		x2 += dir * (cs + 3.0)
+
 ## Le carte raggruppate: [[id, quante], ...] nell'ordine in cui sono state prese (l'ultima presa conta).
 static func group_cards(ids: Array) -> Array:
 	var order := []
@@ -813,38 +981,33 @@ func _play(S: Vector2) -> void:
 		return
 	var ps: Array = main.players
 	var n := ps.size()
-	var bw := 300.0
-	var gap := 14.0
-	var mid := 170.0
+	# in partita l'interfaccia sta negli angoli e non copre l'arena: la vita è solo sopra i personaggi.
+	# P1 e P3 a sinistra, P2 e P4 a destra (uno sotto l'altro), ognuno nel suo colore.
+	var pw := 300.0
+	var pill_h := 50.0
 	for i in n:
 		var p = ps[i]
-		var half := (n + 1) / 2
-		var left := i < half
-		var x: float
-		if left:
-			# a sinistra in ordine di lettura: P1 più esterno, poi P2 vicino al centro
-			x = S.x / 2 - mid / 2 - (half - i) * (bw + gap) + gap
-		else:
-			x = S.x / 2 + mid / 2 + (i - (n + 1) / 2) * (bw + gap)
-		_score_box(p, Rect2(Vector2(x, 14), Vector2(bw, 104)))
-	# centro: round e tempo prima della fine del mondo
+		var right := i % 2 == 1
+		var row := i / 2
+		var x := S.x - 16.0 - pw if right else 16.0
+		_score_pill(p, Rect2(Vector2(x, 12.0 + row * (pill_h + 8.0)), Vector2(pw, pill_h)), right)
+	# centro: round e, se attiva, il tempo prima della fine del mondo
 	var W: Node = main.world
-	var cr := Rect2(Vector2(S.x / 2 - mid / 2, 14), Vector2(mid, 104))
-	panel(cr, Color(0.2, 0.1, 0.07, 0.82), Color(1, 1, 1, 0.1), 12)
 	var duels_on: bool = int(main.conf.get("duels", 1)) >= 2
-	txt("ROUND %d" % maxi(1, main.round_n), Vector2(cr.get_center().x, cr.position.y + (30 if duels_on else 34)), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var info := "ROUND %d" % maxi(1, main.round_n)
 	if duels_on:
-		txt("duello %d" % main.duel_n, Vector2(cr.get_center().x, cr.position.y + 52), 16, Color(1, 1, 1, 0.55), HORIZONTAL_ALIGNMENT_CENTER)
+		info += " · duello %d" % main.duel_n
+	var cw := 260.0
+	var cr := Rect2(Vector2(S.x / 2 - cw / 2, 12), Vector2(cw, 40))
+	panel(cr, Color(0.05, 0.05, 0.07, 0.55), Color(1, 1, 1, 0.08), 12)
+	txt(info, Vector2(cr.get_center().x, cr.position.y + 27), 18, Color(1, 1, 1, 0.7), HORIZONTAL_ALIGNMENT_CENTER, true)
 	if main.end_enabled:
 		var left_t: float = W.end_t - W.t
 		if W.end_on:
 			var a := 0.6 + 0.4 * sin(t * 10.0)
-			txt("FINE DEL MONDO", Vector2(cr.get_center().x, cr.position.y + (84 if duels_on else 74)), 20, Color(1, 0.35, 0.3, a), HORIZONTAL_ALIGNMENT_CENTER, true)
-		else:
-			var c := Color(1, 1, 1) if left_t > 10.0 else Color(1, 0.55, 0.3)
-			txt("%d" % ceili(maxf(0.0, left_t)), Vector2(cr.get_center().x, cr.position.y + (94 if duels_on else 84)), 36 if duels_on else 46, c, HORIZONTAL_ALIGNMENT_CENTER, true)
-	else:
-		txt("A %d" % main.conf.rounds, Vector2(cr.get_center().x, cr.position.y + (92 if duels_on else 80)), 30 if duels_on else 36, Color(1, 0.85, 0.45, 0.85), HORIZONTAL_ALIGNMENT_CENTER, true)
+			txt("FINE DEL MONDO", Vector2(cr.get_center().x, cr.end.y + 26), 20, Color(1, 0.35, 0.3, a), HORIZONTAL_ALIGNMENT_CENTER, true, 5)
+		elif left_t <= 10.0:
+			txt("%d" % ceili(maxf(0.0, left_t)), Vector2(cr.get_center().x, cr.end.y + 34), 34, Color(1, 0.55, 0.3), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
 	# suggerimenti per i primi secondi del primo round
 	if main.round_n <= 1 and main.play_time < 8.0 and main.state == "play":
 		var a2 := clampf((8.0 - main.play_time) / 2.0, 0.0, 1.0)

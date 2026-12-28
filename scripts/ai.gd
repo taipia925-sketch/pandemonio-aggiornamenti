@@ -3,9 +3,9 @@ extends RefCounted
 ## mirare in anticipo (compensando la caduta del colpo), sparare, ricaricare, parare e schivare.
 
 const LEVELS := {
-	0: {"name": "Facile", "react": 0.34, "err": 0.2, "gap": 0.45, "parry": 0.12, "dodge": 0.05, "lead": 0.45, "turn": 6.0, "hop": 0.001},
-	1: {"name": "Normale", "react": 0.2, "err": 0.09, "gap": 0.18, "parry": 0.42, "dodge": 0.22, "lead": 0.8, "turn": 11.0, "hop": 0.0012},
-	2: {"name": "Difficile", "react": 0.1, "err": 0.035, "gap": 0.22, "parry": 0.78, "dodge": 0.45, "lead": 1.0, "turn": 20.0, "hop": 0.0015},
+	0: {"name": "Facile", "react": 0.34, "err": 0.2, "gap": 0.45, "parry": 0.12, "dodge": 0.05, "lead": 0.45, "turn": 6.0, "hop": 0.004, "sw": [0.7, 1.5], "sa": 300.0},
+	1: {"name": "Normale", "react": 0.2, "err": 0.09, "gap": 0.18, "parry": 0.42, "dodge": 0.22, "lead": 0.8, "turn": 11.0, "hop": 0.002, "sw": [1.0, 2.2], "sa": 220.0},
+	2: {"name": "Difficile", "react": 0.1, "err": 0.035, "gap": 0.22, "parry": 0.78, "dodge": 0.45, "lead": 1.0, "turn": 20.0, "hop": 0.002, "sw": [1.2, 2.6], "sa": 180.0},
 }
 
 var level := 1
@@ -100,8 +100,10 @@ func think(p: Node, dt: float) -> Dictionary:
 	strafe_t -= dt
 	var strafe_new := false
 	if strafe_t <= 0.0:
-		strafe_t = randf_range(1.6, 3.2)       # si riposiziona con calma, non a scatti continui
-		strafe = randf_range(-1.0, 1.0) * 130.0
+		# si riposiziona spesso (come un giocatore vero, mai piantato), la Facile più di tutte: sbaglia la mira ma si muove
+		strafe_t = randf_range(L.sw[0], L.sw[1])
+		var sg := 1.0 if randf() < 0.5 else -1.0
+		strafe = sg * randf_range(0.45, 1.0) * L.sa
 		strafe_new = true
 	# --- dove andare
 	var danger: bool = W.danger_at(me + Vector2(0, 40)) or (W.end_on and W.world in [0, 4] and me.y > W.safe_point().y + 160)
@@ -162,6 +164,9 @@ func think(p: Node, dt: float) -> Dictionary:
 	if moving_dir != 0.0:
 		if absf(dx) < 20.0 or signf(dx) != moving_dir:
 			moving_dir = 0.0 if absf(dx) < 90.0 else signf(dx)
+			# arrivata: poco dopo sceglie un nuovo punto (un giocatore vero non resta piantato a sparare)
+			if moving_dir == 0.0:
+				strafe_t = minf(strafe_t, randf_range(0.2, 0.5))
 	elif absf(dx) > 90.0:
 		moving_dir = signf(dx)
 	mv.x = moving_dir

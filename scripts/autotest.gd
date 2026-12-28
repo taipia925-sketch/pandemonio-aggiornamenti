@@ -285,7 +285,8 @@ func _torture() -> void:
 	var tn := clampi(int(OS.get_environment("TORTURE_N")) if OS.get_environment("TORTURE_N") != "" else 4, 2, 4)
 	L("giocatori: %d" % tn)
 	for i in tn:
-		main.slots.append({"dev": -10 - i, "shape": randi() % 8, "color": i, "cpu": true, "lvl": 2})
+		main.slots.append({"dev": -10 - i, "shape": randi() % 8, "color": i, "cpu": true,
+			"lvl": int(OS.get_environment("TORTURE_LVL")) if OS.get_environment("TORTURE_LVL") != "" else 2})
 	main._clear_players()
 	for i in tn:
 		main._make_player(i)
@@ -298,6 +299,10 @@ func _torture() -> void:
 	var report := []
 	var min_fps_sim := 999.0
 	var max_frame_ms := 0.0
+	var mob_d := 0.0          # mobilità delle CPU: strada fatta e fotogrammi passati ferme (vive, in gioco)
+	var mob_f := 0
+	var mob_still := 0
+	var mob_prev := {}
 	for w in 5:
 		for idx in Maps.N:
 			var m: Dictionary = Maps.build(w, idx)
@@ -356,6 +361,14 @@ func _torture() -> void:
 						long_still += 1
 					if pos.x < -200 or pos.x > 1800 or pos.y < -600 or pos.y > 1300:
 						oob += 1
+					if main.state == "play" and mob_prev.has(key):
+						var dd: float = pos.distance_to(mob_prev[key])
+						if dd < 60.0:
+							mob_d += dd
+							mob_f += 1
+							if dd < 0.5:
+								mob_still += 1
+					mob_prev[key] = pos
 				if main.state == "round_end" or main.state == "cards" or main.state == "match_end":
 					break
 			var dt_ms := (Time.get_ticks_usec() - t_start) / 1000.0
@@ -368,6 +381,7 @@ func _torture() -> void:
 			L(line)
 			report.append(line)
 			main.state = "play"
+	L("MOBILITA CPU (livello %s): %.0f px/s di media, ferme il %.1f%% del tempo" % [OS.get_environment("TORTURE_LVL"), mob_d / maxf(1.0, mob_f / 60.0), 100.0 * mob_still / maxf(1.0, mob_f)])
 	# fine del mondo: nessuno può farsi male per 34 s, poi il mondo deve chiudere il round da solo
 	for w in 5:
 		for idx in [0, Maps.N - 1]:
@@ -898,6 +912,17 @@ func _ind() -> void:
 	await get_tree().physics_frame
 	ck("ricarica: dura quanto il tempo vero (%.2f s)" % tot, absf(fr / 60.0 - tot) < 0.05, "%d fotogrammi" % fr)
 	ck("ricarica: alla fine il caricatore è pieno e il lampo parte", a.ammo == int(a.S.mag) and a.ind_full_t > 0.0, "colpi %d lampo %.2f" % [a.ammo, a.ind_full_t])
+	if OS.get_environment("IND_SHOTS") != "":
+		# colpi in volo nell'aria libera: uno per giocatore, a velocità diverse, più uno a pallonetto
+		for i in 4:
+			var src: Node = P[i]
+			var spd: float = [850.0, 1100.0, 1400.0, 650.0][i]
+			var v := Vector2(1, -0.05 * i).normalized() * spd
+			main.bullets.fire(src, Vector2(150 + i * 40, 150 + i * 55), v, 10.0)
+		await _fly(16)
+		shot("colpi_1")
+		await _fly(10)
+		shot("colpi_2")
 	if OS.get_environment("IND_DEMO") != "":
 		# dimostrazione per il video: ognuno spara a raffiche, ricarica coi tempi veri e para ogni tanto
 		var empty_t := [0.0, 0.0, 0.0, 0.0]
@@ -932,7 +957,10 @@ func _layouts() -> void:
 		main._make_player(i)
 	var only := int(OS.get_environment("LAYOUT_SECS")) if OS.get_environment("LAYOUT_SECS") != "" else 4
 	var from_li := int(OS.get_environment("LAYOUT_FROM")) if OS.get_environment("LAYOUT_FROM") != "" else 0
-	for li in range(from_li, Maps.count()):
+	var lst: Array = range(from_li, Maps.count())
+	if OS.get_environment("LAYOUT_LIST") != "":
+		lst = Array(OS.get_environment("LAYOUT_LIST").split(",")).map(func(x): return int(x))
+	for li: int in lst:
 		var w := li / Maps.N
 		var idx := li % Maps.N
 		var m: Dictionary = Maps.build(w, idx)
@@ -948,8 +976,7 @@ func _layouts() -> void:
 			if OS.get_environment("LAYOUT_TRACE") != "" and fr % 30 == 0:
 				print("  fr ", fr, " ms ", Time.get_ticks_msec(), " ", main.state, " ", main.players.map(func(q): return q.global_position.round()), " casse ", main.world.boxes.map(func(bx): return [bx.global_position.round(), snappedf(bx.rotation, 0.01), bx.freeze]))
 			for p in main.players:
-				p.invuln = 0.2
-				p.hp = maxf(p.hp, 50.0)
+				p.hp = p.max_hp
 			if main.state == "round_end":
 				break
 		L("schema %2d %-14s mondo %d · spawn %s" % [li, m.arch, w, str(m.spawns)])
@@ -1549,7 +1576,10 @@ func _show_all() -> void:
 	for i in 4:
 		main._make_player(i)
 	var builds := [["gomma", "esplosivo"], ["lievito", "gelo", "doppia_fetta"], ["molle", "salto_bomba", "chiodi"], ["cecchino", "testa", "cuore", "corazza"]]
-	for r in Maps.count():
+	var show_lst: Array = range(Maps.count())
+	if OS.get_environment("SHOW_LIST") != "":
+		show_lst = Array(OS.get_environment("SHOW_LIST").split(",")).map(func(x): return int(x))
+	for r: int in show_lst:
 		for i in 4:
 			main.players[i].apply_cards(builds[(i + r) % 4] if r >= 1 else [])
 			main.players[i].score = 0

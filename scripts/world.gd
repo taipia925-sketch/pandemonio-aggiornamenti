@@ -12,6 +12,8 @@ var main: Node
 var data: Dictionary = {}
 var world := -1
 var pal: Dictionary = {}
+var intro_age := 99.0     # entrata dell'arena: i pezzi arrivano in volo a inizio round (solo disegno)
+const INTRO := 0.95
 var pieces: Array = []     # pezzi solidi {body, poly, rect, kind, alive, fall, ...}
 var plats: Array = []      # {body, rect, kind:"plat"/"mover"/"crumble", ...}
 var blocks: Array = []     # {body, rect, hp, max, alive}
@@ -38,6 +40,8 @@ var rng := RandomNumberGenerator.new()
 var back: Node2D            # elementi animati dietro ai personaggi
 var front: Node2D           # acqua, lava, nebbia, tormenta davanti
 var dirty := true
+var shadow_grp: CanvasGroup
+var shadows: Node2D
 
 const PALS := {
 	-1: {"fill": Color(0.30, 0.30, 0.34), "top": Color(0.62, 0.62, 0.68), "dark": Color(0.08, 0.08, 0.1), "plat": Color(0.36, 0.36, 0.42), "accent": Color(1, 0.85, 0.3)},
@@ -51,6 +55,14 @@ const PALS := {
 func _ready() -> void:
 	z_index = -5
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	# ombre lunghe proiettate dal terreno sul fondale (dietro a tutto il resto del mondo):
+	# un CanvasGroup così dove due ombre si sovrappongono non diventano più scure
+	shadow_grp = CanvasGroup.new()
+	shadow_grp.show_behind_parent = true
+	add_child(shadow_grp)
+	shadows = Node2D.new()
+	shadow_grp.add_child(shadows)
+	shadows.draw.connect(_draw_shadows)
 	back = Node2D.new()
 	back.z_index = 1
 	add_child(back)
@@ -140,7 +152,19 @@ func build(m: Dictionary) -> void:
 		gas_c = cands[rng.randi() % cands.size()]
 		gas_c.x = lerpf(gas_c.x, 800.0, 0.5)
 	dirty = true
+	intro_age = 0.0
 	queue_redraw()
+
+## Spostamento del pezzo n durante l'entrata: parte fuori schermo (il terreno da sotto, le piattaforme
+## da sopra, a scatti sfalsati) e si ferma con un piccolo rimbalzo. Zero a entrata finita.
+func _intro_off(n: int, from_top: bool) -> Vector2:
+	if intro_age >= INTRO:
+		return Vector2.ZERO
+	var delay := fmod(n * 0.137, 1.0) * 0.38
+	var k := clampf((intro_age - delay) / 0.5, 0.0, 1.0)
+	var c1 := 1.4
+	var e := 1.0 + (c1 + 1.0) * pow(k - 1.0, 3.0) + c1 * pow(k - 1.0, 2.0)    # uscita con rimbalzo
+	return Vector2(0, (-700.0 if from_top else 700.0) * (1.0 - e))
 
 func _body(layer: int, poly: PackedVector2Array, one_way: bool) -> StaticBody2D:
 	var b := StaticBody2D.new()
@@ -414,7 +438,14 @@ func step(dt: float, round_live: bool) -> void:
 	for pl in plats:
 		if pl.fall >= 0.0:
 			pl.fall += dt
+	if intro_age < INTRO:
+		intro_age += dt
+		dirty = true
+		if intro_age >= INTRO:
+			Sfx.play("land", -6.0, 0.7)
+	shadow_grp.visible = intro_age >= INTRO
 	back.queue_redraw()
+	shadows.queue_redraw()
 	front.queue_redraw()
 	if dirty:
 		queue_redraw()
@@ -809,16 +840,28 @@ func danger_at(p: Vector2) -> bool:
 func _draw() -> void:
 	if data.is_empty():
 		return
-	_draw_chains()
+	if intro_age >= INTRO:
+		_draw_chains()
+	var n := 0
+	# (le texture del terreno azzerano draw_set_transform: durante l'entrata si spostano direttamente i pezzi)
 	for o in pieces:
+		n += 1
 		if o.fall < 0.0:
-			_draw_piece(o.poly, o.rect, o.kind)
+			var off := _intro_off(n, false)
+			if off == Vector2.ZERO:
+				_draw_piece(o.poly, o.rect, o.kind)
+			else:
+				var pp := PackedVector2Array()
+				for q in o.poly: pp.append(q + off)
+				_draw_piece(pp, Rect2(o.rect.position + off, o.rect.size), o.kind)
 	for o in blocks:
+		n += 1
 		if o.alive:
-			_draw_block(o.rect, o.hp / o.max)
+			_draw_block(Rect2(o.rect.position + _intro_off(n, true), o.rect.size), o.hp / o.max)
 	for o in plats:
+		n += 1
 		if o.kind == "plat" and o.fall < 0.0:
-			_draw_plat(o.rect, 1.0)
+			_draw_plat(Rect2(o.rect.position + _intro_off(n, true), o.rect.size), 1.0)
 
 func _grad_poly(poly: PackedVector2Array, top_c: Color, bot_c: Color, y0: float, y1: float) -> void:
 	var cols := PackedColorArray()
@@ -1030,6 +1073,63 @@ func _draw_block(r: Rect2, life := 1.0) -> void:
 func _draw_plat(r: Rect2, a: float, ci: CanvasItem = null) -> void:
 	var c := ci if ci != null else self
 	_draw_thin(c, Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 14.0))), a)
+
+# =================================================================== ombre proiettate
+
+## Da dove arriva la luce di ogni mondo (sopra l'arena, dietro): le ombre si allungano verso il basso e
+## si aprono a ventaglio. Danno profondità senza aggiungere disegni. [punto luce, forza dell'ombra]
+const LIGHT := {
+	-1: [Vector2(560, -520), 0.55], 0: [Vector2(420, -480), 0.6], 1: [Vector2(700, -560), 0.5],
+	2: [Vector2(560, -440), 0.55], 3: [Vector2(840, -520), 0.6], 4: [Vector2(560, -600), 0.5],
+}
+const SHADOW_LEN := 900.0
+
+func _shadow_of(poly: PackedVector2Array, L: Vector2) -> void:
+	var pts := PackedVector2Array()
+	for p in poly:
+		pts.append(p)
+		pts.append(p + (p - L).normalized() * SHADOW_LEN)
+	var hull := Geometry2D.convex_hull(pts)
+	if hull.size() < 3:
+		return
+	hull.remove_at(hull.size() - 1)
+	var cols := PackedColorArray()
+	# piena vicino al blocco, sfuma lontano
+	var c0 := poly[0]
+	var ymin := 1e9
+	for p in poly: ymin = minf(ymin, p.y)
+	for h in hull:
+		var near := false
+		for p in poly:
+			if p.distance_squared_to(h) < 1.0:
+				near = true
+				break
+		cols.append(Color(0, 0, 0, 1.0 if near else 0.0))
+	shadows.draw_polygon(hull, cols)
+
+func _rect_poly(r: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+
+func _draw_shadows() -> void:
+	if data.is_empty():
+		return
+	var lc: Array = LIGHT[world if LIGHT.has(world) else -1]
+	var L: Vector2 = lc[0]
+	shadow_grp.self_modulate = Color(1, 1, 1, lc[1])
+	for o in pieces:
+		if o.fall < 0.0:
+			_shadow_of(o.poly, L)
+	for o in blocks:
+		if o.alive:
+			_shadow_of(_rect_poly(o.rect), L)
+	for o in plats:
+		if o.kind == "plat" and o.fall < 0.0:
+			_shadow_of(_rect_poly(Rect2(o.rect.position, Vector2(o.rect.size.x, maxf(o.rect.size.y, 14.0)))), L)
+	for f in feats:
+		if f.k == "mover":
+			_shadow_of(_rect_poly(Rect2(f.cur, Vector2(f.rect.size.x, 14.0))), L)
+		elif f.k == "crumble" and f.get("state", "") != "broken":
+			_shadow_of(_rect_poly(Rect2(f.rect.position, Vector2(f.rect.size.x, 16.0))), L)
 
 # =================================================================== disegno animato (dietro ai personaggi)
 

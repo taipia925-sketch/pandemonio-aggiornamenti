@@ -23,7 +23,7 @@ func _ready() -> void:
 	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	lights.material = m
 	anim = Node2D.new(); add_child(anim); anim.draw.connect(_draw_anim)
-	anim.modulate = Color(1, 1, 1, 0.45)     # atmosfera discreta: non deve sembrare un colpo
+	anim.modulate = Color(1, 1, 1, 0.3)     # atmosfera discreta: non deve sembrare un colpo
 	lights.modulate = Color(1, 1, 1, 0.5)
 
 func set_world(w: int, s: int) -> void:
@@ -75,11 +75,10 @@ func _draw_far() -> void:
 	var tx: Texture2D = Tex.bg(world)
 	var r := Rect2(Vector2(-120, -70), SIZE + Vector2(240, 140))
 	if tx != null:
-		far.draw_texture_rect(tx, r, false, Color(0.82, 0.82, 0.85))
+		far.draw_texture_rect(tx, r, false, Color(1, 1, 1))
 	# velatura del mondo e fondo un po' più scuro: il campo di gioco si stacca dal fondale
 	var c := _col(0)
-	far.draw_rect(r, Color(c.r, c.g, c.b, 0.16))
-	far.draw_rect(Rect2(r.position.x, SIZE.y * 0.55, r.size.x, SIZE.y * 0.6), Color(0, 0, 0, 0.12))
+	far.draw_rect(r, Color(c.r, c.g, c.b, 0.06))
 
 func _draw_mid() -> void:
 	pass

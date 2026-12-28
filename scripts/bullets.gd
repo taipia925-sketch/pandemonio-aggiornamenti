@@ -281,11 +281,49 @@ func step(dt: float) -> void:
 		b.pos = to
 		var tr: Array = b.trail
 		tr.append(to)
-		if tr.size() > (5 if b.wave else 3):
+		if tr.size() > (8 if b.wave else TRAIL_N):
 			tr.pop_front()
 		if dead or not Rect2(-200, -300, 2000, 1400).has_point(to):
 			list.remove_at(i)
 		i -= 1
+
+## Punti della scia (uno per fotogramma): ~5 fotogrammi di volo, una cometa corta e sottile.
+const TRAIL_N := 6
+
+## Scia a cometa: un nastro che si assottiglia e sfuma verso la coda. Niente bagliore, niente somma di luce:
+## si vede da tutto lo schermo ma non copre niente.
+func _ribbon(pts: Array, head: Vector2, w0: float, c: Color, a0: float, dir: Vector2) -> void:
+	# solo i punti dietro la testa (con l'interpolazione la testa può stare tra gli ultimi due)
+	var p := []
+	for q in pts:
+		if ((q as Vector2) - head).dot(dir) < -0.5:
+			p.append(q)
+	p.append(head)
+	var n := p.size()
+	if n < 2 or (p[0] as Vector2).distance_to(head) < 3.0:
+		return
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	var cl := PackedColorArray()
+	var cr := PackedColorArray()
+	for k in n:
+		var t := float(k) / (n - 1)
+		var a: Vector2 = p[maxi(0, k - 1)]
+		var b: Vector2 = p[mini(n - 1, k + 1)]
+		var d := (b - a).normalized()
+		if d == Vector2.ZERO:
+			d = Vector2.RIGHT
+		var nn := d.orthogonal()
+		var w := w0 * maxf(0.12, pow(t, 0.7))
+		left.append(p[k] + nn * w)
+		right.append(p[k] - nn * w)
+		var cc := Color(c.r, c.g, c.b, a0 * pow(t, 1.4))
+		cl.append(cc); cr.append(cc)
+	right.reverse(); cr.reverse()
+	var poly := left + right
+	var cols := cl + cr
+	if Geometry2D.triangulate_polygon(poly).size() > 0:
+		draw_polygon(poly, cols)
 
 func _block_hit(col_obj: Object, dmg: float, p: Vector2, dir := Vector2.ZERO) -> void:
 	if col_obj == null:
@@ -439,19 +477,18 @@ func _draw() -> void:
 		elif b.slow > 0.0: tc = Color(0.6, 0.9, 1.0)
 		elif b.explode > 0.0: tc = Color(1.0, 0.55, 0.15)
 		elif b.homing > 0.0: tc = c.lerp(Color(0.8, 0.4, 1.0), 0.5)
-		for k in range(1, tr.size()):
-			var t := float(k) / tr.size()
-			# scia appena accennata: corta, sottile e trasparente
-			var cc := Color(tc.r, tc.g, tc.b, t * 0.16 * ghost_a)
-			draw_line(tr[k - 1], tr[k] if k < tr.size() - 1 else pos, cc, (1.0 + R * 0.5 * t) * big, true)
+		# scia a cometa nel colore del giocatore (o dell'effetto): sottile, affusolata, sfuma in coda
+		_ribbon(tr, pos, maxf(2.2, R * 0.8) * big, tc.lightened(0.15), 0.85 * ghost_a, (b.vel as Vector2).normalized())
 		if b.boomer > 0 or b.returning:
 			var a: float = b.age * 25.0
 			for k in 2:
 				var d := Vector2.from_angle(a + k * PI / 2) * R * 1.6
 				draw_line(pos - d, pos + d, Color(c.r, c.g, c.b, 0.95), 4.0, true)
 		else:
-			draw_circle(pos, R * big, Color(c.r, c.g, c.b, 0.95 * ghost_a))
-		draw_circle(pos, R * 0.55 * big, Color(1, 1, 1, ghost_a))
+			# testa del colpo: bordo scuro sottile (si stacca da ogni sfondo), corpo del colore, nucleo bianco
+			draw_circle(pos, maxf(3.5, R) * big + 1.2, Color(0, 0, 0, 0.55 * ghost_a))
+			draw_circle(pos, maxf(3.5, R) * big, Color(c.r, c.g, c.b, ghost_a))
+		draw_circle(pos, maxf(3.5, R) * 0.55 * big, Color(1, 1, 1, ghost_a))
 		if b.explode > 0.0:
 			draw_arc(pos, R * 1.8 + sin(b.age * 30.0) * 2.0, 0, TAU, 16, Color(1.0, 0.6, 0.2, 0.8), 2.0, true)
 		if b.slow > 0.0:

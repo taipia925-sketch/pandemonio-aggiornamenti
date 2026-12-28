@@ -34,7 +34,9 @@ func card(id: String) -> Texture2D:
 func bg(world: int) -> Texture2D:
 	if world < 0 or world >= BG.size():
 		return t("bg/arena")
-	return t("bg/" + BG[world])
+	# in partita: la versione "da combattimento" (sfocata, scura, desaturata: tools/sfondi_gioco.py)
+	var g := t("bg/" + BG[world] + "_gioco")
+	return g if g != null else t("bg/" + BG[world])
 
 func head(shape: String) -> String:
 	return HEADS.get(shape, "head_tv")

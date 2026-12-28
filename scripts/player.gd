@@ -856,7 +856,8 @@ func hurt(dmg: float, dir: Vector2, from: Node, bcol: Color, kind := "", knock :
 	G.cam.kick(dir, clampf(0.12 + dmg * 0.004, 0.12, 0.38))
 	# colpo subito: lampo piccolo, scintille nella direzione del colpo, pochi pezzetti del colore del cibo colpito
 	G.fx_add.flash(pos, 44.0, Color(1, 1, 1, 0.85), 0.07)
-	G.fx_add.spark(pos, dir, 10, bcol, 800.0, 0.6)
+	G.fx_add.spark(pos, dir, 6, bcol, 800.0, 0.6)
+	G.fx.splash(pos, dir, 7 + int(minf(dmg, 60.0) / 10.0), bcol)
 	G.fx.shards(pos, dir, 3, Robot.TONE.get(Robot.norm(shape), col))
 	G.fx.number(pos + Vector2(0, -50), int(round(dmg)), Color(1, 0.95, 0.35) if kind == "crit" else bcol, dmg > 25.0 or kind == "crit")
 	Sfx.play("hit", 0.0)
@@ -963,6 +964,10 @@ func die(dir: Vector2, from: Node) -> void:
 	hp = 0.0
 	respawn_t = 2.0
 	explode(dir)
+	# eliminazione: grande schizzo del suo colore tutt'intorno e un anello che si allarga
+	G.fx.splash(center(), dir, 26, col, 900.0, PI)
+	G.fx.splash(center(), dir, 14, col.lightened(0.3), 1200.0, 0.5)
+	G.fx_add.ring(center(), 14.0, 170.0, col, 0.4, 7.0, 0.9)
 	Sfx.play("death", 2.0, 1.0, 0.02)
 	Pads.rumble(dev, 1.0, 1.0, 0.45)
 	# Fenice e Seconda vita: si torna in campo
@@ -1164,21 +1169,21 @@ func _process(_d: float) -> void:
 	if glow:
 		glow.queue_redraw()
 
-const RS := 0.88 * K                                 # il robot è disegnato un po' più grande della capsula
+const RS := 0.96 * K                                 # il robot è disegnato un po' più grande della capsula
 const R_AT := Vector2(0, FEET - 32.0 * RS)       # i piedi restano a terra
-const OUTLINE_W := 2.2
+const OUTLINE_W := 2.6
 const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
 var outline: Node2D
 var glow: Node2D
 var robot_opts := {}
-const GLOW_W := 4.6
+const GLOW_W := 6.2
 
 func _draw_glow() -> void:
 	if not alive or robot_opts.is_empty():
 		return
 	var mat := glow.material as ShaderMaterial
 	var oa: float = robot_opts.get("a", 1.0)
-	mat.set_shader_parameter("col", Color(col.r, col.g, col.b, 0.95 * oa).lightened(0.15))
+	mat.set_shader_parameter("col", Color(col.r, col.g, col.b, oa).lightened(0.2))
 	for k in 12:
 		var d := Vector2.from_angle(k * TAU / 12.0) * GLOW_W
 		Robot.draw(glow, R_AT + d, RS, robot_opts)
@@ -1239,8 +1244,28 @@ func _draw() -> void:
 		draw_arc(c, SHIELD_R, 0, TAU, 48, oc, 4.0 if perfect else 3.0, true)
 		draw_arc(c, SHIELD_R + 6.0, -PI / 2, -PI / 2 + TAU * k, 32, Color(oc.r, oc.g, oc.b, 0.5), 2.0, true)
 	_status_fx(a)
+	if ai == null and main != null and not main.demo and main.state in ["play", "countdown"]:
+		_reticle(a)
 	if not (main and main.demo):
 		_hud(a)
+
+## Mirino dei giocatori umani: un rombo vuoto nel loro colore a distanza fissa lungo la mira, con due tacche.
+## Si capisce dove punti anche col joystick e con quattro personaggi uno sull'altro.
+func _reticle(a: float) -> void:
+	var c := center() - global_position
+	var p := c + aim * 78.0
+	var r := 7.0
+	var cc := Color(col.r, col.g, col.b, 0.85 * a)
+	var d := PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0), p + Vector2(0, -r)])
+	var sh := PackedVector2Array()
+	for q in d:
+		sh.append(q + Vector2(1.5, 1.5))
+	draw_polyline(sh, Color(0, 0, 0, 0.6 * a), 3.0, true)
+	draw_polyline(d, cc, 2.0, true)
+	draw_circle(p, 1.6, Color(1, 1, 1, 0.9 * a))
+	var n := aim.orthogonal()
+	draw_line(c + aim * 56.0 + n * 3.0, c + aim * 62.0, Color(cc.r, cc.g, cc.b, 0.5 * a), 2.0, true)
+	draw_line(c + aim * 56.0 - n * 3.0, c + aim * 62.0, Color(cc.r, cc.g, cc.b, 0.5 * a), 2.0, true)
 
 func _alt_pose() -> bool:
 	if alt_t > 0.0:
