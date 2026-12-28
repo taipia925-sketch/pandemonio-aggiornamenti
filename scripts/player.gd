@@ -54,6 +54,7 @@ var fire_cd := 0.0
 var reload_t := 0.0
 var reload_total := 1.4
 var auto_reload := 0.0
+const AUTO_RELOAD_DELAY := 0.25   # pausa dopo l'ultimo colpo prima che parta la ricarica automatica
 var parry_t := 0.0
 var parry_cd := 0.0
 var dash_t := 0.0
@@ -434,15 +435,16 @@ func step(dt: float) -> void:
 
 	# --- ricarica e sparo
 	var mag := int(S.mag)
-	if s.press.get("reload", false) and ammo < mag and reload_t <= 0.0:
-		_start_reload()
+	# niente ricarica a mano (come nel genere): appena smetti di sparare l'arma si ricarica da sola,
+	# anche se hai sparato un colpo solo. Sparare di nuovo interrompe la ricarica (se hai ancora colpi).
 	if reload_t > 0.0:
 		reload_t -= dt
 		if reload_t <= 0.0:
 			ammo = mag
 			Sfx.play("reload_in", -3.0)
 			Pads.rumble(dev, 0.15, 0.0, 0.05)
-	elif ammo <= 0:
+			trigger("reload")       # «quando ricarichi»: a ricarica completa (non a ogni pausa fra un colpo e l'altro)
+	elif ammo < mag:
 		auto_reload -= dt
 		if auto_reload <= 0.0:
 			_start_reload()
@@ -453,8 +455,9 @@ func step(dt: float) -> void:
 			burst_t = 0.055
 			_shoot_once(true)
 	if parry_t <= 0.0 and dash_t <= 0.0:
-		if s.btn.get("shoot", false) and fire_cd <= 0.0 and reload_t <= 0.0:
+		if s.btn.get("shoot", false) and fire_cd <= 0.0 and (reload_t <= 0.0 or ammo > 0):
 			if ammo > 0:
+				reload_t = 0.0      # si spara coi colpi rimasti: la ricarica riparte quando ti fermi
 				_fire()
 			elif s.press.get("shoot", false):
 				Sfx.play("empty", -6.0)
@@ -671,7 +674,6 @@ func _start_reload() -> void:
 	reload_t = S.reload
 	reload_total = S.reload
 	Sfx.play("reload_out", -4.0)
-	trigger("reload")
 
 func cur_dmg() -> float:
 	var d: float = S.dmg
@@ -700,8 +702,7 @@ func _fire() -> void:
 	velocity -= aim * push
 	if not is_on_floor() and aim.y > 0.5:
 		velocity.y = minf(velocity.y, -200.0 * minf(2.0, S.recoil))
-	if ammo == 0:
-		auto_reload = 0.3
+	auto_reload = AUTO_RELOAD_DELAY
 	if counter_shots > 0:
 		counter_shots -= 1
 	shot_n += 1
@@ -1384,13 +1385,13 @@ func _ind_ammo(at: Vector2, a: float) -> void:
 		# contorno nero del proiettile (corpo + punta tonda)
 		draw_rect(body.grow(1.5), Color(0, 0, 0, 0.85 * a))
 		draw_circle(tip, bw * 0.5 + 1.5, Color(0, 0, 0, 0.85 * a))
-		var full := (not reloading) and i < ammo
+		var full := i < ammo          # i colpi che hai restano pieni anche mentre ricarica (puoi spararli)
 		if full:
 			draw_rect(body, Color(1.0, 0.97, 0.88, a))
 			draw_circle(tip, bw * 0.5, Color(tip_col.r, tip_col.g, tip_col.b, a))
 			draw_rect(Rect2(body.position + Vector2(0, body.size.y - 2.5), Vector2(bw, 2.5)), Color(0.75, 0.6, 0.35, a))
 		elif reloading:
-			var fill := clampf(k * mag - i, 0.0, 1.0)
+			var fill := clampf(k * (mag - ammo) - (i - ammo), 0.0, 1.0)   # si riempiono, in fila, solo quelli mancanti
 			draw_rect(body, Color(0.2, 0.14, 0.1, 0.9 * a))
 			draw_circle(tip, bw * 0.5, Color(0.2, 0.14, 0.1, 0.9 * a))
 			if fill > 0.0:

@@ -477,6 +477,13 @@ func on_death(victim: Node, from: Node) -> void:
 			else:
 				banner("PAREGGIO!", Color(1, 1, 1), 1.6))
 
+## Comandi salvati dalle versioni vecchie: il tasto che era «Ricarica» cambia ancora personaggio nel menu.
+func _old_reload_pressed(dev: int, m: Dictionary) -> bool:
+	var raw: Array = m.get("reload", [])
+	if raw.is_empty():
+		return false
+	return Pads.pressed(dev, "reload")
+
 func _best_other_duels(w: Node) -> int:
 	var b := 0
 	for q in players:
@@ -685,7 +692,9 @@ func _lobby() -> void:
 			continue
 		var sl: Dictionary = slots[si]
 		# testa con Ricarica e colore con Su: muovendosi nella stanza di prova non cambia più nulla per sbaglio
-		if Pads.pressed(dev, "reload"):
+		# (i comandi salvati con le versioni vecchie non hanno «chr»: lì il personaggio resta su Ricarica)
+		var old_m: Dictionary = Pads.map_of(dev)
+		if Pads.pressed(dev, "chr") or (not old_m.has("chr") and _old_reload_pressed(dev, old_m)):
 			sl.shape = (sl.shape + 1) % SHAPES.size()
 			Sfx.play("ui_move", -4.0)
 			_sync_lobby_players()
@@ -1284,13 +1293,25 @@ const WIZ_STEPS := [
 	["stick", "move_y", "Muovi la LEVETTA SINISTRA verso il BASSO"],
 	["stick", "aim_x", "Muovi la LEVETTA DESTRA verso DESTRA"],
 	["stick", "aim_y", "Muovi la LEVETTA DESTRA verso il BASSO"],
-	["btn", "jump", "Premi il tasto per SALTARE"],
-	["btn", "shoot", "Premi il tasto per SPARARE (grilletto destro)"],
-	["btn", "parry", "Premi il tasto per PARARE (grilletto sinistro)"],
-	["btn", "dash", "Premi il secondo tasto di PARATA (B; con la carta diventa SCATTO)"],
-	["btn", "reload", "Premi il tasto per RICARICARE"],
+	["btn", "jump", "Premi i tasti per SALTARE (es. Croce/A e L1)"],
+	["btn", "shoot", "Premi i tasti per SPARARE (es. R2, R1 e Quadrato)"],
+	["btn", "parry", "Premi i tasti per PARARE (es. L2)"],
+	["btn", "dash", "Premi il tasto dello SCATTO (es. Cerchio/B: senza la carta para)"],
 	["btn", "start", "Premi il tasto di PAUSA (Start)"],
 ]
+const WIZ_MORE_MS := 2500     # dopo un tasto: tempo per aggiungerne un altro alla stessa azione
+const WIZ_MAX := 4            # tasti al massimo per azione
+
+## Chiave di un'assegnazione: lo stesso tasto (o lo stesso verso di un asse) non può servire a due azioni.
+func _bkey(b: Array) -> String:
+	return ("b%d" % b[1]) if b[0] == "b" else ("a%d%s" % [b[1], "+" if float(b[2]) > 0.0 else "-"])
+
+## Vero se il tasto/asse dell'assegnazione è premuto adesso (lettura grezza del wizard).
+func _wiz_on(b: Array) -> bool:
+	if b[0] == "b":
+		return (wiz.get("btns", []) as Array).has(b[1])
+	var cur: Array = wiz.get("cur", [])
+	return cur.size() > int(b[1]) and (float(cur[b[1]]) - float(b[3])) * float(b[2]) > 0.5
 
 func _wizard_begin(dev: int, ret: String) -> void:
 	if Pads.is_virtual(dev):
@@ -1303,7 +1324,8 @@ func _wizard_begin(dev: int, ret: String) -> void:
 		rest.append(Input.get_joy_axis(dev, i))
 	# per un attimo si osservano gli assi a riposo: quelli che si muovono da soli (sensori, assi ballerini) si ignorano
 	wiz = {"dev": dev, "step": 0, "rest": rest, "map": {}, "used_axes": [], "need_release": true, "prev": {},
-		"settle_until": wiz_ms + 450, "lo": rest.duplicate(), "hi": rest.duplicate(), "noisy": []}
+		"settle_until": wiz_ms + 450, "lo": rest.duplicate(), "hi": rest.duplicate(), "noisy": [],
+		"cur_binds": [], "more_until": -1, "used": {}, "warn": "", "warn_until": 0, "summary": false}
 	Pads.capture_dev = dev
 	state = "wizard"
 	Sfx.play("ui_ok", -4.0)
@@ -1352,8 +1374,26 @@ func _wizard() -> void:
 		if not still:
 			wiz.still_since = now
 		elif now - int(wiz.get("still_since", now)) > 150:
-			wiz.rest = cur.duplicate()
+			if not wiz.summary:
+				wiz.rest = cur.duplicate()
 			wiz.need_release = false
+			if not (wiz.cur_binds as Array).is_empty():
+				wiz.more_until = now + WIZ_MORE_MS
+		return
+	# riepilogo finale: il tasto del salto salva, quello dello scatto (o della parata) ricomincia
+	if wiz.summary:
+		var save := Input.is_physical_key_pressed(KEY_ENTER)
+		var redo := false
+		for b in wiz.map.get("jump", []):
+			if _wiz_on(b): save = true
+		for b in (wiz.map.get("dash", []) as Array) + (wiz.map.get("parry", []) as Array):
+			if _wiz_on(b): redo = true
+		if save:
+			_wizard_end(true)
+		elif redo:
+			Sfx.play("ui_back", -4.0)
+			var ret := wiz_return
+			_wizard_begin(dev, ret)
 		return
 	var axes_moved := []
 	var best := 0.0
@@ -1384,23 +1424,52 @@ func _wizard() -> void:
 		elif not btns.is_empty() or skip:
 			done = true
 	else:
+		var cb: Array = wiz.cur_binds
 		var skip_ax := false
 		for ax in axes_moved:
 			if wiz.used_axes.has(ax[0]) and ax[0] in [wiz.map.get("move_x", [-1])[0], wiz.map.get("move_y", [-1])[0]]:
-				skip_ax = true      # levetta sinistra: salta questo passo (tasto rotto o mancante)
-		if skip_ax:
-			done = true
-		elif not btns.is_empty():
-			wiz.map[stp[1]] = [["b", btns[0]]]
-			done = true
+				skip_ax = true      # levetta sinistra: salta questo passo (tasto rotto o mancante) o lo chiude
+		var cand: Array = []
+		if not btns.is_empty():
+			cand = ["b", btns[0]]
 		else:
 			for ax in axes_moved:
 				if not wiz.used_axes.has(ax[0]):
-					wiz.map[stp[1]] = [["a", ax[0], ax[1], wiz.rest[ax[0]]]]
-					done = true
+					cand = ["a", ax[0], ax[1], wiz.rest[ax[0]]]
 					break
+		if skip_ax:
+			done = true
+		elif not cand.is_empty():
+			var key := _bkey(cand)
+			var mine := false
+			for b in cb:
+				if _bkey(b) == key: mine = true
+			if mine:
+				done = true                 # ripremuto un tasto già scelto: azione finita
+			elif wiz.used.has(key):
+				wiz.warn = "Questo tasto è già usato per: %s" % str(G.hud.LABELS.get(wiz.used[key], wiz.used[key]))
+				wiz.warn_until = now + 1800
+				wiz.need_release = true
+				Sfx.play("ui_back", -6.0)
+			else:
+				cb.append(cand)
+				wiz.warn = ""
+				Sfx.play("ui_move", -2.0)
+				Pads.rumble(dev, 0.3, 0.0, 0.06)
+				wiz.need_release = true
+				wiz.still_since = wiz_ms
+				if cb.size() >= WIZ_MAX:
+					done = true
+		elif not cb.is_empty() and int(wiz.more_until) > 0 and now > int(wiz.more_until):
+			done = true                     # nessun altro tasto: si passa alla prossima azione
 		if skip:
 			done = true
+		if done:
+			wiz.map[stp[1]] = cb.duplicate()
+			for b in cb:
+				wiz.used[_bkey(b)] = stp[1]
+			wiz.cur_binds = []
+			wiz.more_until = -1
 	if done:
 		Sfx.play("ui_move", -2.0)
 		Pads.rumble(dev, 0.3, 0.0, 0.06)
@@ -1408,7 +1477,7 @@ func _wizard() -> void:
 		wiz.need_release = true
 		wiz.still_since = wiz_ms
 		if wiz.step >= WIZ_STEPS.size():
-			_wizard_end(true)
+			wiz.summary = true          # prima di salvare si mostra il riepilogo
 
 func _wizard_end(ok: bool) -> void:
 	var dev: int = wiz.get("dev", -1)
@@ -1422,14 +1491,15 @@ func _wizard_end(ok: bool) -> void:
 			out.aim = [m.aim_x[0], m.aim_x[1], m.aim_y[0], m.aim_y[1]]
 		else:
 			out.aim = [JOY_AXIS_MAX - 1, 0, JOY_AXIS_MAX - 1, 0]
-		for a in ["jump", "shoot", "parry", "dash", "reload", "start"]:
+		for a in ["jump", "shoot", "parry", "dash", "start"]:
 			out[a] = m.get(a, [])
+		out.reload = []
 		out.ok = out.jump.duplicate()
 		out.back = out.dash.duplicate()
 		out.alt = []
 		# croce: le frecce del joystick grezzo arrivano come 11-14; se uno di quei numeri è un tasto vero già usato, niente croce
 		var used_b := []
-		for a in ["jump", "shoot", "parry", "dash", "reload", "start"]:
+		for a in ["jump", "shoot", "parry", "dash", "start"]:
 			for bd in out[a]:
 				if bd[0] == "b": used_b.append(bd[1])
 		out.dpad = [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]

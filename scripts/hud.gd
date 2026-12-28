@@ -58,22 +58,22 @@ func panel(r: Rect2, c := Color(0.2, 0.1, 0.07, 0.88), border := Color(1, 1, 1, 
 ## Disegna l'icona del tasto per l'azione nello stile del dispositivo; restituisce la larghezza.
 func glyph(p: Vector2, act: String, st: String, sz := 30.0) -> float:
 	var face := {
-		"xbox": {"jump": ["A", Color(0.36, 0.78, 0.3)], "dash": ["B", Color(0.9, 0.25, 0.25)], "reload": ["X", Color(0.25, 0.5, 0.95)], "alt": ["Y", Color(0.95, 0.8, 0.2)], "ok": ["A", Color(0.36, 0.78, 0.3)], "back": ["B", Color(0.9, 0.25, 0.25)]},
-		"nin": {"jump": ["B", Color(0.85, 0.85, 0.85)], "dash": ["A", Color(0.85, 0.85, 0.85)], "reload": ["Y", Color(0.85, 0.85, 0.85)], "alt": ["X", Color(0.85, 0.85, 0.85)], "ok": ["B", Color(0.85, 0.85, 0.85)], "back": ["A", Color(0.85, 0.85, 0.85)]},
+		"xbox": {"jump": ["A", Color(0.36, 0.78, 0.3)], "dash": ["B", Color(0.9, 0.25, 0.25)], "reload": ["Y", Color(0.95, 0.8, 0.2)], "chr": ["X", Color(0.25, 0.5, 0.95)], "alt": ["Y", Color(0.95, 0.8, 0.2)], "ok": ["A", Color(0.36, 0.78, 0.3)], "back": ["B", Color(0.9, 0.25, 0.25)]},
+		"nin": {"jump": ["B", Color(0.85, 0.85, 0.85)], "dash": ["A", Color(0.85, 0.85, 0.85)], "reload": ["X", Color(0.85, 0.85, 0.85)], "chr": ["Y", Color(0.85, 0.85, 0.85)], "alt": ["X", Color(0.85, 0.85, 0.85)], "ok": ["B", Color(0.85, 0.85, 0.85)], "back": ["A", Color(0.85, 0.85, 0.85)]},
 	}
 	var shoulder := {
 		"xbox": {"shoot": "RT", "parry": "LT", "start": "MENU"},
 		"ps": {"shoot": "R2", "parry": "L2", "start": "OPTIONS"},
 		"nin": {"shoot": "ZR", "parry": "ZL", "start": "+"},
 	}
-	var kb := {"jump": "Spazio", "shoot": "Clic sx", "parry": "Clic dx", "dash": "Shift", "reload": "R", "start": "Esc", "ok": "Invio", "back": "Esc", "alt": "Tab", "enter": "Invio"}
+	var kb := {"jump": "Spazio", "shoot": "Clic sx", "parry": "Clic dx", "dash": "Shift", "reload": "R", "chr": "R", "start": "Esc", "ok": "Invio", "back": "Esc", "alt": "Tab", "enter": "Invio"}
 	if st == "phone":
 		shoulder["phone"] = {"shoot": "R", "parry": "L", "start": "START"}
-		if act in ["jump", "dash", "reload", "alt", "ok", "back"]:
+		if act in ["jump", "dash", "reload", "alt", "ok", "back", "chr"]:
 			st = "xbox"
 	var r := sz * 0.5
 	var c := p + Vector2(r, -r * 0.65)
-	if st == "ps" and act in ["jump", "dash", "reload", "alt", "ok", "back"]:
+	if st == "ps" and act in ["jump", "dash", "reload", "alt", "ok", "back", "chr"]:
 		draw_circle(c, r, Color(0.1, 0.1, 0.13))
 		draw_arc(c, r, 0, TAU, 24, Color(1, 1, 1, 0.25), 1.5, true)
 		var k := r * 0.42
@@ -84,9 +84,9 @@ func glyph(p: Vector2, act: String, st: String, sz := 30.0) -> float:
 				draw_line(c + Vector2(-k, k), c + Vector2(k, -k), cc, 2.5, true)
 			"dash", "back":
 				draw_arc(c, k, 0, TAU, 20, Color(1, 0.4, 0.45), 2.5, true)
-			"reload":
+			"chr":
 				draw_rect(Rect2(c - Vector2(k, k), Vector2(k, k) * 2), Color(1, 0.55, 0.85), false, 2.5)
-			"alt":
+			"alt", "reload":
 				draw_polyline(PackedVector2Array([c + Vector2(0, -k), c + Vector2(k, k * 0.8), c + Vector2(-k, k * 0.8), c + Vector2(0, -k)]), Color(0.4, 0.95, 0.75), 2.5, true)
 		return sz
 	if face.has(st) and face[st].has(act):
@@ -148,12 +148,27 @@ func _wizard(S: Vector2) -> void:
 	var k: int = mini(w.step, steps.size() - 1)
 	txt("CONFIGURA IL JOYSTICK", Vector2(S.x / 2, 220), 56, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, true)
 	txt(Pads.dev_name(w.dev), Vector2(S.x / 2, 275), 26, Color(1, 1, 1, 0.6))
+	if w.get("summary", false):
+		_wizard_summary(S, w)
+		return
 	var r := Rect2(Vector2(S.x / 2 - 520, 340), Vector2(1040, 260))
 	panel(r)
 	txt("%d / %d" % [k + 1, steps.size()], Vector2(S.x / 2, r.position.y + 60), 30, Color(1, 0.27, 0.66), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var a := 0.8 + 0.2 * sin(t * 6.0)
 	txt(steps[k][2], Vector2(S.x / 2, r.position.y + 140), 40, Color(1, 1, 1, a))
-	if w.need_release:
+	var cb: Array = w.get("cur_binds", [])
+	if steps[k][0] == "btn" and not cb.is_empty():
+		# tasti già scelti per questa azione, e il tempo per aggiungerne un altro
+		var names := cb.map(func(b): return bind_name(b))
+		txt("Scelti: " + "  +  ".join(names), Vector2(S.x / 2, r.position.y + 192), 30, Color(0.5, 1.0, 0.6), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
+		var left: float = (int(w.more_until) - int(main.wiz_ms)) / 1000.0
+		var msg := "Un ALTRO tasto lo aggiunge · ripremine uno scelto per andare avanti"
+		if int(w.more_until) > 0 and not w.need_release:
+			msg += "  (da solo fra %.1f s)" % maxf(0.0, left)
+			var kk := clampf(left * 1000.0 / float(main.WIZ_MORE_MS), 0.0, 1.0)
+			draw_rect(Rect2(Vector2(r.position.x + 120, r.end.y - 22), Vector2((r.size.x - 240) * kk, 6)), Color(0.5, 1.0, 0.6, 0.8))
+		txt(msg, Vector2(S.x / 2, r.position.y + 232), 21, Color(1, 1, 1, 0.6))
+	elif w.need_release:
 		txt("rilascia tutto…", Vector2(S.x / 2, r.position.y + 200), 24, Color(1, 1, 1, 0.5))
 	elif steps[k][0] == "stick":
 		txt("Niente levetta? Premi un tasto qualsiasi per saltare questo passo", Vector2(S.x / 2, r.position.y + 200), 22, Color(1, 1, 1, 0.5))
@@ -163,6 +178,8 @@ func _wizard(S: Vector2) -> void:
 	for i in steps.size():
 		var c := Color(1, 0.27, 0.66) if i < w.step else Color(1, 1, 1, 0.15)
 		draw_rect(Rect2(Vector2(r.position.x + i * pw + 3, r.end.y + 24), Vector2(pw - 6, 8)), c)
+	if str(w.get("warn", "")) != "" and main.wiz_ms < int(w.get("warn_until", 0)):
+		txt(w.warn, Vector2(S.x / 2, r.position.y - 20), 28, Color(1, 0.45, 0.35), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
 	txt("Esc annulla · Tab salta il passo", Vector2(S.x / 2, r.end.y + 90), 22, Color(1, 1, 1, 0.45))
 	# diagnosi: cosa sta leggendo il gioco dal joystick in questo momento
 	var diag := "tasti premuti: " + (", ".join((w.get("btns", []) as Array).map(func(b): return str(b))) if not (w.get("btns", []) as Array).is_empty() else "nessuno")
@@ -173,6 +190,25 @@ func _wizard(S: Vector2) -> void:
 			parts.append("%d:%+.2f" % [i, float(cur[i])])
 	diag += "   ·   assi: " + (" ".join(parts) if not parts.is_empty() else "tutti a zero")
 	txt(diag, Vector2(S.x / 2, r.end.y + 135), 20, Color(0.6, 0.85, 1.0, 0.7))
+
+## Nome leggibile di un'assegnazione grezza (numero del tasto o asse col verso).
+func bind_name(b: Array) -> String:
+	if b[0] == "b":
+		return "tasto %d" % int(b[1])
+	return "asse %d%s" % [int(b[1]), "+" if float(b[2]) > 0.0 else "−"]
+
+func _wizard_summary(S: Vector2, w: Dictionary) -> void:
+	var r := Rect2(Vector2(S.x / 2 - 560, 320), Vector2(1120, 470))
+	panel(r)
+	txt("RIEPILOGO", Vector2(S.x / 2, r.position.y + 56), 38, Color(1, 0.27, 0.66), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var y := r.position.y + 110
+	for a in ["jump", "shoot", "parry", "dash", "start"]:
+		var bs: Array = w.map.get(a, [])
+		txt(str(LABELS.get(a, a)), Vector2(r.position.x + 300, y), 30, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, true, 4)
+		var v := "  +  ".join(bs.map(func(b): return bind_name(b))) if not bs.is_empty() else "— nessuno —"
+		txt(v, Vector2(r.position.x + 340, y), 30, Color(0.5, 1.0, 0.6) if not bs.is_empty() else Color(1, 0.5, 0.4), HORIZONTAL_ALIGNMENT_LEFT)
+		y += 50
+	txt("Premi SALTO per salvare  ·  SCATTO o PARATA per rifare tutto  ·  Esc annulla", Vector2(S.x / 2, r.end.y + 50), 26, Color(1, 1, 1, 0.75))
 
 func _lost(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.7))
@@ -493,7 +529,7 @@ func _lobby(S: Vector2, dim := false) -> void:
 		var st := Pads.style(sl.dev)
 		# suggerimenti tasti: misurati e centrati, così non escono mai dal riquadro
 		var y0 := r.end.y - 22
-		var hints := [["reload", "personaggio"], ["alt", "colore"], ["back", "tieni: esci"]]
+		var hints := [["chr", "personaggio"], ["alt", "colore"], ["back", "tieni: esci"]]
 		var tw := 0.0
 		for hh in hints:
 			tw += 32.0 + G.font_ui.get_string_size(hh[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 12.0
@@ -976,7 +1012,7 @@ func _play(S: Vector2) -> void:
 			panel(Rect2(Vector2(16, y0), Vector2(470, 96)), Color(0.2, 0.1, 0.07, 0.72), Color(p.col.r, p.col.g, p.col.b, 0.35), 10)
 			txt("P%d" % (p.idx + 1), Vector2(34, y0 + 58), 26, p.col, HORIZONTAL_ALIGNMENT_LEFT, true)
 			hint_row(Vector2(88, y0 + 40), p.dev, ["jump", "shoot", "parry"], 25.0)
-			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "reload", "start"] if p.S.dash > 0.0 else ["reload", "start"], 25.0)
+			hint_row(Vector2(88, y0 + 84), p.dev, ["dash", "start"] if p.S.dash > 0.0 else ["start"], 25.0)
 			y0 += 106.0
 		return
 	var ps: Array = main.players
@@ -1018,7 +1054,7 @@ func _play(S: Vector2) -> void:
 				continue
 			var x0 := 20.0 + k * 700.0
 			panel(Rect2(Vector2(x0, y0 - 46), Vector2(680, 60)), Color(0.2, 0.1, 0.07, 0.7 * a2), Color(p.col.r, p.col.g, p.col.b, 0.35 * a2), 10)
-			hint_row(Vector2(x0 + 16, y0), p.dev, ["jump", "shoot", "parry", "dash", "reload"] if p.S.dash > 0.0 else ["jump", "shoot", "parry", "reload"], 22.0, a2)
+			hint_row(Vector2(x0 + 16, y0), p.dev, ["jump", "shoot", "parry", "dash"] if p.S.dash > 0.0 else ["jump", "shoot", "parry"], 22.0, a2)
 			k += 1
 	if main.state == "countdown":
 		var n2 := ceili(main.timer / 0.5)

@@ -3,7 +3,7 @@ extends Node
 ## e tastiera+mouse. Ogni dispositivo ha un id: >= 0 joystick, KB (-1) tastiera e mouse.
 
 const KB := -1
-const ACTS := ["jump", "shoot", "parry", "dash", "reload", "start", "ok", "back", "left", "right", "up", "down", "alt", "enter"]
+const ACTS := ["jump", "shoot", "parry", "dash", "reload", "start", "ok", "back", "left", "right", "up", "down", "alt", "enter", "chr"]
 
 signal device_connected(dev: int)
 signal device_lost(dev: int)
@@ -11,15 +11,18 @@ signal device_lost(dev: int)
 # Mappatura standard SDL (Xbox, PlayStation, Switch Pro, 8BitDo, Logitech... tutti i "gamepad" riconosciuti).
 # ["b", indice] = tasto, ["a", asse, segno, riposo] = asse oltre metà corsa.
 const STD := {
+	# ogni azione ha più tasti, come nel genere: si spara col grilletto O coi tasti frontali, si para lo stesso
+	# (nomi per posizione: A = sotto / Croce, B = destra / Cerchio, X = sinistra / Quadrato, Y = sopra / Triangolo)
 	"jump": [["b", JOY_BUTTON_A], ["b", JOY_BUTTON_LEFT_SHOULDER]],
-	"shoot": [["a", JOY_AXIS_TRIGGER_RIGHT, 1, 0.0], ["b", JOY_BUTTON_RIGHT_SHOULDER]],
+	"shoot": [["a", JOY_AXIS_TRIGGER_RIGHT, 1, 0.0], ["b", JOY_BUTTON_RIGHT_SHOULDER], ["b", JOY_BUTTON_X]],
 	"parry": [["a", JOY_AXIS_TRIGGER_LEFT, 1, 0.0]],
-	"dash": [["b", JOY_BUTTON_B]],
-	"reload": [["b", JOY_BUTTON_X]],
+	"dash": [["b", JOY_BUTTON_B]],          # senza carta di scatto anche B para
+	"reload": [],                           # nessun tasto: la ricarica è automatica
 	"start": [["b", JOY_BUTTON_START]],
 	"ok": [["b", JOY_BUTTON_A]],
 	"back": [["b", JOY_BUTTON_B], ["b", JOY_BUTTON_BACK]],
 	"alt": [["b", JOY_BUTTON_Y]],
+	"chr": [["b", JOY_BUTTON_X]],          # solo nei menu: cambia personaggio (in partita X spara)
 	"dpad": [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN],
 	"move": [JOY_AXIS_LEFT_X, 1, JOY_AXIS_LEFT_Y, 1],
 	"aim": [JOY_AXIS_RIGHT_X, 1, JOY_AXIS_RIGHT_Y, 1],
@@ -165,9 +168,15 @@ func style(dev: int) -> String:
 func is_virtual(dev: int) -> bool:
 	return virt.has(dev)
 
+## Telefoni: i tasti sullo schermo hanno la loro scritta (X = RICARICA), quindi X non spara.
+var PHONE_MAP := {}
+
 func map_of(dev: int) -> Dictionary:
 	if virt.has(dev):
-		return STD
+		if PHONE_MAP.is_empty():
+			PHONE_MAP = STD.duplicate(true)
+			PHONE_MAP.shoot = [["a", JOY_AXIS_TRIGGER_RIGHT, 1, 0.0], ["b", JOY_BUTTON_RIGHT_SHOULDER], ["b", JOY_BUTTON_X]]
+		return PHONE_MAP
 	var g := guid(dev)
 	if custom.has(g):
 		return custom[g]
@@ -332,7 +341,8 @@ func _poll_kb(b: Dictionary, s: Dictionary) -> void:
 	b.shoot = _mouse(MOUSE_BUTTON_LEFT)
 	b.parry = _mouse(MOUSE_BUTTON_RIGHT)
 	b.dash = _key(KEY_SHIFT)
-	b.reload = _key(KEY_R)
+	b.reload = false
+	b.chr = _key(KEY_R)
 	b.start = _key(KEY_ESCAPE)
 	b.ok = _key(KEY_ENTER) or _key(KEY_KP_ENTER) or _key(KEY_SPACE)
 	b.back = _key(KEY_ESCAPE) or _key(KEY_BACKSPACE)
