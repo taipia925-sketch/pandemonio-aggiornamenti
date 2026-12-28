@@ -536,6 +536,43 @@ func _timers(dt: float) -> void:
 	portal_cd -= dt
 	spike_cd -= dt; hurt_trig_cd -= dt; t_alive += dt
 	recoil = maxf(0.0, recoil - dt * 7.0)
+	_ind_tick(dt)
+
+# ------------------------------------------------------------------ indicatori di colpi, ricarica e parata
+# Leggono solo lo stato vero (ammo, reload_t, parry_cd, parry_t): non cambiano nessun tempo del gioco.
+var ind_ammo_prev := -1
+var ind_spent := []            # [indice del colpo, tempo] per il lampo del colpo appena sparato
+var ind_full_t := 0.0          # lampo "caricatore pieno"
+var ind_parry_was := true
+var ind_parry_ready_t := 0.0   # onda "parata di nuovo pronta"
+var ind_parry_used_t := 0.0    # anello che si spezza "parata usata"
+var ind_parry_t_prev := 0.0
+
+func _ind_tick(dt: float) -> void:
+	var mag := int(S.mag)
+	if ind_ammo_prev >= 0:
+		if ammo < ind_ammo_prev:
+			for i in range(ammo, mini(ind_ammo_prev, mag)):
+				ind_spent.append([i, 0.0])
+		elif ammo > ind_ammo_prev and ammo >= mag:
+			ind_full_t = 0.35
+	ind_ammo_prev = ammo
+	for e in ind_spent:
+		e[1] += dt
+	ind_spent = ind_spent.filter(func(e): return e[1] < 0.3)
+	ind_full_t = maxf(0.0, ind_full_t - dt)
+	var ready := parry_ready()
+	if ready and not ind_parry_was:
+		ind_parry_ready_t = 0.45
+	if parry_t > 0.0 and ind_parry_t_prev <= 0.0:
+		ind_parry_used_t = 0.3
+	ind_parry_was = ready
+	ind_parry_t_prev = parry_t
+	ind_parry_ready_t = maxf(0.0, ind_parry_ready_t - dt)
+	ind_parry_used_t = maxf(0.0, ind_parry_used_t - dt)
+
+func parry_ready() -> bool:
+	return parry_cd <= 0.0 and parry_t <= 0.0
 
 func _statuses(dt: float) -> void:
 	since_hurt += dt
@@ -1271,45 +1308,131 @@ func _eyes(r: Rect2, a: float) -> void:
 					_round_rect(Rect2(e - Vector2(3, 4.5), Vector2(6, 9)), 2.5, ec)
 
 func _hud(a: float) -> void:
-	# vita, colpi e parata vicino al personaggio
-	var base := Vector2(0, -56.0 * K - 4.0)
-	# essenziale come nei giochi del genere: barretta sottile, colpi a trattini, nome solo a inizio round
-	var w := 40.0 * clampf(max_hp / 100.0, 1.0, 2.0)
-	draw_rect(Rect2(base + Vector2(-w / 2 - 1.5, -1.5), Vector2(w + 3, 8)), Color(0, 0, 0, 0.6 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 5)), Color(1, 1, 1, 0.9 * a))
-	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 5)), Color(col.r, col.g, col.b, a))
+	# sopra la testa: [scudo della parata] [barra della vita] [scatto]; sotto, i colpi uno per uno
+	var base := Vector2(0, -56.0 * K - 16.0)
+	var w := 44.0 * clampf(max_hp / 100.0, 1.0, 1.8)
+	var lc := col.lightened(0.35)
+	draw_rect(Rect2(base + Vector2(-w / 2 - 2, -2), Vector2(w + 4, 10)), Color(0, 0, 0, 0.75 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * hp_shown / max_hp, 6)), Color(1, 1, 1, 0.9 * a))
+	draw_rect(Rect2(base + Vector2(-w / 2, 0), Vector2(w * maxf(hp, 0.0) / max_hp, 6)), Color(lc.r, lc.g, lc.b, a))
 	var show_name: bool = main != null and (main.state in ["countdown", "lobby", "setup"] or main.play_time < 2.5 or main.mode == "training")
 	if show_name:
 		var f: Font = G.font_title
 		var nm: String = main.pname_of(self) if main.has_method("pname_of") else pname
 		var nw := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-		draw_string_outline(f, base + Vector2(-nw / 2, -7), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.85 * a))
-		draw_string(f, base + Vector2(-nw / 2, -7), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(col.r, col.g, col.b, a))
-	var py := base.y + 9.0
-	if reload_t > 0.0:
-		var k := 1.0 - reload_t / maxf(0.01, reload_total)
-		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 4)), Color(0, 0, 0, 0.5 * a))
-		draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w * k, 4)), Color(1, 1, 1, 0.8 * a))
-	else:
-		var MAG := int(S.mag)
-		if MAG > 12:
-			draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w, 5)), Color(1, 1, 1, 0.18 * a))
-			draw_rect(Rect2(Vector2(-w / 2, py), Vector2(w * float(ammo) / MAG, 5)), Color(1, 1, 1, 0.95 * a))
+		draw_string_outline(f, base + Vector2(-nw / 2, -24), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.85 * a))
+		draw_string(f, base + Vector2(-nw / 2, -24), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(col.r, col.g, col.b, a))
+	_ind_ammo(base + Vector2(0, 12.0), a)
+	_ind_parry_badge(base + Vector2(-w / 2 - 13.0, 3.0), a)
+	# scatto: puntino a destra della vita
+	if S.dash > 0.0:
+		var dk := 1.0 - clampf(dash_cd / maxf(0.01, S.dash_cd), 0.0, 1.0)
+		var dc := base + Vector2(w / 2 + 9, 2.5)
+		draw_circle(dc, 4.5, Color(0, 0, 0, 0.7 * a))
+		draw_circle(dc, 3.0 * dk, Color(1, 1, 1, (1.0 if dk >= 1.0 else 0.45) * a))
+
+## I colpi del caricatore: un proiettile per colpo. Pieno = pronto, vuoto = sparato.
+## In ricarica si riempiono uno dopo l'altro (arancio) con il tempo vero della ricarica.
+func _ind_ammo(at: Vector2, a: float) -> void:
+	var mag := int(S.mag)
+	if mag <= 0:
+		return
+	var per_row := mini(mag, 8)
+	var rows := int(ceil(float(mag) / per_row))
+	var bw := 7.0 if per_row <= 5 else (6.0 if per_row <= 6 else 5.0)
+	var bh := 13.0 if rows == 1 else 10.0
+	var gap := 3.0 if per_row <= 6 else 2.0
+	var reloading := reload_t > 0.0
+	var k := 1.0 - reload_t / maxf(0.01, reload_total) if reloading else 0.0
+	var empty := ammo <= 0 and not reloading
+	var blink := empty and fmod(G.sim_time, 0.24) < 0.12
+	var load_col := Color(1.0, 0.6, 0.12)
+	var tip_col := col.lightened(0.3)
+	for i in mag:
+		var row := i / per_row
+		var in_row := mini(per_row, mag - row * per_row)
+		var col_i := i % per_row
+		var tw := in_row * bw + (in_row - 1) * gap
+		var p := at + Vector2(-tw / 2.0 + col_i * (bw + gap), row * (bh + 4.0))
+		var body := Rect2(p + Vector2(0, bw * 0.5), Vector2(bw, bh - bw * 0.5))
+		var tip := p + Vector2(bw * 0.5, bw * 0.5)
+		# contorno nero del proiettile (corpo + punta tonda)
+		draw_rect(body.grow(1.5), Color(0, 0, 0, 0.85 * a))
+		draw_circle(tip, bw * 0.5 + 1.5, Color(0, 0, 0, 0.85 * a))
+		var full := (not reloading) and i < ammo
+		if full:
+			draw_rect(body, Color(1.0, 0.97, 0.88, a))
+			draw_circle(tip, bw * 0.5, Color(tip_col.r, tip_col.g, tip_col.b, a))
+			draw_rect(Rect2(body.position + Vector2(0, body.size.y - 2.5), Vector2(bw, 2.5)), Color(0.75, 0.6, 0.35, a))
+		elif reloading:
+			var fill := clampf(k * mag - i, 0.0, 1.0)
+			draw_rect(body, Color(0.2, 0.14, 0.1, 0.9 * a))
+			draw_circle(tip, bw * 0.5, Color(0.2, 0.14, 0.1, 0.9 * a))
+			if fill > 0.0:
+				var fh := (bh - bw * 0.5) * fill
+				draw_rect(Rect2(body.position + Vector2(0, body.size.y - fh), Vector2(bw, fh)), Color(load_col.r, load_col.g, load_col.b, a))
+				if fill >= 1.0:
+					draw_circle(tip, bw * 0.5, Color(load_col.r, load_col.g, load_col.b, a))
 		else:
-			var pw := (w - (MAG - 1) * 3.0) / MAG
-			for i in MAG:
-				var on := i < ammo
-				draw_rect(Rect2(Vector2(-w / 2 + i * (pw + 3.0), py), Vector2(pw, 5)), Color(1, 1, 1, (0.95 if on else 0.18) * a))
-	# icona parata: anello che si riempie
-	var pc := base + Vector2(-w / 2 - 10, 2.5)
-	var pk := 1.0 - clampf(parry_cd / S.parry_cd, 0.0, 1.0)
-	draw_arc(pc, 5.0, 0, TAU, 16, Color(0, 0, 0, 0.6 * a), 3.5, true)
-	draw_arc(pc, 5.0, -PI / 2, -PI / 2 + TAU * pk, 16, Color(col.r, col.g, col.b, a) if pk >= 1.0 else Color(1, 1, 1, 0.5 * a), 2.5, true)
-	# scatto: puntino
-	var dk := 1.0 - clampf(dash_cd / S.dash_cd, 0.0, 1.0)
-	var dc := base + Vector2(w / 2 + 10, 2.5)
-	draw_circle(dc, 4.0, Color(0, 0, 0, 0.6 * a))
-	draw_circle(dc, 2.8 * dk, Color(1, 1, 1, (1.0 if dk >= 1.0 else 0.5) * a))
+			# sparato: sagoma vuota (lampeggia di rosso a caricatore vuoto)
+			var ec := Color(0.9, 0.15, 0.1, 0.95 * a) if blink else Color(0.1, 0.09, 0.09, 0.55 * a)
+			draw_rect(body, ec)
+			draw_circle(tip, bw * 0.5, ec)
+		# lampo del colpo appena sparato
+		for e in ind_spent:
+			if e[0] == i:
+				var q: float = 1.0 - e[1] / 0.3
+				draw_rect(body.grow(3.0 * q), Color(1, 1, 1, 0.85 * q * a))
+	# caricatore di nuovo pieno: lampo bianco attorno alla fila
+	if ind_full_t > 0.0:
+		var q2 := ind_full_t / 0.35
+		var tw2 := per_row * bw + (per_row - 1) * gap
+		draw_rect(Rect2(at + Vector2(-tw2 / 2.0 - 4, -4), Vector2(tw2 + 8, rows * (bh + 4.0) + 4)), Color(1, 1, 1, 0.8 * q2 * a), false, 2.5)
+
+## La parata: scudo accanto alla vita (pieno = pronta, si riempie come un orologio mentre ricarica)
+## e un anello tratteggiato attorno al personaggio finché è pronta.
+func _ind_parry_badge(c: Vector2, a: float) -> void:
+	var ready := parry_ready()
+	var k := 1.0 - clampf(parry_cd / maxf(0.01, S.parry_cd), 0.0, 1.0)
+	var pop := 1.0 + 0.6 * (ind_parry_ready_t / 0.45)
+	var sh := _shield_pts(c, 8.5 * pop)
+	draw_colored_polygon(_shield_pts(c, 8.5 * pop + 2.0), Color(0, 0, 0, 0.85 * a))
+	if ready:
+		draw_colored_polygon(sh, Color(1, 1, 1, a))
+		draw_colored_polygon(_shield_pts(c + Vector2(0, 0.5), 5.2 * pop), Color(col.r, col.g, col.b, a))
+	else:
+		draw_colored_polygon(sh, Color(0.16, 0.16, 0.2, 0.9 * a))
+		if parry_t <= 0.0:
+			# spicchio che si riempie in senso orario
+			var pts := PackedVector2Array([c])
+			for i in 17:
+				pts.append(c + Vector2.from_angle(-PI / 2 + TAU * k * i / 16.0) * 8.0)
+			if k > 0.02:
+				var clip := Geometry2D.intersect_polygons(pts, sh)
+				for poly in clip:
+					draw_colored_polygon(poly, Color(1, 1, 1, 0.5 * a))
+	# anello attorno al personaggio
+	var cc := center() - global_position
+	if ready and alive:
+		var rr := 27.0
+		var segs := 6
+		for i in segs:
+			var a0 := G.sim_time * 0.8 + i * TAU / segs
+			draw_arc(cc, rr, a0, a0 + TAU / segs * 0.62, 8, Color(0, 0, 0, 0.45 * a), 4.5, true)
+			draw_arc(cc, rr, a0, a0 + TAU / segs * 0.62, 8, Color(1, 1, 1, 0.8 * a), 2.0, true)
+	if ind_parry_ready_t > 0.0:
+		var q := 1.0 - ind_parry_ready_t / 0.45
+		draw_arc(cc, 27.0 + 26.0 * q, 0, TAU, 32, Color(1, 1, 1, 0.9 * (1.0 - q) * a), 3.0, true)
+	if ind_parry_used_t > 0.0:
+		var q3 := 1.0 - ind_parry_used_t / 0.3
+		for i in 6:
+			var a1 := i * TAU / 6.0
+			var d := Vector2.from_angle(a1 + 0.5) * 14.0 * q3
+			draw_arc(cc + d, 27.0, a1, a1 + 0.6, 6, Color(1, 1, 1, 0.8 * (1.0 - q3) * a), 2.0, true)
+
+func _shield_pts(c: Vector2, s: float) -> PackedVector2Array:
+	return PackedVector2Array([c + Vector2(-s, -s * 0.9), c + Vector2(s, -s * 0.9), c + Vector2(s, s * 0.1),
+		c + Vector2(0, s * 1.05), c + Vector2(-s, s * 0.1)])
 
 func _c(c: Color, a: float, flash: bool) -> Color:
 	if flash:

@@ -26,7 +26,7 @@ var cam: Camera2D
 var hud: Control
 var rng := RandomNumberGenerator.new()
 
-var conf := {"world": -1, "cpu": 1, "lvl": 1, "rounds": 5, "duels": 2, "end": false}
+var conf := {"world": -1, "arena": -1, "cpu": 1, "lvl": 1, "rounds": 5, "duels": 2, "end": false}
 var end_enabled := true
 var round_n := 0
 var duel_n := 1              # duello in corso dentro il round
@@ -133,7 +133,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--fisica") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--fisica") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--arene") or args[0].begins_with("--ind") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -795,6 +795,9 @@ func _make_player(i: int) -> Node:
 func setup_items() -> Array:
 	var wn: String = "Casuale (tutti i mondi)" if conf.world < 0 else Maps.WORLDS[conf.world].name
 	var items := [["world", "Mondo: " + wn]]
+	if conf.world >= 0:
+		var ai: int = int(conf.get("arena", -1))
+		items.append(["arena", "Arena: " + ("tutte le %d a rotazione" % Maps.N if ai < 0 else "%d. %s" % [ai + 1, Maps.ARENE[conf.world][ai][0]])])
 	if MAXP - humans() > 0:
 		items.append(["cpu", "Avversari CPU: %d" % conf.cpu])
 		if conf.cpu > 0:
@@ -836,7 +839,10 @@ func _setup() -> void:
 	var min_cpu := 1 if (mode == "cpu" or humans() == 1) else 0
 	var max_cpu := MAXP - humans()
 	match id:
-		"world": conf.world = posmod(conf.world + 1 + stp, 6) - 1
+		"world":
+			conf.world = posmod(conf.world + 1 + stp, 6) - 1
+			conf.arena = -1
+		"arena": conf.arena = posmod(int(conf.get("arena", -1)) + 1 + stp, Maps.N + 1) - 1
 		"cpu":
 			conf.cpu += stp
 			if conf.cpu > max_cpu: conf.cpu = min_cpu
@@ -905,6 +911,8 @@ func start_match() -> void:
 
 func _pick_map() -> Dictionary:
 	var w: int = conf.world if conf.world >= 0 else rng.randi() % 5
+	if conf.world >= 0 and int(conf.get("arena", -1)) >= 0:
+		return Maps.build(w, int(conf.arena))
 	var cands := []
 	for i in Maps.N:
 		if not used_maps.has(w * 100 + i):

@@ -496,6 +496,9 @@ func _setup(S: Vector2) -> void:
 	if main.conf.world >= 0:
 		var W: Dictionary = Maps.WORLDS[main.conf.world]
 		txt("Fine del mondo: " + W.end + " — " + W.end_desc, Vector2(S.x / 2, r.end.y + 40), 24, Color(1, 0.6, 0.5, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
+		var ai: int = int(main.conf.get("arena", -1))
+		if ai >= 0:
+			txt(Maps.ARENE[main.conf.world][ai][1], Vector2(S.x / 2, r.end.y + 76), 22, Color(1, 1, 1, 0.75), HORIZONTAL_ALIGNMENT_CENTER, false, 4)
 
 # ------------------------------------------------------------------ carte
 

@@ -1,4 +1,4 @@
-# Le arene di Pandemonio 3: 10 arene (5 mondi x 2), progettate a mano, ognuna attorno a un'idea di gioco.
+# Le arene di Pandemonio 5: 60 arene (5 mondi x 12) per 4 giocatori, progettate a griglia in tools/mappe.py.
 # Griglia in caselle da 40 px: arena 28 x 15. Sotto e ai lati c'è il vuoto. Tutto è simmetrico (a sinistra
 # si descrive la metà sinistra, la destra si specchia da sola), così nessun lato e nessun giocatore è avvantaggiato.
 #
@@ -29,139 +29,11 @@ import sys, math
 
 W, H = 28, 15
 
-ARENE = [
-  # =============================================================== LA FONDERIA
-  [
-    ["Altoforno",
-     "asimmetrica: a sinistra la banchina lunga e aperta, a destra la bocca dell'altoforno più alta con i getti di lava; passerella sospesa alle catene, lastra che crolla sulla lava, cappa, blocco che si rompe, barile",
-     [["S", 0, 12, 11, 3],                   # pavimento sinistro, lungo: tiri da lontano
-      ["S", 15, 10, 13, 5],                  # piano di cottura a destra, più alto: vantaggio d'altezza...
-      ["VENT", 19.5, 10, 0], ["VENT", 24, 10, 3.5],   # ...ma i fornelli sputano fuoco a turno
-      ["CRM", 11, 12, 4],                    # pala sulla brace: crolla se ci si ferma
-      ["S", 10, 6.5, 6, 0.5],                # pala appesa alle catene: il centro alto
-      ["S", 1, 7, 5, 0.5],                   # mensola dei barattoli (sinistra)
-      ["S", 22, 5, 5, 0.5],                  # cappa (destra, la più alta)
-      ["K", 17, 8, 1, 2],                    # riparo di mattoni che si rompe sul piano
-      ["BOMB", 8, 12], ["B", 3, 12],
-      ["SP4", 1, 12, 26, 10, 6, 12, 21, 10]]],
-    ["Le Presse",
-     "simmetrica e stretta: corridoio della fonderia dove le due presse a vapore battono proprio dove ci si scontra; passerelle e trampolini negli angoli",
-     [["c", 12, 26, 3],                      # pavimento
-      ["s", 0, 9, 1, 3],                     # sponde ai bordi: rifugi
-      ["s", 3, 8, 5, 0.5],                   # passerelle
-      ["c", 4.5, 5, 0.5],                    # mattarello appeso al centro
-      ["s", 1, 4, 4, 0.5],                   # mensole in alto
-      ["kc", 10.5, 1, 1.5],                  # riparo centrale che si rompe
-      ["crush", 9.5],                        # presse sulle corsie dove ci si incrocia
-      ["pad", 1, 12, 1150],
-      ["b", 6, 12],
-      ["sp", 3, 12, 5, 8]]],
-  ],
-  # =============================================================== IL GHIACCIAIO
-  [
-    ["Crepaccio",
-     "asimmetrica: un crepaccio con un ponte di ghiaccio che crolla, un pilastro di ghiaccio come riparo alto, lastre a più altezze con la stalattite",
-     [["S", 1, 13, 11, 2], ["S", 15, 13, 12, 2],      # ripiano basso con un buco
-      ["CRM", 12, 13, 3],                              # ponte di ghiaccio
-      ["S", 4.5, 10, 2, 3],                            # cartone del latte: riparo basso, scoperto dall'alto
-      ["S", 8, 9.5, 4.5, 0.5],                         # ripiano medio sinistro
-      ["S", 0, 3.5, 10, 0.5],                          # ripiano alto sinistro
-      ["ICE", 8.5],                                    # ghiacciolo sotto il ripiano alto
-      ["S", 19, 10, 7, 0.5], ["S", 21, 6.5, 6, 0.5], ["S", 22, 3, 5, 0.5],   # mensole dello sportello
-      ["PAD", 16, 13, 1200],                           # trampolino verso lo sportello
-      ["BOMB", 24, 10], ["B", 9, 13],
-      ["SP4", 2, 13, 21, 10, 9.5, 9.5, 18, 13]]],
-    ["Cuore di Ghiaccio",
-     "simmetrica, verticale: un grande blocco di ghiaccio al centro da conquistare, ponti che crollano ai lati, stalattiti dal soffitto",
-     [["s", 0, 12, 9, 3],                    # pavimenti
-      ["c", 8, 6, 4],                        # cubetto di ghiaccio
-      ["crm", 9, 12, 2],                     # ponti di ghiaccio tra pavimento e cubetto
-      ["c", 2, 22, 1],                       # soffitto
-      ["s", 2, 7.5, 4, 0.5],                 # mensole laterali
-      ["ice", 9.5], ["icec"],                # stalattiti
-      ["pad", 0, 12, 1150],                  # trampolini negli angoli
-      ["k", 6, 10.5, 1, 1.5],
-      ["sp", 2, 12, 3, 7.5]]],
-  ],
-  # =============================================================== L'ORTO
-  [
-    ["Isole Sospese",
-     "asimmetrica: isola grande e bassa a sinistra, isolette di rovine alte a destra; una piattaforma va avanti e indietro, una sale e scende",
-     [["S", 0, 11, 7, 4],                    # isola grande
-      ["S", 10, 13, 6, 2],                   # isola bassa al centro
-      ["S", 20, 9, 6, 2],                    # isola alta a destra
-      ["S", 3, 5, 4, 0.5],                   # ramo alto sinistro
-      ["S", 12, 6, 4, 0.5],                  # zucca appesa al centro
-      ["S", 24, 4, 4, 0.5],                  # ramo alto destro
-      ["MOV", 7, 9, 3, 3, 0, 5.0],           # tavoletta che va e viene
-      ["MOV", 16.5, 11, 3, 0, -4, 4.0],      # ascensore di foglie
-      ["PAD", 11, 13, 1250],
-      ["K", 22, 7.5, 1, 1.5], ["BOMB", 14, 13],
-      ["SP4", 1, 11, 25, 9, 5, 11, 21, 9]]],
-    ["Albero Antico",
-     "verticale e asimmetrica: il tronco dell'albero antico con le piattaforme delle case sugli alberi alternate; due trampolini",
-     [["S", 0, 13, 9, 2], ["S", 19, 13, 9, 2],     # terreno ai lati, vuoto al centro
-      ["S", 13.5, 3, 1, 12],                       # gambo sottile
-      ["S", 13, 2.5, 2, 0.5],                      # germoglio in cima
-      ["S", 9.5, 10, 4, 0.5],                      # foglia bassa (sinistra)
-      ["S", 14.5, 7, 4, 0.5],                      # foglia media (destra)
-      ["S", 9.5, 5.5, 4, 0.5],                     # foglia alta (sinistra)
-      ["S", 2, 8, 4, 0.5], ["S", 21, 9, 4, 0.5],   # rami esterni a quote diverse
-      ["S", 23, 4.5, 4, 0.5],
-      ["PAD", 6, 13, 1200], ["PAD", 20, 13, 1200],
-      ["B", 2, 13], ["BOMB", 25, 13],
-      ["SP4", 4, 13, 23, 13, 3, 8, 16, 7]]],
-  ],
-  # =============================================================== LA STAZIONE ORBITALE
-  [
-    ["Ponte di Comando",
-     "sopra e sotto il ponte della stazione; la piattaforma appesa ai cavi domina il centro, i portali sotto il ponte portano agli angoli in alto",
-     [["c", 13, 26, 2],                      # pavimento
-      ["c", 7, 20, 1],                       # tavolo
-      ["s", 5, 8, 1, 5],                     # gambe del tavolo (ripari sotto)
-      ["s", 0, 9, 3, 1],                     # sedie ai lati
-      ["c", 2.5, 4, 0.5],                    # lampadario appeso
-      ["s", 0, 4, 4, 1],                     # mensole in alto agli angoli
-      ["bombc", 7],
-      ["port", 9, 12, "l", 2, 3, "r", 0],    # sotto il tavolo <-> mensola in alto
-      ["B", 9, 7], ["K", 17, 5.5, 1, 1.5],
-      ["sp", 2, 13, 1, 9]]],
-    ["Torre del Reattore",
-     "verticale a piani: chi sale è più esposto; i propulsori in cima sputano fiamme, le passerelle ai lati crollano",
-     [["c", 12, 20, 3],                      # piano basso
-      ["c", 9, 14, 3],                       # piano medio
-      ["c", 6, 8, 3],                        # piano alto
-      ["s", 0, 9, 3, 1], ["s", 1, 5, 4, 1],  # mensole esterne
-      ["crm", 3, 9, 4],                      # grissini tra mensola e torta
-      ["vent", 11.5, 6],                     # candeline: fiamme a tempo sul piano alto
-      ["kc", 4.5, 1, 1.5],                   # statuina degli sposi in cima: riparo che si rompe
-      ["sp", 4, 12, 1, 9]]],
-  ],
-  # =============================================================== LA CITTÀ SOMMERSA
-  [
-    ["Piscina del Tempio",
-     "la vasca in rovina del tempio sommerso: a destra la colonna alta con il doccione, a sinistra le lastre di pietra; le bolle al centro sollevano, le lastre galleggiano",
-     [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]],   # vasca
-      ["S", 8, 3.5, 3.5, 0.5],               # mensola della spugna (sinistra)
-      ["S", 22, 0.5, 1, 5],                  # colonna del rubinetto
-      ["S", 17, 4.5, 5, 0.5],                # beccuccio (più basso della mensola)
-      ["LIFT", 14, 3, 11.8],                 # colonna di bolle
-      ["MOV", 4, 7, 3, 3, 0, 6.0], ["MOV", 20, 8.5, 3, -3, 0, 6.0],
-      ["K", 7, 10.3, 1, 1.5],
-      ["B", 10, 11.8], ["BOMB", 24, 11.8],
-      ["SP4", 6, 11.8, 21, 11.8, 1.1, 5, 25.9, 5]]],
-    ["Colonnato Sommerso",
-     "asimmetrica: a sinistra il colonnato con le colonne in piedi (ripari sottili), a destra il basamento della statua; il pozzo in basso è un portale a senso unico che riporta in alto",
-     [["S", 5, 10, 9, 1],                    # griglia dello scolapiatti
-      ["S", 6.3, 7.5, 0.4, 2.5], ["S", 8.8, 7.5, 0.4, 2.5], ["S", 11.3, 7.5, 0.4, 2.5],   # piatti in piedi
-      ["S", 0, 13, 5, 2], ["S", 16, 13, 12, 2],    # piani bassi
-      ["S", 18, 9, 4, 4],                    # tazza
-      ["S", 23, 6, 4, 0.5], ["S", 1, 5, 4, 0.5], ["S", 12, 4, 4, 0.5],   # mensole alte
-      ["PORT", 15, 14, "u", 2.5, 4.2, "r", 1],     # scarico -> mensola alta sinistra
-      ["BOMB", 19.5, 9], ["PAD", 25, 13, 1200],
-      ["SP4", 1, 13, 26.5, 13, 9.5, 10, 16, 13]]],
-  ],
-]
+# Le arene si disegnano a griglia in tools/mappe.py (vedi tools/griglia.py): qui diventano elementi.
+sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.abspath(__file__)))
+import griglia
+from mappe import MONDI
+ARENE = [[(nm, idea, griglia.to_elements(rows, extra, mir)) for (nm, idea, rows, extra, mir) in lst] for lst in MONDI]
 
 def mx(x): return W - x
 
@@ -360,6 +232,11 @@ def check(name, objs):
                 if y > 15.5:
                     probs.append("uscita del portale %s cade nel vuoto" % str((px, py)))
                     break
+    sp = [d for k, d in objs if k == "spawns"]
+    if sp:
+        pr, _f, _n = griglia.check_reach(objs, sp[0])
+        probs += pr
+    probs += griglia.check_portals(objs)
     return probs
 
 # ------------------------------------------------------------------ anteprima
@@ -368,15 +245,19 @@ WORLD_COL = [((242, 120, 70), (90, 30, 20)), ((140, 195, 235), (33, 56, 97)), ((
 
 def preview(path):
     from PIL import Image, ImageDraw
-    TS = 22
-    cols = 2
-    rows = len(ARENE)
+    TS = 16
+    cols = 6
+    flat = [(w, i, a) for w, lst in enumerate(ARENE) for i, a in enumerate(lst)]
+    only = [int(v) for v in sys.argv[2].split(",")] if len(sys.argv) > 2 else None
+    if only is not None:
+        flat = [f for f in flat if f[0] in only]
+    rows = (len(flat) + cols - 1) // cols
     img = Image.new("RGB", (cols * (W * TS + 12), rows * (H * TS + 30)), (25, 25, 25))
     d = ImageDraw.Draw(img)
-    for w, lst in enumerate(ARENE):
+    for q, (w, i, (nm, idea, el)) in enumerate(flat):
         bg, fg = WORLD_COL[w]
-        for i, (nm, idea, el) in enumerate(lst):
-            ox, oy = i * (W * TS + 12), w * (H * TS + 30)
+        if True:
+            ox, oy = (q % cols) * (W * TS + 12), (q // cols) * (H * TS + 30)
             d.rectangle([ox, oy + 20, ox + W * TS, oy + 20 + H * TS], fill=bg)
             d.text((ox + 2, oy + 4), "%d.%d %s" % (w, i, nm), fill=(255, 255, 255))
             objs = expand(el)

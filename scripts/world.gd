@@ -1176,30 +1176,42 @@ func _draw_back() -> void:
 					ci.draw_line(Vector2(p2.x - 18 + k * 18, p2.y - 6), Vector2(p2.x - 18 + k * 18, p2.y - 6 - hp2), Color(0.5, 0.5, 0.55), 3.0)
 				ci.draw_rect(Rect2(p2.x - 34, p2.y - 12 - hp2, 68, 8), Color(1.0, 0.85, 0.2))
 			"portal":
-				# disegno piatto: anello del colore della coppia, la tacca indica da che parte si esce
-				for e in [[f.a, f.da], [f.b, f.db]]:
+				# l'entrata risucchia (vortice scuro, frecce verso dentro), l'uscita spinge fuori (anello pieno,
+				# freccia grande nella direzione in cui si esce); la coppia ha lo stesso colore
+				for e in [[f.a, f.da, true], [f.b, f.db, false]]:
 					var pp: Vector2 = e[0]
 					var pc2: Color = f.c
 					var dr: Vector2 = e[1]
-					var is_exit_only: bool = f.get("one", false) and pp == f.b
-					var is_entry_only: bool = f.get("one", false) and pp == f.a
-					# vortice luminoso dentro un anello dipinto (metallo nella stazione, pietra altrove)
-					ci.draw_circle(pp, PORTAL_R + 4.0, Color(pc2.r * 0.15, pc2.g * 0.15, pc2.b * 0.2, 0.95))
-					for kk in 3:
-						var rr2 := PORTAL_R - 4.0 - kk * 7.0
-						ci.draw_arc(pp, rr2, t * (3.0 + kk) + kk, t * (3.0 + kk) + kk + TAU * 0.7, 20, Color(pc2.r, pc2.g, pc2.b, 0.85 - kk * 0.2), 3.0, true)
+					var one: bool = f.get("one", false)
+					var is_entry: bool = (not one) or e[2]
+					var is_exit: bool = (not one) or not e[2]
+					ci.draw_circle(pp, PORTAL_R + 4.0, Color(pc2.r * 0.12, pc2.g * 0.12, pc2.b * 0.16, 0.95))
 					var ptx: Texture2D = Tex.t("portal_metal" if world == 3 else "portal_stone")
 					if ptx != null:
 						var pw := (PORTAL_R + 16.0) * 2.0
-						ci.draw_texture_rect(ptx, Rect2(pp.x - pw / 2, pp.y - pw / 2 - 2, pw, pw * ptx.get_height() / ptx.get_width()), false, Color(1, 1, 1).lerp(pc2, 0.25))
-					ci.draw_arc(pp, PORTAL_R + 4.0, 0, TAU, 32, Color(pc2.r, pc2.g, pc2.b, 0.7), 2.5, true)
-					ci.draw_arc(pp, PORTAL_R - 6.0 + 3.0 * sin(t * 4.0), t * 3.0, t * 3.0 + TAU * 0.6, 20, Color(pc2.r, pc2.g, pc2.b, 0.7), 3.0, true)
-					var tip := pp + dr * (PORTAL_R + 18.0)
-					ci.draw_colored_polygon(PackedVector2Array([tip, pp + dr * (PORTAL_R + 4.0) + dr.orthogonal() * 10.0, pp + dr * (PORTAL_R + 4.0) - dr.orthogonal() * 10.0]), pc2)
-					if is_entry_only:
-						ci.draw_circle(pp, 8.0, Color(0, 0, 0, 0.6))
-					if is_exit_only:
-						ci.draw_circle(pp, 6.0, pc2)
+						ci.draw_texture_rect(ptx, Rect2(pp.x - pw / 2, pp.y - pw / 2 - 2, pw, pw * ptx.get_height() / ptx.get_width()), false, Color(1, 1, 1).lerp(pc2, 0.3))
+					ci.draw_circle(pp, PORTAL_R - 3.0, Color(pc2.r * 0.1, pc2.g * 0.1, pc2.b * 0.14, 0.95))
+					if is_entry and not is_exit:
+						# vortice che gira verso il centro + 4 frecce che puntano dentro
+						for kk in 3:
+							var ph := fmod(t * 0.9 + kk / 3.0, 1.0)
+							var rr2 := (PORTAL_R - 4.0) * (1.0 - ph)
+							ci.draw_arc(pp, rr2, -t * 5.0 + kk * 2.0, -t * 5.0 + kk * 2.0 + TAU * 0.65, 18, Color(pc2.r, pc2.g, pc2.b, 0.9 * (1.0 - ph * 0.6)), 3.0, true)
+						for q in 4:
+							var dq := Vector2.from_angle(q * TAU / 4.0 + PI / 4.0)
+							var bp := pp + dq * (PORTAL_R + 13.0 - 4.0 * fmod(t * 2.0, 1.0))
+							ci.draw_colored_polygon(PackedVector2Array([bp - dq * 9.0, bp + dq.orthogonal() * 6.0, bp - dq.orthogonal() * 6.0]), pc2)
+					else:
+						# anelli che escono + freccia grande verso cui si viene sparati
+						for kk in 2:
+							var ph2 := fmod(t * 1.2 + kk * 0.5, 1.0)
+							ci.draw_arc(pp, 6.0 + (PORTAL_R - 4.0) * ph2, 0, TAU, 20, Color(pc2.r, pc2.g, pc2.b, 0.9 * (1.0 - ph2)), 3.0, true)
+						ci.draw_circle(pp, 7.0, pc2)
+						var tip := pp + dr * (PORTAL_R + 26.0 + 3.0 * sin(t * 6.0))
+						var base2 := pp + dr * (PORTAL_R + 6.0)
+						ci.draw_colored_polygon(PackedVector2Array([tip, base2 + dr.orthogonal() * 13.0, base2 - dr.orthogonal() * 13.0]), Color(0, 0, 0, 0.6))
+						ci.draw_colored_polygon(PackedVector2Array([tip - dr * 3.0, base2 + dr.orthogonal() * 10.0 + dr * 1.5, base2 - dr.orthogonal() * 10.0 + dr * 1.5]), pc2)
+					ci.draw_arc(pp, PORTAL_R + 4.0, 0, TAU, 32, Color(pc2.r, pc2.g, pc2.b, 0.85), 3.0, true)
 			"vine":
 				var vt2: Texture2D = Tex.t("vine")
 				var L: float = f.bottom - f.top

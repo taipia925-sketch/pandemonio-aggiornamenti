@@ -52,6 +52,8 @@ func _ready() -> void:
 		"balance": call_deferred("_balance")
 		"pace": call_deferred("_pace")
 		"layouts": call_deferred("_layouts")
+		"arene": call_deferred("_arene")
+		"ind": call_deferred("_ind")
 		"pads": call_deferred("_pads")
 		"show": call_deferred("_show")
 		"phonetest": pass
@@ -768,16 +770,165 @@ func _balance() -> void:
 ## Misura il ritmo: duelli 1 contro 1 tra CPU, senza carte (come l'inizio di una partita).
 ## Salti, scatti, colpi al secondo, velocità media, tempo in aria, durata dei duelli, scosse della camera.
 ## Una foto per ognuno degli schemi di mappa, con due CPU che giocano.
+func _four_idle() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.conf.rounds = 999
+	main.end_enabled = false
+	main.slots = []
+	for i in 4:
+		main.slots.append({"dev": -10 - i, "shape": i * 2, "color": i, "cpu": true, "lvl": 2})
+	main._clear_players()
+	for i in 4:
+		main._make_player(i)
+
+## Le 60 arene: si caricano tutte, 4 giocatori fermi atterrano sui loro punti di partenza
+## (a terra, non dentro il terreno, non fuori), i punti sono distanti, l'arena è sceglibile dal menu.
+func _arene() -> void:
+	_four_idle()
+	var errs := 0
+	var nmaps := 0
+	for w in 5:
+		for idx in Maps.N:
+			var m: Dictionary = Maps.build(w, idx)
+			nmaps += 1
+			for p in main.players:
+				p.apply_cards([])
+				p.score = 0
+			main.round_n = 0
+			main.next_round(m)
+			for p in main.players:
+				p.ai = Idle.new()
+			var oob0: int = G.dbg.get("oob", 0)
+			var ok_all := true
+			var notes := []
+			for fr in 150:
+				await get_tree().physics_frame
+				for p in main.players:
+					p.invuln = 1.0
+			if main.world.data.name != m.name:
+				ok_all = false; notes.append("arena non caricata")
+			for p in main.players:
+				var sp: Vector2 = m.spawns[p.idx]
+				var on: bool = p.is_on_floor()
+				var inside: bool = p.test_move(p.global_transform, Vector2.ZERO)
+				var far: bool = p.global_position.distance_to(sp) > 40.0
+				if not on or inside or far or not p.alive:
+					ok_all = false
+					notes.append("G%d partenza %s ora %s a terra %s dentro %s" % [p.idx + 1, str(sp.round()), str(p.global_position.round()), str(on), str(inside)])
+			for i in 4:
+				for j in range(i + 1, 4):
+					if (m.spawns[i] as Vector2).distance_to(m.spawns[j]) < 150.0:
+						ok_all = false; notes.append("partenze %d e %d vicine" % [i + 1, j + 1])
+			if G.dbg.get("oob", 0) != oob0:
+				ok_all = false; notes.append("qualcuno è caduto fuori")
+			# il menu: mondo w, arena idx -> si carica proprio questa
+			main.conf.world = w; main.conf.arena = idx
+			var pm: Dictionary = main._pick_map()
+			if pm.name != m.name:
+				ok_all = false; notes.append("il menu sceglie %s" % pm.name)
+			main.conf.world = -1; main.conf.arena = -1
+			var nf := {}
+			for f in m.feats:
+				nf[f.k] = nf.get(f.k, 0) + 1
+			L("%s %d.%-2d %-18s solidi %2d rompibili %d barili %d casse %d elementi %s %s" % ["OK  " if ok_all else "ERR ", w, idx, m.name, m.solids.size(), m.blocks.size(), m.barrels.size(), m.boxes.size(), str(nf), " | ".join(notes)])
+			if not ok_all:
+				errs += 1
+			main.state = "play"
+	L("ARENE caricate %d · con errori %d" % [nmaps, errs])
+	print("ARENE OK" if errs == 0 else "ARENE FALLITO")
+	save_log()
+	get_tree().quit()
+
+## Foto ravvicinate degli indicatori di colpi, ricarica e parata, nei loro stati.
+func _ind() -> void:
+	_four_idle()
+	main.round_n = 0
+	main.next_round(Maps.build(0, 0))
+	for p in main.players:
+		p.ai = Idle.new()
+	await _fly(200)
+	var P: Array = main.players
+	# disposizione: quattro in fila sul pavimento
+	var xs := [150.0, 380.0, 740.0, 970.0]
+	for i in 4:
+		P[i].global_position = Vector2(xs[i], 12 * 40.0 - 15.0)
+		P[i].velocity = Vector2.ZERO
+		P[i].reset_physics_interpolation()
+	var mags := [3, 5, 8, 3]
+	var cards := [[], ["caricatore"], ["mitragliatrice"], []]
+	for i in 4:
+		P[i].apply_cards(cards[i])
+		P[i].ammo = int(P[i].S.mag)
+	L("caricatori: %s" % str(P.map(func(p): return int(p.S.mag))))
+	await _fly(30)
+	for p in P:
+		p.invuln = 0.0
+		p.reload_t = 0.0; p.parry_cd = 0.0; p.parry_t = 0.0; p.ammo = int(p.S.mag); p.auto_reload = 99.0
+	await _fly(30)
+	# stato 1: G1 pronto, G2 ha sparato 2 colpi, G3 in ricarica a metà, G4 vuoto con la parata usata
+	P[1].ammo -= 2
+	P[2].ammo = 0; P[2]._start_reload(); P[2].reload_t = P[2].reload_total * 0.5
+	P[3].ammo = 0; P[3].auto_reload = 99.0
+	P[3].parry_cd = P[3].S.parry_cd * 0.6
+	await _fly(24)
+	shot("ind_1")
+	L("stato 1: colpi %s ricarica %s parata pronta %s" % [str(P.map(func(p): return p.ammo)), str(P.map(func(p): return snappedf(p.reload_t, 0.01))), str(P.map(func(p): return p.parry_ready()))])
+	# stato 2: G1 para (scudo), G2 spara (lampo del colpo), G3 ricarica finita (lampo), G4 la parata torna pronta (onda)
+	P[0].parry_t = P[0].S.parry_t; P[0].parry_cd = P[0].S.parry_cd
+	P[1]._fire()
+	P[2].reload_t = 0.02
+	P[3].parry_cd = 0.02
+	await _fly(4)
+	shot("ind_2")
+	L("stato 2: colpi %s ricarica %s parata pronta %s" % [str(P.map(func(p): return p.ammo)), str(P.map(func(p): return snappedf(p.reload_t, 0.01))), str(P.map(func(p): return p.parry_ready()))])
+	# stato 3: subito dopo la parata di G1 (anello che si rompe, scudo vuoto che si riempie)
+	await _fly(30)
+	shot("ind_3")
+	# coerenza con lo stato vero lungo una ricarica: gli indicatori leggono ammo e reload_t ogni fotogramma
+	var a: Node = P[1]
+	a.ammo = 0; a._start_reload()
+	var steps := []
+	var tot: float = a.reload_total
+	var fr := 0
+	while a.reload_t > 0.0 and fr < 600:
+		await get_tree().physics_frame
+		fr += 1
+	steps.append(fr)
+	await get_tree().physics_frame
+	ck("ricarica: dura quanto il tempo vero (%.2f s)" % tot, absf(fr / 60.0 - tot) < 0.05, "%d fotogrammi" % fr)
+	ck("ricarica: alla fine il caricatore è pieno e il lampo parte", a.ammo == int(a.S.mag) and a.ind_full_t > 0.0, "colpi %d lampo %.2f" % [a.ammo, a.ind_full_t])
+	if OS.get_environment("IND_DEMO") != "":
+		# dimostrazione per il video: ognuno spara a raffiche, ricarica coi tempi veri e para ogni tanto
+		var empty_t := [0.0, 0.0, 0.0, 0.0]
+		for f in 60 * 18:
+			await get_tree().physics_frame
+			for i in 4:
+				var q: Node = P[i]
+				q.hp = q.max_hp
+				var ph := (f + i * 37) % 240
+				if ph < 120 and ph % 22 == 0 and q.ammo > 0 and q.reload_t <= 0.0:
+					q._fire()
+				if q.ammo <= 0 and q.reload_t <= 0.0:
+					empty_t[i] += 1.0 / 60.0
+					if empty_t[i] >= 0.3:
+						q._start_reload(); empty_t[i] = 0.0
+				if (f + i * 70) % 330 == 200 and q.parry_ready():
+					q.parry_t = q.S.parry_t; q.parry_cd = q.S.parry_cd
+	save_log()
+	get_tree().quit()
+
 func _layouts() -> void:
 	main._stop_demo()
 	main.mode = "cpu"
 	main.conf.rounds = 999
 	main.end_enabled = false
 	main.slots = []
-	for i in 2:
-		main.slots.append({"dev": -10 - i, "shape": (int(OS.get_environment("PACE_SWAP")) - i if OS.get_environment("PACE_SWAP") != "" else i) * 3, "color": i, "cpu": true, "lvl": 2})
+	var ln := clampi(int(OS.get_environment("LAYOUT_N")) if OS.get_environment("LAYOUT_N") != "" else 2, 2, 4)
+	for i in ln:
+		main.slots.append({"dev": -10 - i, "shape": (int(OS.get_environment("PACE_SWAP")) - i if OS.get_environment("PACE_SWAP") != "" else i) * 3 % 8, "color": i, "cpu": true, "lvl": 2})
 	main._clear_players()
-	for i in 2:
+	for i in ln:
 		main._make_player(i)
 	var only := int(OS.get_environment("LAYOUT_SECS")) if OS.get_environment("LAYOUT_SECS") != "" else 4
 	var from_li := int(OS.get_environment("LAYOUT_FROM")) if OS.get_environment("LAYOUT_FROM") != "" else 0
@@ -1406,7 +1557,8 @@ func _show_all() -> void:
 		main.round_won = true
 		main.next_round(Maps.build(r / Maps.N, r % Maps.N))
 		var fr := 0
-		while fr < 60 * 20:
+		var cap := int(OS.get_environment("SHOW_CAP")) if OS.get_environment("SHOW_CAP") != "" else 20
+		while fr < 60 * cap:
 			await get_tree().physics_frame
 			fr += 1
 			if main.state in ["round_end", "cards", "match_end"]:
@@ -1560,20 +1712,25 @@ func _fisica() -> void:
 						a.reset_physics_interpolation()
 						var tele := 0
 						var last: Vector2 = a.global_position
+						var oob0: int = G.dbg.get("oob", 0)
+						var p_land := false
 						for fr in 240:
 							await get_tree().physics_frame
 							if a.global_position.distance_to(last) > 120.0:
 								tele += 1
 							last = a.global_position
+							if tele >= 1 and a.is_on_floor():
+								p_land = true
 							if not a.alive:
 								break
+						var fell: bool = G.dbg.get("oob", 0) != oob0
 						nport += 1
 						if main.world.data.name != pm.name:
 							L("   attenzione: durante la prova l'arena è cambiata")
-						ck("portale %s bocca %s entrando con %s: nessun giro (passaggi %d)" % [pm.name, str((mo as Vector2).round()), str(v), tele], tele >= 1 and tele <= 2, "posizione finale %s" % str(a.global_position.round()))
+						ck("portale %s bocca %s entrando con %s: un passaggio, si atterra, non si cade (passaggi %d)" % [pm.name, str((mo as Vector2).round()), str(v), tele], tele == 1 and p_land and not fell, "posizione finale %s a terra %s caduto %s" % [str(a.global_position.round()), str(p_land), str(fell)])
 	L("INFO  prove sui portali: %d" % nport)
 	# un colpo dentro un portale esce dall'altra parte nella direzione della bocca
-	var tp: Dictionary = Maps.build(3, 0)
+	var tp: Dictionary = Maps.build(3, 3)
 	main.next_round(tp)
 	await _fly(100)
 	for p in main.players:
