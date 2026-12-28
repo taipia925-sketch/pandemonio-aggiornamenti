@@ -843,17 +843,21 @@ func _wi() -> int:
 func _is_rect(poly: PackedVector2Array) -> bool:
 	return poly.size() == 4 and is_equal_approx(poly[0].y, poly[1].y) and is_equal_approx(poly[1].x, poly[2].x)
 
-## Terreno illustrato a tema cibo: ogni mondo ha il suo materiale, sempre con un contorno scuro spesso
-## e un bordo superiore chiaro, così ciò che è solido si distingue subito dal fondale dipinto.
-## [riempimento, contorno, bordo sopra, dettaglio, cassa]
+## Terreno dipinto dei 5 mondi (lo stile delle immagini di riferimento): fonderia di ferro e lava, ghiacciaio,
+## rovine della giungla al neon, metallo della stazione orbitale, pietra della città sommersa.
+## Blocchi: materiale del mondo ripetuto + bordo superiore dipinto + ombra e contorno scuro sottile,
+## così ciò che è solido si stacca dal fondale. Piattaforme sottili: la lastra dipinta del mondo.
+## [luce del bordo, contorno, colore pieno, dettaglio, catena]
 const FLAT := {
-	-1: [Color(0.62, 0.38, 0.2), Color(0.2, 0.1, 0.05), Color(0.85, 0.62, 0.35), Color(0.5, 0.3, 0.15), Color(0.55, 0.33, 0.17)],
-	0: [Color(0.66, 0.3, 0.18), Color(0.22, 0.07, 0.04), Color(0.9, 0.6, 0.38), Color(0.5, 0.2, 0.12), Color(0.6, 0.38, 0.2)],
-	1: [Color(0.36, 0.58, 0.84), Color(0.08, 0.17, 0.33), Color(0.96, 0.99, 1.0), Color(0.62, 0.8, 0.96), Color(0.55, 0.75, 0.95)],
-	2: [Color(0.5, 0.31, 0.16), Color(0.16, 0.09, 0.04), Color(0.42, 0.78, 0.24), Color(0.38, 0.22, 0.1), Color(0.62, 0.42, 0.22)],
-	3: [Color(0.64, 0.4, 0.22), Color(0.22, 0.1, 0.05), Color(0.92, 0.2, 0.22), Color(0.52, 0.3, 0.16), Color(0.74, 0.5, 0.3)],
-	4: [Color(0.22, 0.56, 0.62), Color(0.05, 0.18, 0.22), Color(0.86, 0.92, 0.95), Color(0.55, 0.82, 0.86), Color(0.4, 0.7, 0.75)],
+	-1: [Color(1.0, 0.55, 0.2), Color(0.03, 0.02, 0.02), Color(0.22, 0.13, 0.1), Color(0.5, 0.3, 0.2), Color(0.35, 0.32, 0.3)],
+	0: [Color(1.0, 0.5, 0.15), Color(0.03, 0.02, 0.02), Color(0.24, 0.13, 0.1), Color(1.0, 0.45, 0.1), Color(0.3, 0.27, 0.26)],
+	1: [Color(0.85, 0.97, 1.0), Color(0.03, 0.06, 0.12), Color(0.36, 0.55, 0.78), Color(0.75, 0.9, 1.0), Color(0.6, 0.7, 0.8)],
+	2: [Color(0.35, 1.0, 0.75), Color(0.02, 0.05, 0.04), Color(0.2, 0.3, 0.22), Color(0.95, 0.35, 0.95), Color(0.2, 0.5, 0.25)],
+	3: [Color(0.35, 0.85, 1.0), Color(0.02, 0.03, 0.05), Color(0.28, 0.3, 0.35), Color(1.0, 0.65, 0.2), Color(0.45, 0.48, 0.55)],
+	4: [Color(0.45, 1.0, 0.85), Color(0.02, 0.06, 0.06), Color(0.24, 0.38, 0.34), Color(0.95, 0.5, 0.4), Color(0.3, 0.33, 0.3)],
 }
+const FILL_S := 0.3     # scala della texture del materiale (pixel della texture -> mondo)
+const CAP_S := 0.42     # scala del bordo superiore dipinto
 
 func _fc() -> Array:
 	return FLAT[world if FLAT.has(world) else -1]
@@ -863,114 +867,81 @@ func _draw_piece(poly: PackedVector2Array, r: Rect2, _kind: String) -> void:
 	if _is_rect(poly):
 		_draw_slab(self, r, fc)
 		return
-	# sagome libere (la vasca): riempimento, contorno e bordo chiaro sui lati rivolti in alto
-	_safe_poly(self, poly, fc[0])
-	var cen := Vector2.ZERO
-	for p in poly: cen += p
-	cen /= poly.size()
+	# sagome libere (la vasca in rovina): materiale del mondo ripetuto, bordo acceso sui lati rivolti in alto
+	var sh := PackedVector2Array()
+	for p in poly: sh.append(p + Vector2(6, 8))
+	_safe_poly(self, sh, Color(0, 0, 0, 0.35))
+	var ftx: Texture2D = Tex.t("fill_%d" % _wi())
+	if ftx != null:
+		var uv := PackedVector2Array()
+		for p in poly: uv.append(p / (ftx.get_size() * FILL_S))
+		var cols := PackedColorArray()
+		for p in poly: cols.append(Color(1, 1, 1))
+		draw_polygon(poly, cols, uv, ftx)
+	else:
+		_safe_poly(self, poly, fc[2])
 	for e in _edges(poly):
 		var a: Vector2 = e[0]; var b: Vector2 = e[1]; var n: Vector2 = e[2]
 		if Geometry2D.is_point_in_polygon((a + b) * 0.5 + n * 4.0, poly):
 			n = -n
 		if n.y < -0.5:
-			draw_line(a + Vector2(0, 5), b + Vector2(0, 5), fc[2], 10.0)
+			draw_line(a + Vector2(0, 3), b + Vector2(0, 3), Color(fc[0].r, fc[0].g, fc[0].b, 0.3), 8.0, true)
+			draw_line(a + Vector2(0, 1.5), b + Vector2(0, 1.5), fc[0], 3.0, true)
 	var cl := poly.duplicate(); cl.append(poly[0])
-	draw_polyline(cl, fc[1], 4.0, true)
+	draw_polyline(cl, fc[1], 3.0, true)
 
-## Un blocco rettangolare nel materiale del mondo. Le lastre sottili (piattaforme) sono assi/ripiani.
+## Un blocco rettangolare nel materiale dipinto del mondo. Le lastre sottili sono le piattaforme dipinte.
 func _draw_slab(ci: CanvasItem, r: Rect2, fc: Array, a := 1.0) -> void:
-	var thin := r.size.y <= 22.0
-	var fill: Color = fc[0]; var line: Color = fc[1]; var top: Color = fc[2]; var det: Color = fc[3]
-	fill.a = a; line.a = a; top.a = a; det.a = a
-	var w := world
-	ci.draw_rect(r, fill)
-	# ombra in basso: dà volume
-	if not thin:
-		ci.draw_rect(Rect2(r.position.x, r.end.y - minf(16.0, r.size.y * 0.3), r.size.x, minf(16.0, r.size.y * 0.3)), Color(0, 0, 0, 0.18 * a))
-	# disegno interno, tenuto dentro al blocco
-	var x0 := r.position.x; var y0 := r.position.y; var x1 := r.end.x; var y1 := r.end.y
-	match w:
-		0:  # mattoni del forno
-			var row := 0
-			var yy := y0 + 14.0
-			while yy < y1 - 4.0:
-				ci.draw_line(Vector2(x0 + 2, yy), Vector2(x1 - 2, yy), det, 2.0)
-				var xx := x0 + (22.0 if row % 2 == 0 else 2.0)
-				while xx < x1 - 6.0:
-					ci.draw_line(Vector2(xx, yy), Vector2(xx, minf(yy + 18.0, y1 - 2)), det, 2.0)
-					xx += 40.0
-				yy += 18.0; row += 1
-			if not thin and r.size.y > 50.0:
-				for k in int(r.size.x / 90.0):
-					var ep := Vector2(x0 + 40.0 + k * 90.0 + fmod(k * 37.0, 30.0), y1 - 10.0)
-					ci.draw_circle(ep, 4.0, Color(1.0, 0.55, 0.15, 0.7 * a))
-		1:  # ghiaccio: riflessi obliqui
-			var xx2 := x0 + 18.0
-			while xx2 < x1 - 10.0:
-				var h := minf(r.size.y - 8.0, 26.0)
-				if h > 6.0:
-					ci.draw_line(Vector2(xx2, y0 + 10.0 + h), Vector2(xx2 + h * 0.5, y0 + 10.0), Color(1, 1, 1, 0.28 * a), 3.0)
-				xx2 += 56.0
-		2:  # terra con sassolini
-			if not thin:
-				for k in int(r.size.x * r.size.y / 1800.0):
-					var px := x0 + fmod(k * 53.0 + y0, maxf(8.0, r.size.x - 12.0)) + 6.0
-					var py := y0 + 22.0 + fmod(k * 31.0 + x0, maxf(4.0, r.size.y - 30.0))
-					ci.draw_circle(Vector2(px, py), 3.0 + fmod(k, 3.0), det)
-			else:
-				ci.draw_line(Vector2(x0 + 4, y0 + r.size.y * 0.6), Vector2(x1 - 4, y0 + r.size.y * 0.6), det, 2.0)
-		3:  # legno a doghe
-			var yy3 := y0 + 22.0
-			while yy3 < y1 - 6.0:
-				ci.draw_line(Vector2(x0 + 2, yy3), Vector2(x1 - 2, yy3), det, 2.0)
-				yy3 += 16.0
-			if thin:
-				ci.draw_line(Vector2(x0 + 4, y1 - 5), Vector2(x1 - 4, y1 - 5), det, 2.0)
-		4:  # piastrelle
-			var yy4 := y0 + 12.0 + 26.0
-			while yy4 < y1 - 6.0:
-				ci.draw_line(Vector2(x0 + 2, yy4), Vector2(x1 - 2, yy4), det, 2.0)
-				yy4 += 26.0
-			var xx4 := x0 + 26.0
-			while xx4 < x1 - 6.0 and not thin:
-				ci.draw_line(Vector2(xx4, y0 + 12.0), Vector2(xx4, y1 - 2), det, 2.0)
-				xx4 += 26.0
-	# bordo superiore chiaro nel materiale del mondo
-	var cap := minf(10.0, r.size.y * 0.5)
-	match w:
-		1:  # neve con gocce
-			ci.draw_rect(Rect2(x0 - 2, y0 - 3, r.size.x + 4, cap + 3), top)
-			var xd := x0 + 14.0
-			var k1 := 0
-			while xd < x1 - 10.0:
-				ci.draw_circle(Vector2(xd, y0 + cap), 4.0 + fmod(k1 * 1.7, 3.0), top)
-				xd += 22.0 + fmod(k1 * 13.0, 12.0); k1 += 1
-		2:  # erba con ciuffi
-			ci.draw_rect(Rect2(x0 - 2, y0 - 2, r.size.x + 4, cap + 2), top)
-			var xg := x0 + 6.0
-			var k2 := 0
-			while xg < x1 - 4.0:
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(xg - 4, y0), Vector2(xg, y0 - 7.0 - fmod(k2 * 3.0, 5.0)), Vector2(xg + 4, y0)]), top)
-				xg += 13.0; k2 += 1
-		3:  # tovaglia a quadri con l'orlo
-			var sq := 12.0
-			var xq := x0
-			var kq := 0
-			while xq < x1:
-				var wq := minf(sq, x1 - xq)
-				ci.draw_rect(Rect2(xq, y0 - 2, wq, cap + 2), top if kq % 2 == 0 else Color(1, 1, 1, a))
-				xq += sq; kq += 1
-		_:
-			ci.draw_rect(Rect2(x0, y0, r.size.x, cap), top)
-	ci.draw_rect(Rect2(r.position + Vector2(-1, -2), r.size + Vector2(2, 2)), line, false, 3.0)
+	var wi := _wi()
+	if r.size.y <= 22.0:
+		_draw_thin(ci, r, a)
+		return
+	# ombra portata: il blocco si stacca dal fondale
+	ci.draw_rect(Rect2(r.position + Vector2(7, 9), r.size), Color(0, 0, 0, 0.32 * a))
+	var ftx: Texture2D = Tex.t("fill_%d" % wi)
+	if ftx != null:
+		Tex.nine(ci, ftx, r, [0, 0, 0, 0], FILL_S, Color(1, 1, 1, a))
+	else:
+		ci.draw_rect(r, Color(fc[2].r, fc[2].g, fc[2].b, a))
+	# un po' più scuro in basso: volume
+	var sh := minf(40.0, r.size.y * 0.45)
+	ci.draw_rect(Rect2(r.position.x, r.end.y - sh, r.size.x, sh), Color(0, 0, 0, 0.22 * a))
+	ci.draw_rect(r, Color(fc[1].r, fc[1].g, fc[1].b, 0.9 * a), false, 2.0)
+	# bordo superiore dipinto (lava, neve, muschio al neon, luci, coralli): dove si cammina si vede subito
+	var ctx: Texture2D = Tex.t("cap_%d" % wi)
+	if ctx != null:
+		var mt: Dictionary = Tex.m("cap_%d" % wi)
+		var surf: float = mt.get("surf", 0)
+		var dr := Rect2(r.position.x - 3.0, r.position.y - surf * CAP_S - 2.0, r.size.x + 6.0, ctx.get_height() * CAP_S)
+		Tex.nine(ci, ctx, dr, [60, 0, 60, 0], CAP_S, Color(1, 1, 1, a))
+	else:
+		ci.draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 6.0), Color(fc[0].r, fc[0].g, fc[0].b, a))
 
-## Catene da cui pendono le piattaforme sottili che non toccano niente ai lati: solo decorazione, dietro.
+## Lastra sottile dipinta del mondo (passerella di ferro, lastra di ghiaccio, tronco con muschio, trave della
+## stazione, architrave sommerso).
+func _draw_thin(ci: CanvasItem, r: Rect2, a: float) -> void:
+	var wi := _wi()
+	var tx: Texture2D = Tex.t("plat_%d" % wi)
+	ci.draw_rect(Rect2(r.position + Vector2(6, 10), Vector2(r.size.x, maxf(r.size.y, 14.0))), Color(0, 0, 0, 0.28 * a))
+	if tx == null:
+		ci.draw_rect(r, Color(0.3, 0.3, 0.3, a))
+		return
+	var mt: Dictionary = Tex.m("plat_%d" % wi)
+	var surf: float = mt.get("surf", 0)
+	var sp := maxf(r.size.y, 16.0) / maxf(10.0, mt.get("bottom", 100) - surf)
+	var dr := Rect2(r.position.x - 4, r.position.y - surf * sp, r.size.x + 8, tx.get_height() * sp)
+	var ml: float = mt.get("left", 0) + 80
+	var mr: float = mt.get("w", 1400) - mt.get("right", 1400) + 80
+	Tex.nine(ci, tx, dr, [ml, 0, mr, 0], sp, Color(1, 1, 1, a))
+
+## Da cosa pendono le piattaforme sottili che non toccano niente ai lati (solo decorazione, dietro):
+## catene di ferro nella fonderia, liane al neon nella giungla, cavi luminosi nella stazione, catene
+## arrugginite nella città sommersa. Nel ghiacciaio le lastre galleggiano: niente.
 func _draw_chains() -> void:
 	var fc := _fc()
-	var cc: Color = fc[1].lerp(Color(0.5, 0.5, 0.55), 0.35)
-	cc.a = 0.85
-	# frigo e lavello: i ripiani poggiano sui supporti del mobile, niente catene
-	if world == 1 or world == 4:
+	var cc: Color = fc[4]
+	cc.a = 0.95
+	if world == 1:
 		return
 	for o in pieces:
 		var r: Rect2 = o.rect
@@ -989,68 +960,76 @@ func _draw_chains() -> void:
 				break
 		if attached:
 			continue
-		for xa in [r.position.x + 12.0, r.end.x - 12.0]:
+		for xa in [r.position.x + 14.0, r.end.x - 14.0]:
 			var top := -40.0
 			for q in pieces:
 				var qr: Rect2 = q.rect
 				if q != o and xa > qr.position.x and xa < qr.end.x and qr.end.y <= r.position.y + 1.0:
 					top = maxf(top, qr.end.y)
-			# la catena si vede solo se c'è abbastanza spazio sopra
 			if r.position.y - top < 60.0:
 				continue
-			if world == 2:
-				# orto: liana verde ondulata con qualche foglia
-				var vc := Color(0.25, 0.55, 0.18, 0.9)
-				var pts := PackedVector2Array()
-				var yv := top
-				while yv < r.position.y:
-					pts.append(Vector2(xa + sin(yv * 0.06) * 4.0, yv))
-					yv += 8.0
-				pts.append(Vector2(xa, r.position.y))
-				if pts.size() >= 2:
-					draw_polyline(pts, vc, 3.0, true)
-				var yl := top + 30.0
-				while yl < r.position.y - 20.0:
-					draw_colored_polygon(PackedVector2Array([Vector2(xa, yl), Vector2(xa + 10, yl - 6), Vector2(xa + 14, yl + 2)]), Color(0.35, 0.7, 0.25, 0.9))
-					yl += 70.0
-				continue
-			if world == 3:
-				# tavola: cordoncino dorato
-				draw_line(Vector2(xa, top), Vector2(xa, r.position.y), Color(0.85, 0.65, 0.25, 0.9), 3.0)
-				continue
-			var yy := top
-			var k := 0
-			while yy < r.position.y - 4.0:
-				if k % 2 == 0:
-					draw_rect(Rect2(xa - 3, yy, 6, 10), cc, false, 2.0)
-				else:
-					draw_line(Vector2(xa, yy), Vector2(xa, yy + 10.0), cc, 3.0)
-				yy += 9.0; k += 1
+			match world:
+				2:
+					# liana dipinta con i fiori al neon
+					var vt: Texture2D = Tex.t("vine")
+					if vt != null:
+						var vw := 26.0
+						var L := r.position.y - top + 6.0
+						var yv := top
+						while yv < r.position.y:
+							var hh := minf(vw * vt.get_height() / vt.get_width(), r.position.y - yv + 6.0)
+							draw_texture_rect_region(vt, Rect2(xa - vw / 2, yv, vw, hh), Rect2(0, 0, vt.get_width(), hh / vw * vt.get_width()))
+							yv += hh
+				3:
+					# cavo d'acciaio con luci che scorrono
+					draw_line(Vector2(xa, top), Vector2(xa, r.position.y), Color(0.12, 0.13, 0.16), 5.0)
+					draw_line(Vector2(xa - 1, top), Vector2(xa - 1, r.position.y), Color(0.5, 0.55, 0.62), 2.0)
+					var yl := top + fmod(t * 60.0, 40.0)
+					while yl < r.position.y - 4.0:
+						draw_circle(Vector2(xa, yl), 2.5, Color(fc[0].r, fc[0].g, fc[0].b, 0.8))
+						yl += 40.0
+				_:
+					# catena a maglie (ferro scuro; arrugginita e con alghe nella città sommersa)
+					var yy := top
+					var k := 0
+					while yy < r.position.y - 4.0:
+						if k % 2 == 0:
+							draw_rect(Rect2(xa - 4, yy, 8, 12), Color(0.05, 0.04, 0.04, 0.95), false, 4.0)
+							draw_rect(Rect2(xa - 4, yy, 8, 12), cc, false, 2.0)
+						else:
+							draw_line(Vector2(xa, yy - 1), Vector2(xa, yy + 12.0), Color(0.05, 0.04, 0.04, 0.95), 5.0)
+							draw_line(Vector2(xa, yy - 1), Vector2(xa, yy + 12.0), cc, 2.5)
+						if world == 4 and k % 5 == 2:
+							draw_colored_polygon(PackedVector2Array([Vector2(xa, yy), Vector2(xa + 9, yy + 4), Vector2(xa + 2, yy + 14)]), Color(0.2, 0.55, 0.35, 0.85))
+						yy += 10.0; k += 1
 
-## Blocco che si rompe: biscotto chiaro con le crepe, che si allargano man mano che si rovina.
-const BREAK_COL := {-1: Color(0.95, 0.78, 0.4), 0: Color(0.98, 0.8, 0.38), 1: Color(0.93, 0.97, 1.0),
-	2: Color(0.93, 0.55, 0.2), 3: Color(1.0, 0.9, 0.72), 4: Color(0.98, 0.86, 0.38)}
+## Colore dei frammenti dei blocchi che si rompono e dei ponti che crollano (materiale del mondo).
+const BREAK_COL := {-1: Color(0.4, 0.25, 0.2), 0: Color(0.4, 0.22, 0.16), 1: Color(0.72, 0.87, 1.0),
+	2: Color(0.32, 0.45, 0.3), 3: Color(0.5, 0.53, 0.6), 4: Color(0.38, 0.52, 0.47)}
 
+## Blocco che si rompe: un pezzo del materiale del mondo con crepe accese che si allargano man mano che si rovina.
 func _draw_block(r: Rect2, life := 1.0) -> void:
-	var bc: Color = BREAK_COL[world if BREAK_COL.has(world) else -1]
-	var dk: Color = bc.darkened(0.55)
-	draw_rect(r, bc)
-	# puntini del biscotto
-	for k in int(r.size.x * r.size.y / 260.0):
-		draw_circle(r.position + Vector2(6.0 + fmod(k * 17.0, r.size.x - 12.0), 8.0 + fmod(k * 23.0, r.size.y - 14.0)), 2.0, bc.darkened(0.25))
-	# crepe: già visibili da nuovo (si capisce che si rompe), più lunghe quando è rovinato
+	var fc := _fc()
+	draw_rect(Rect2(r.position + Vector2(6, 8), r.size), Color(0, 0, 0, 0.3))
+	var ftx: Texture2D = Tex.t("fill_%d" % _wi())
+	if ftx != null:
+		Tex.nine(self, ftx, r, [0, 0, 0, 0], FILL_S * 0.7)
+	draw_rect(r, Color(0, 0, 0, 0.18))
 	var c := r.get_center()
 	var dmg := 1.0 - life
 	var arms := [Vector2(-0.45, -0.4), Vector2(0.4, -0.3), Vector2(0.1, 0.45), Vector2(-0.3, 0.35)]
+	var glow: Color = fc[3]
 	for v in arms:
 		var tip: Vector2 = c + v * r.size * (0.5 + 0.5 * dmg)
 		var mid: Vector2 = c + v * r.size * 0.3 + Vector2(v.y, -v.x) * 6.0
-		draw_polyline(PackedVector2Array([c, mid, tip]), dk, 2.0 + 2.0 * dmg, true)
-	draw_rect(r, dk, false, 3.0)
+		draw_polyline(PackedVector2Array([c, mid, tip]), Color(0.02, 0.02, 0.02, 0.9), 4.0 + 2.0 * dmg, true)
+		draw_polyline(PackedVector2Array([c, mid, tip]), Color(glow.r, glow.g, glow.b, 0.5 + 0.5 * dmg), 1.5 + 1.0 * dmg, true)
+	draw_rect(r, fc[1], false, 3.0)
+	draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 3.0), fc[0])
 
 func _draw_plat(r: Rect2, a: float, ci: CanvasItem = null) -> void:
 	var c := ci if ci != null else self
-	_draw_slab(c, Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 14.0))), _fc(), a)
+	_draw_thin(c, Rect2(r.position, Vector2(r.size.x, maxf(r.size.y, 14.0))), a)
 
 # =================================================================== disegno animato (dietro ai personaggi)
 
@@ -1063,11 +1042,15 @@ func _draw_back() -> void:
 		if not is_instance_valid(bx):
 			continue
 		var h := Maps.BOX / 2.0
+		ci.draw_set_transform(bx.global_position + Vector2(5, 7), bx.rotation)
+		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), Color(0, 0, 0, 0.3))
 		ci.draw_set_transform(bx.global_position, bx.rotation)
-		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), fcb[4])
-		ci.draw_rect(Rect2(-h + 5, -h + 5, h * 2 - 10, h * 2 - 10), fcb[4].darkened(0.3), false, 3.0)
-		ci.draw_line(Vector2(-h + 6, -h + 6), Vector2(h - 6, h - 6), fcb[4].darkened(0.3), 3.0)
-		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), fcb[1], false, 3.0)
+		var ctx2: Texture2D = Tex.t("crate_%d" % _wi())
+		if ctx2 != null:
+			ci.draw_texture_rect(ctx2, Rect2(-h - 2, -h - 2, h * 2 + 4, h * 2 + 4), false)
+		else:
+			ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), fcb[2])
+		ci.draw_rect(Rect2(-h, -h, h * 2, h * 2), fcb[1], false, 2.0)
 	ci.draw_set_transform(Vector2.ZERO, 0.0)
 	# pezzi che crollano o lampeggiano
 	for o in pieces:
@@ -1106,7 +1089,7 @@ func _draw_back() -> void:
 				_draw_plat(Rect2(f.cur, f.rect.size), 1.0, ci)
 			"crumble":
 				if f.state != "broken":
-					# ponte che crolla: pezzi di biscotto staccati tra loro (si capisce che non regge)
+					# ponte che crolla: pezzi del materiale del mondo staccati tra loro, con crepe (si capisce che non regge)
 					var sh := Vector2(sin(t * 70.0) * 3.0, 0) if f.get("state", "") == "shaking" else Vector2.ZERO
 					var bc: Color = BREAK_COL[world if BREAK_COL.has(world) else -1]
 					var fr: Rect2 = f.rect
@@ -1115,10 +1098,16 @@ func _draw_back() -> void:
 					for k in nseg:
 						var dy := sin(k * 2.3) * 1.5
 						var seg := Rect2(fr.position + sh + Vector2(k * sw + 2.0, dy), Vector2(sw - 4.0, 16.0))
-						ci.draw_rect(seg, bc if f.get("state", "") != "shaking" else bc.lerp(Color(1, 0.4, 0.3), 0.5))
-						ci.draw_rect(seg, bc.darkened(0.55), false, 2.5)
-						ci.draw_circle(seg.get_center() + Vector2(-4, -1), 2.0, bc.darkened(0.3))
-						ci.draw_circle(seg.get_center() + Vector2(5, 2), 2.0, bc.darkened(0.3))
+						var ftx2: Texture2D = Tex.t("fill_%d" % _wi())
+						if ftx2 != null:
+							Tex.nine(ci, ftx2, seg, [0, 0, 0, 0], FILL_S * 0.6)
+						else:
+							ci.draw_rect(seg, bc)
+						if f.get("state", "") == "shaking":
+							ci.draw_rect(seg, Color(1, 0.35, 0.2, 0.45))
+						ci.draw_line(seg.position + Vector2(sw * 0.3, 2), seg.position + Vector2(sw * 0.5, 13), Color(0, 0, 0, 0.7), 2.0)
+						ci.draw_rect(seg, _fc()[1], false, 2.0)
+						ci.draw_line(seg.position, Vector2(seg.end.x, seg.position.y), _fc()[0], 2.0)
 			"conveyor":
 				var r: Rect2 = f.rect
 				var ctx: Texture2D = Tex.t("conveyor")
@@ -1132,24 +1121,32 @@ func _draw_back() -> void:
 						ci.draw_polyline(PackedVector2Array([Vector2(x, r.position.y - 1), Vector2(x + 7 * d, r.position.y + 3), Vector2(x, r.position.y + 7)]), Color(1.0, 0.7, 0.2, 0.9), 2.5)
 					x += 40.0
 			"crusher":
-				# batticarne piatto: asta e testa a tinta unita; prima di battere lampeggia e mostra dove cade
+				# pressa d'acciaio dipinta: asta e testa con le strisce di pericolo; prima di battere lampeggia e mostra dove cade
 				var cr := _crusher_rect(f)
-				var fc0: Color = FLAT[world if FLAT.has(world) else -1][0]
-				ci.draw_rect(Rect2(f.x - 9, f.top, 18, maxf(0.0, cr.end.y - 26.0 - f.top)), fc0.darkened(0.2))
-				var head := Rect2(f.x - f.w / 2.0, cr.end.y - 30.0, f.w, 30.0)
-				ci.draw_rect(head, Color(0.75, 0.76, 0.8))
-				for k in 5:
-					ci.draw_rect(Rect2(head.position.x + 6 + k * (f.w - 12) / 5.0, head.end.y - 8, (f.w - 12) / 5.0 - 4, 8), Color(0.55, 0.56, 0.6))
+				var head := Rect2(f.x - f.w / 2.0, cr.end.y - 34.0, f.w, 34.0)
+				var rod: Texture2D = Tex.t("press_rod")
+				var ph: Texture2D = Tex.t("press_head")
+				var rl := maxf(0.0, head.position.y - f.top + 6.0)
+				if rod != null and rl > 0.0:
+					Tex.nine(ci, rod, Rect2(f.x - 12, f.top, 24, rl), [0, 40, 0, 40], 24.0 / rod.get_width())
+				if ph != null:
+					var hh2: float = f.w * ph.get_height() / ph.get_width()
+					ci.draw_texture_rect(ph, Rect2(head.position.x, head.end.y - hh2, f.w, hh2), false)
+				else:
+					ci.draw_rect(head, Color(0.75, 0.76, 0.8))
 				if f.get("st", "") == "warn":
 					var a := 0.5 + 0.5 * sin(t * 30.0)
 					ci.draw_rect(Rect2(f.x - f.w / 2, cr.end.y, f.w, f.bottom - cr.end.y), Color(1, 0.25, 0.1, 0.22 * a))
 					ci.draw_rect(head, Color(1, 0.3, 0.1, 0.6 * a))
 			"vent":
-				# fornello/candelina: base piatta; avviso = fiammella che trema, poi colonna di fuoco
+				# griglia del fuoco (nella stazione: ugello del propulsore); avviso = fiammella che trema, poi colonna di fuoco
 				var p: Vector2 = f.pos
 				var stv: String = f.get("st", "")
-				ci.draw_rect(Rect2(p.x - 26, p.y - 12, 52, 12), Color(0.3, 0.3, 0.33))
-				ci.draw_rect(Rect2(p.x - 18, p.y - 16, 36, 4), Color(0.45, 0.45, 0.5))
+				var vtx: Texture2D = Tex.t("vent")
+				if vtx != null:
+					ci.draw_texture_rect(vtx, Rect2(p.x - 32, p.y - 18, 64, 64.0 * vtx.get_height() / vtx.get_width()), false)
+				else:
+					ci.draw_rect(Rect2(p.x - 26, p.y - 12, 52, 12), Color(0.3, 0.3, 0.33))
 				if stv == "warn":
 					var fl := 10.0 + 6.0 * sin(t * 40.0)
 					ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-8, -16), p + Vector2(8, -16), p + Vector2(0, -16 - fl)]), Color(1.0, 0.75, 0.2))
@@ -1164,8 +1161,11 @@ func _draw_back() -> void:
 				if f.get("state", "") in ["hang", "shake"]:
 					var sh2 := Vector2(sin(t * 60.0) * 2.5, 0) if f.get("state", "") == "shake" else Vector2.ZERO
 					var b: Vector2 = f.pos + sh2
-					ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-16, 0), b + Vector2(16, 0), b + Vector2(0, 52)]), Color(0.9, 0.97, 1.0))
-					ci.draw_colored_polygon(PackedVector2Array([b + Vector2(2, 0), b + Vector2(16, 0), b + Vector2(0, 52)]), Color(0.72, 0.86, 0.95))
+					var itx: Texture2D = Tex.t("icicle")
+					if itx != null:
+						ci.draw_texture_rect(itx, Rect2(b.x - 17, b.y - 4, 34, 34.0 * itx.get_height() / itx.get_width()), false)
+					else:
+						ci.draw_colored_polygon(PackedVector2Array([b + Vector2(-16, 0), b + Vector2(16, 0), b + Vector2(0, 52)]), Color(0.9, 0.97, 1.0))
 			"pad":
 				# trampolino piatto: molla gialla che si schiaccia quando lancia
 				var p2: Vector2 = f.pos
@@ -1183,8 +1183,16 @@ func _draw_back() -> void:
 					var dr: Vector2 = e[1]
 					var is_exit_only: bool = f.get("one", false) and pp == f.b
 					var is_entry_only: bool = f.get("one", false) and pp == f.a
-					ci.draw_circle(pp, PORTAL_R + 6.0, Color(pc2.r * 0.25, pc2.g * 0.25, pc2.b * 0.25, 0.9))
-					ci.draw_arc(pp, PORTAL_R + 4.0, 0, TAU, 32, pc2, 6.0, true)
+					# vortice luminoso dentro un anello dipinto (metallo nella stazione, pietra altrove)
+					ci.draw_circle(pp, PORTAL_R + 4.0, Color(pc2.r * 0.15, pc2.g * 0.15, pc2.b * 0.2, 0.95))
+					for kk in 3:
+						var rr2 := PORTAL_R - 4.0 - kk * 7.0
+						ci.draw_arc(pp, rr2, t * (3.0 + kk) + kk, t * (3.0 + kk) + kk + TAU * 0.7, 20, Color(pc2.r, pc2.g, pc2.b, 0.85 - kk * 0.2), 3.0, true)
+					var ptx: Texture2D = Tex.t("portal_metal" if world == 3 else "portal_stone")
+					if ptx != null:
+						var pw := (PORTAL_R + 16.0) * 2.0
+						ci.draw_texture_rect(ptx, Rect2(pp.x - pw / 2, pp.y - pw / 2 - 2, pw, pw * ptx.get_height() / ptx.get_width()), false, Color(1, 1, 1).lerp(pc2, 0.25))
+					ci.draw_arc(pp, PORTAL_R + 4.0, 0, TAU, 32, Color(pc2.r, pc2.g, pc2.b, 0.7), 2.5, true)
 					ci.draw_arc(pp, PORTAL_R - 6.0 + 3.0 * sin(t * 4.0), t * 3.0, t * 3.0 + TAU * 0.6, 20, Color(pc2.r, pc2.g, pc2.b, 0.7), 3.0, true)
 					var tip := pp + dr * (PORTAL_R + 18.0)
 					ci.draw_colored_polygon(PackedVector2Array([tip, pp + dr * (PORTAL_R + 4.0) + dr.orthogonal() * 10.0, pp + dr * (PORTAL_R + 4.0) - dr.orthogonal() * 10.0]), pc2)
@@ -1224,8 +1232,12 @@ func _draw_back() -> void:
 					var x3 := r3.position.x + r3.size.x * 0.5 + sin(t * 3.0 + k) * 22.0
 					ci.draw_arc(Vector2(x3, y3), 4.0 + (k % 3) * 2.0, 0, TAU, 12, Color(0.7, 0.95, 1.0, 0.7), 1.5, true)
 				# bocchetta piatta in fondo alla colonna, e la colonna appena visibile
-				ci.draw_rect(r3, Color(1, 1, 1, 0.06))
-				ci.draw_rect(Rect2(r3.get_center().x - 30, r3.end.y - 10, 60, 10), Color(0.85, 0.95, 1.0))
+				ci.draw_rect(r3, Color(0.6, 1.0, 1.0, 0.05))
+				var btx: Texture2D = Tex.t("bubble_vent")
+				if btx != null:
+					ci.draw_texture_rect(btx, Rect2(r3.get_center().x - 40, r3.end.y - 30, 80, 80.0 * btx.get_height() / btx.get_width()), false)
+				else:
+					ci.draw_rect(Rect2(r3.get_center().x - 30, r3.end.y - 10, 60, 10), Color(0.85, 0.95, 1.0))
 	# rocce che cadono e avvisi
 	for r4 in rocks:
 		if r4.warn > 0.0:

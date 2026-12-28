@@ -30,11 +30,10 @@ import sys, math
 W, H = 28, 15
 
 ARENE = [
-  # =============================================================== IL FORNO
+  # =============================================================== LA FONDERIA
   [
-    ["Bocca del Forno",
-     "asimmetrica: a sinistra il pavimento lungo e aperto, a destra il piano di cottura più alto con i getti di fuoco; "
-     "in mezzo la brace, attraversata da una pala che crolla; la pala appesa in alto domina il centro",
+    ["Altoforno",
+     "asimmetrica: a sinistra la banchina lunga e aperta, a destra la bocca dell'altoforno più alta con i getti di lava; passerella sospesa alle catene, lastra che crolla sulla lava, cappa, blocco che si rompe, barile",
      [["S", 0, 12, 11, 3],                   # pavimento sinistro, lungo: tiri da lontano
       ["S", 15, 10, 13, 5],                  # piano di cottura a destra, più alto: vantaggio d'altezza...
       ["VENT", 19.5, 10, 0], ["VENT", 24, 10, 3.5],   # ...ma i fornelli sputano fuoco a turno
@@ -45,9 +44,8 @@ ARENE = [
       ["K", 17, 8, 1, 2],                    # riparo di mattoni che si rompe sul piano
       ["BOMB", 8, 12], ["B", 3, 12],
       ["SP4", 1, 12, 26, 10, 6, 12, 21, 10]]],
-    ["Pressa della Pasta",
-     "simmetrica e stretta: corridoio lungo dove le due presse battono proprio dove ci si scontra; "
-     "passerelle sopra e un trampolino negli angoli per salire in alto",
+    ["Le Presse",
+     "simmetrica e stretta: corridoio della fonderia dove le due presse a vapore battono proprio dove ci si scontra; passerelle e trampolini negli angoli",
      [["c", 12, 26, 3],                      # pavimento
       ["s", 0, 9, 1, 3],                     # sponde ai bordi: rifugi
       ["s", 3, 8, 5, 0.5],                   # passerelle
@@ -59,11 +57,10 @@ ARENE = [
       ["b", 6, 12],
       ["sp", 3, 12, 5, 8]]],
   ],
-  # =============================================================== IL FRIGORIFERO
+  # =============================================================== IL GHIACCIAIO
   [
-    ["Ripiani",
-     "asimmetrica: a sinistra il cartone del latte (riparo alto) e il ripiano coi ghiaccioli, "
-     "a destra lo sportello con le mensole a scala; il ponte di ghiaccio sul buco crolla",
+    ["Crepaccio",
+     "asimmetrica: un crepaccio con un ponte di ghiaccio che crolla, un pilastro di ghiaccio come riparo alto, lastre a più altezze con la stalattite",
      [["S", 1, 13, 11, 2], ["S", 15, 13, 12, 2],      # ripiano basso con un buco
       ["CRM", 12, 13, 3],                              # ponte di ghiaccio
       ["S", 4.5, 10, 2, 3],                            # cartone del latte: riparo basso, scoperto dall'alto
@@ -74,9 +71,8 @@ ARENE = [
       ["PAD", 16, 13, 1200],                           # trampolino verso lo sportello
       ["BOMB", 24, 10], ["B", 9, 13],
       ["SP4", 2, 13, 21, 10, 9.5, 9.5, 18, 13]]],
-    ["Freezer",
-     "simmetrica, verticale: un grande cubetto di ghiaccio al centro da conquistare, ponti che crollano ai lati, "
-     "stalattiti che cadono su chi sta sotto",
+    ["Cuore di Ghiaccio",
+     "simmetrica, verticale: un grande blocco di ghiaccio al centro da conquistare, ponti che crollano ai lati, stalattiti dal soffitto",
      [["s", 0, 12, 9, 3],                    # pavimenti
       ["c", 8, 6, 4],                        # cubetto di ghiaccio
       ["crm", 9, 12, 2],                     # ponti di ghiaccio tra pavimento e cubetto
@@ -89,9 +85,8 @@ ARENE = [
   ],
   # =============================================================== L'ORTO
   [
-    ["Orto Pensile",
-     "asimmetrica: isola grande e bassa a sinistra, isolette alte a destra; una piattaforma va avanti e indietro, "
-     "una sale e scende; il trampolino al centro porta alla zucca appesa",
+    ["Isole Sospese",
+     "asimmetrica: isola grande e bassa a sinistra, isolette di rovine alte a destra; una piattaforma va avanti e indietro, una sale e scende",
      [["S", 0, 11, 7, 4],                    # isola grande
       ["S", 10, 13, 6, 2],                   # isola bassa al centro
       ["S", 20, 9, 6, 2],                    # isola alta a destra
@@ -103,9 +98,8 @@ ARENE = [
       ["PAD", 11, 13, 1250],
       ["K", 22, 7.5, 1, 1.5], ["BOMB", 14, 13],
       ["SP4", 1, 11, 25, 9, 5, 11, 21, 9]]],
-    ["Fagiolo Magico",
-     "verticale e asimmetrica: un gambo sottile con le foglie alternate come in una pianta vera; "
-     "si sale a zig-zag, la cima è esposta da ogni lato",
+    ["Albero Antico",
+     "verticale e asimmetrica: il tronco dell'albero antico con le piattaforme delle case sugli alberi alternate; due trampolini",
      [["S", 0, 13, 9, 2], ["S", 19, 13, 9, 2],     # terreno ai lati, vuoto al centro
       ["S", 13.5, 3, 1, 12],                       # gambo sottile
       ["S", 13, 2.5, 2, 0.5],                      # germoglio in cima
@@ -118,10 +112,10 @@ ARENE = [
       ["B", 2, 13], ["BOMB", 25, 13],
       ["SP4", 4, 13, 23, 13, 3, 8, 16, 7]]],
   ],
-  # =============================================================== LA TAVOLA
+  # =============================================================== LA STAZIONE ORBITALE
   [
-    ["Tavola Imbandita",
-     "sopra e sotto il tavolo; il lampadario appeso domina il centro, i portali sotto il tavolo portano agli angoli in alto",
+    ["Ponte di Comando",
+     "sopra e sotto il ponte della stazione; la piattaforma appesa ai cavi domina il centro, i portali sotto il ponte portano agli angoli in alto",
      [["c", 13, 26, 2],                      # pavimento
       ["c", 7, 20, 1],                       # tavolo
       ["s", 5, 8, 1, 5],                     # gambe del tavolo (ripari sotto)
@@ -132,8 +126,8 @@ ARENE = [
       ["port", 9, 12, "l", 2, 3, "r", 0],    # sotto il tavolo <-> mensola in alto
       ["B", 9, 7], ["K", 17, 5.5, 1, 1.5],
       ["sp", 2, 13, 1, 9]]],
-    ["Torta Nuziale",
-     "verticale a piani: chi sale è più esposto; le candeline in cima sputano fiamme, i grissini ai lati crollano",
+    ["Torre del Reattore",
+     "verticale a piani: chi sale è più esposto; i propulsori in cima sputano fiamme, le passerelle ai lati crollano",
      [["c", 12, 20, 3],                      # piano basso
       ["c", 9, 14, 3],                       # piano medio
       ["c", 6, 8, 3],                        # piano alto
@@ -143,11 +137,10 @@ ARENE = [
       ["kc", 4.5, 1, 1.5],                   # statuina degli sposi in cima: riparo che si rompe
       ["sp", 4, 12, 1, 9]]],
   ],
-  # =============================================================== IL LAVELLO
+  # =============================================================== LA CITTÀ SOMMERSA
   [
-    ["Lavandino",
-     "una vasca asimmetrica: a destra il rubinetto (colonna alta e beccuccio), a sinistra la pila di piatti; "
-     "le bolle al centro sollevano, i piatti galleggiano",
+    ["Piscina del Tempio",
+     "la vasca in rovina del tempio sommerso: a destra la colonna alta con il doccione, a sinistra le lastre di pietra; le bolle al centro sollevano, le lastre galleggiano",
      [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]],   # vasca
       ["S", 8, 3.5, 3.5, 0.5],               # mensola della spugna (sinistra)
       ["S", 22, 0.5, 1, 5],                  # colonna del rubinetto
@@ -157,9 +150,8 @@ ARENE = [
       ["K", 7, 10.3, 1, 1.5],
       ["B", 10, 11.8], ["BOMB", 24, 11.8],
       ["SP4", 6, 11.8, 21, 11.8, 1.1, 5, 25.9, 5]]],
-    ["Scolapiatti",
-     "asimmetrica: a sinistra lo scolapiatti coi piatti in piedi (ripari sottili), a destra la tazza gigante; "
-     "lo scarico in basso è un portale a senso unico che riporta in alto",
+    ["Colonnato Sommerso",
+     "asimmetrica: a sinistra il colonnato con le colonne in piedi (ripari sottili), a destra il basamento della statua; il pozzo in basso è un portale a senso unico che riporta in alto",
      [["S", 5, 10, 9, 1],                    # griglia dello scolapiatti
       ["S", 6.3, 7.5, 0.4, 2.5], ["S", 8.8, 7.5, 0.4, 2.5], ["S", 11.3, 7.5, 0.4, 2.5],   # piatti in piedi
       ["S", 0, 13, 5, 2], ["S", 16, 13, 12, 2],    # piani bassi

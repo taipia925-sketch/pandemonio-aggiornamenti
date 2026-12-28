@@ -275,7 +275,7 @@ func _star_at(c: Vector2, r: float, col: Color) -> void:
 func _title_screen(S: Vector2) -> void:
 	_vignette(S, 0.45)
 	_title(Vector2(S.x / 2, S.y * 0.36), 180)
-	txt("un caos di cibo, carte e colpi in cucina", Vector2(S.x / 2, S.y * 0.36 + 145), 34, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
+	txt("cibo armato, carte e colpi in cinque mondi", Vector2(S.x / 2, S.y * 0.36 + 145), 34, Color(1, 1, 1, 0.9), HORIZONTAL_ALIGNMENT_CENTER, false, 6)
 	# la squadra degli 8 in fila, che saltella
 	_parade(Vector2(S.x / 2, S.y * 0.69), 150.0, 1.35)
 	var a := 0.6 + 0.4 * sin(t * 4.0)
@@ -595,17 +595,20 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 			txt(row, Vector2(r.get_center().x, yy), 17, ink, HORIZONTAL_ALIGNMENT_CENTER, true)
 			yy += 22
 
-## Tovaglia a quadretti: sfondo allegro per la scelta delle carte.
+## Sfondo della scelta delle carte: l'arena dipinta (pietra, catene, bracieri), scura, con una vignetta
+## così le carte risaltano.
 func _tablecloth(S: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.55, 0.12, 0.1, 0.9))
-	var q := 80.0
-	var off := fmod(t * 12.0, q * 2.0)
-	for yy in range(-2, int(S.y / q) + 2):
-		for xx in range(-2, int(S.x / q) + 2):
-			if (xx + yy) % 2 == 0:
-				draw_rect(Rect2(Vector2(xx * q + off, yy * q + off * 0.5), Vector2(q, q)), Color(1, 0.95, 0.88, 0.16))
-	# vignetta per far risaltare le carte
-	draw_rect(Rect2(Vector2.ZERO, S), Color(0.1, 0.02, 0.02, 0.25))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.06, 0.03, 0.03))
+	var tx: Texture2D = Tex.bg(-1)
+	if tx != null:
+		var sc := maxf(S.x / tx.get_width(), S.y / tx.get_height()) * (1.04 + 0.02 * sin(t * 0.3))
+		var sz := tx.get_size() * sc
+		draw_texture_rect(tx, Rect2((S - sz) / 2.0, sz), false, Color(0.55, 0.5, 0.5))
+	draw_rect(Rect2(Vector2.ZERO, S), Color(0.05, 0.01, 0.01, 0.35))
+	for k in 6:
+		var m := 40.0 + k * 40.0
+		draw_rect(Rect2(Vector2.ZERO, Vector2(S.x, m)), Color(0, 0, 0, 0.06))
+		draw_rect(Rect2(Vector2(0, S.y - m), Vector2(S.x, m)), Color(0, 0, 0, 0.06))
 
 func _wrap_t(s: String, fs: int, w: float) -> Array:
 	var out := []

@@ -6,15 +6,15 @@ const SIZE := Vector2(1120, 600)
 const FLOOR := 520.0
 
 const WORLDS := [
-	{"id": "fonderia", "name": "Il Forno", "end": "LA COLATA", "end_desc": "la lava sale!",
+	{"id": "fonderia", "name": "La Fonderia", "end": "LA COLATA", "end_desc": "la lava sale!",
 		"feats": ["conveyor", "crusher", "vent", "mover"], "pit": "lava"},
-	{"id": "ghiacciaio", "name": "Il Frigorifero", "end": "LA BUFERA", "end_desc": "la tormenta chiude i lati!",
+	{"id": "ghiacciaio", "name": "Il Ghiacciaio", "end": "LA BUFERA", "end_desc": "la tormenta chiude i lati!",
 		"feats": ["icicle", "wind", "crumble", "pad"], "pit": "spikes"},
-	{"id": "giungla", "name": "L'Orto", "end": "SPORE TOSSICHE", "end_desc": "la nube si stringe!",
+	{"id": "giungla", "name": "La Giungla al Neon", "end": "SPORE TOSSICHE", "end_desc": "la nube si stringe!",
 		"feats": ["pad", "portal", "mover", "vine"], "pit": "acid"},
-	{"id": "stazione", "name": "La Tavola", "end": "CEDIMENTO", "end_desc": "la stazione va in pezzi!",
+	{"id": "stazione", "name": "La Stazione Orbitale", "end": "CEDIMENTO", "end_desc": "la stazione va in pezzi!",
 		"feats": ["lowg", "portal", "laser", "mover"], "pit": "void"},
-	{"id": "citta", "name": "Il Lavello", "end": "LA MAREA", "end_desc": "l'acqua sale!",
+	{"id": "citta", "name": "La Città Sommersa", "end": "LA MAREA", "end_desc": "l'acqua sale!",
 		"feats": ["current", "bubbles", "debris", "water"], "pit": "water"},
 ]
 
@@ -39,24 +39,24 @@ const BOX := 56.0
 ## Generato da tools/arene.py: [nome, idea, elementi] per mondo. Vedi lì la legenda.
 const ARENE := [
 	[
-		["Bocca del Forno", "asimmetrica: a sinistra il pavimento lungo e aperto, a destra il piano di cottura più alto con i getti di fuoco; in mezzo la brace, attraversata da una pala che crolla; la pala appesa in alto domina il centro", [["S", 0, 12, 11, 3], ["S", 15, 10, 13, 5], ["VENT", 19.5, 10, 0], ["VENT", 24, 10, 3.5], ["CRM", 11, 12, 4], ["S", 10, 6.5, 6, 0.5], ["S", 1, 7, 5, 0.5], ["S", 22, 5, 5, 0.5], ["K", 17, 8, 1, 2], ["BOMB", 8, 12], ["B", 3, 12], ["SP4", 1, 12, 26, 10, 6, 12, 21, 10]]],
-		["Pressa della Pasta", "simmetrica e stretta: corridoio lungo dove le due presse battono proprio dove ci si scontra; passerelle sopra e un trampolino negli angoli per salire in alto", [["c", 12, 26, 3], ["s", 0, 9, 1, 3], ["s", 3, 8, 5, 0.5], ["c", 4.5, 5, 0.5], ["s", 1, 4, 4, 0.5], ["kc", 10.5, 1, 1.5], ["crush", 9.5], ["pad", 1, 12, 1150], ["b", 6, 12], ["sp", 3, 12, 5, 8]]],
+		["Altoforno", "asimmetrica: a sinistra la banchina lunga e aperta, a destra la bocca dell'altoforno più alta con i getti di lava; passerella sospesa alle catene, lastra che crolla sulla lava, cappa, blocco che si rompe, barile", [["S", 0, 12, 11, 3], ["S", 15, 10, 13, 5], ["VENT", 19.5, 10, 0], ["VENT", 24, 10, 3.5], ["CRM", 11, 12, 4], ["S", 10, 6.5, 6, 0.5], ["S", 1, 7, 5, 0.5], ["S", 22, 5, 5, 0.5], ["K", 17, 8, 1, 2], ["BOMB", 8, 12], ["B", 3, 12], ["SP4", 1, 12, 26, 10, 6, 12, 21, 10]]],
+		["Le Presse", "simmetrica e stretta: corridoio della fonderia dove le due presse a vapore battono proprio dove ci si scontra; passerelle e trampolini negli angoli", [["c", 12, 26, 3], ["s", 0, 9, 1, 3], ["s", 3, 8, 5, 0.5], ["c", 4.5, 5, 0.5], ["s", 1, 4, 4, 0.5], ["kc", 10.5, 1, 1.5], ["crush", 9.5], ["pad", 1, 12, 1150], ["b", 6, 12], ["sp", 3, 12, 5, 8]]],
 	],
 	[
-		["Ripiani", "asimmetrica: a sinistra il cartone del latte (riparo alto) e il ripiano coi ghiaccioli, a destra lo sportello con le mensole a scala; il ponte di ghiaccio sul buco crolla", [["S", 1, 13, 11, 2], ["S", 15, 13, 12, 2], ["CRM", 12, 13, 3], ["S", 4.5, 10, 2, 3], ["S", 8, 9.5, 4.5, 0.5], ["S", 0, 3.5, 10, 0.5], ["ICE", 8.5], ["S", 19, 10, 7, 0.5], ["S", 21, 6.5, 6, 0.5], ["S", 22, 3, 5, 0.5], ["PAD", 16, 13, 1200], ["BOMB", 24, 10], ["B", 9, 13], ["SP4", 2, 13, 21, 10, 9.5, 9.5, 18, 13]]],
-		["Freezer", "simmetrica, verticale: un grande cubetto di ghiaccio al centro da conquistare, ponti che crollano ai lati, stalattiti che cadono su chi sta sotto", [["s", 0, 12, 9, 3], ["c", 8, 6, 4], ["crm", 9, 12, 2], ["c", 2, 22, 1], ["s", 2, 7.5, 4, 0.5], ["ice", 9.5], ["icec"], ["pad", 0, 12, 1150], ["k", 6, 10.5, 1, 1.5], ["sp", 2, 12, 3, 7.5]]],
+		["Crepaccio", "asimmetrica: un crepaccio con un ponte di ghiaccio che crolla, un pilastro di ghiaccio come riparo alto, lastre a più altezze con la stalattite", [["S", 1, 13, 11, 2], ["S", 15, 13, 12, 2], ["CRM", 12, 13, 3], ["S", 4.5, 10, 2, 3], ["S", 8, 9.5, 4.5, 0.5], ["S", 0, 3.5, 10, 0.5], ["ICE", 8.5], ["S", 19, 10, 7, 0.5], ["S", 21, 6.5, 6, 0.5], ["S", 22, 3, 5, 0.5], ["PAD", 16, 13, 1200], ["BOMB", 24, 10], ["B", 9, 13], ["SP4", 2, 13, 21, 10, 9.5, 9.5, 18, 13]]],
+		["Cuore di Ghiaccio", "simmetrica, verticale: un grande blocco di ghiaccio al centro da conquistare, ponti che crollano ai lati, stalattiti dal soffitto", [["s", 0, 12, 9, 3], ["c", 8, 6, 4], ["crm", 9, 12, 2], ["c", 2, 22, 1], ["s", 2, 7.5, 4, 0.5], ["ice", 9.5], ["icec"], ["pad", 0, 12, 1150], ["k", 6, 10.5, 1, 1.5], ["sp", 2, 12, 3, 7.5]]],
 	],
 	[
-		["Orto Pensile", "asimmetrica: isola grande e bassa a sinistra, isolette alte a destra; una piattaforma va avanti e indietro, una sale e scende; il trampolino al centro porta alla zucca appesa", [["S", 0, 11, 7, 4], ["S", 10, 13, 6, 2], ["S", 20, 9, 6, 2], ["S", 3, 5, 4, 0.5], ["S", 12, 6, 4, 0.5], ["S", 24, 4, 4, 0.5], ["MOV", 7, 9, 3, 3, 0, 5], ["MOV", 16.5, 11, 3, 0, -4, 4], ["PAD", 11, 13, 1250], ["K", 22, 7.5, 1, 1.5], ["BOMB", 14, 13], ["SP4", 1, 11, 25, 9, 5, 11, 21, 9]]],
-		["Fagiolo Magico", "verticale e asimmetrica: un gambo sottile con le foglie alternate come in una pianta vera; si sale a zig-zag, la cima è esposta da ogni lato", [["S", 0, 13, 9, 2], ["S", 19, 13, 9, 2], ["S", 13.5, 3, 1, 12], ["S", 13, 2.5, 2, 0.5], ["S", 9.5, 10, 4, 0.5], ["S", 14.5, 7, 4, 0.5], ["S", 9.5, 5.5, 4, 0.5], ["S", 2, 8, 4, 0.5], ["S", 21, 9, 4, 0.5], ["S", 23, 4.5, 4, 0.5], ["PAD", 6, 13, 1200], ["PAD", 20, 13, 1200], ["B", 2, 13], ["BOMB", 25, 13], ["SP4", 4, 13, 23, 13, 3, 8, 16, 7]]],
+		["Isole Sospese", "asimmetrica: isola grande e bassa a sinistra, isolette di rovine alte a destra; una piattaforma va avanti e indietro, una sale e scende", [["S", 0, 11, 7, 4], ["S", 10, 13, 6, 2], ["S", 20, 9, 6, 2], ["S", 3, 5, 4, 0.5], ["S", 12, 6, 4, 0.5], ["S", 24, 4, 4, 0.5], ["MOV", 7, 9, 3, 3, 0, 5], ["MOV", 16.5, 11, 3, 0, -4, 4], ["PAD", 11, 13, 1250], ["K", 22, 7.5, 1, 1.5], ["BOMB", 14, 13], ["SP4", 1, 11, 25, 9, 5, 11, 21, 9]]],
+		["Albero Antico", "verticale e asimmetrica: il tronco dell'albero antico con le piattaforme delle case sugli alberi alternate; due trampolini", [["S", 0, 13, 9, 2], ["S", 19, 13, 9, 2], ["S", 13.5, 3, 1, 12], ["S", 13, 2.5, 2, 0.5], ["S", 9.5, 10, 4, 0.5], ["S", 14.5, 7, 4, 0.5], ["S", 9.5, 5.5, 4, 0.5], ["S", 2, 8, 4, 0.5], ["S", 21, 9, 4, 0.5], ["S", 23, 4.5, 4, 0.5], ["PAD", 6, 13, 1200], ["PAD", 20, 13, 1200], ["B", 2, 13], ["BOMB", 25, 13], ["SP4", 4, 13, 23, 13, 3, 8, 16, 7]]],
 	],
 	[
-		["Tavola Imbandita", "sopra e sotto il tavolo; il lampadario appeso domina il centro, i portali sotto il tavolo portano agli angoli in alto", [["c", 13, 26, 2], ["c", 7, 20, 1], ["s", 5, 8, 1, 5], ["s", 0, 9, 3, 1], ["c", 2.5, 4, 0.5], ["s", 0, 4, 4, 1], ["bombc", 7], ["port", 9, 12, "l", 2, 3, "r", 0], ["B", 9, 7], ["K", 17, 5.5, 1, 1.5], ["sp", 2, 13, 1, 9]]],
-		["Torta Nuziale", "verticale a piani: chi sale è più esposto; le candeline in cima sputano fiamme, i grissini ai lati crollano", [["c", 12, 20, 3], ["c", 9, 14, 3], ["c", 6, 8, 3], ["s", 0, 9, 3, 1], ["s", 1, 5, 4, 1], ["crm", 3, 9, 4], ["vent", 11.5, 6], ["kc", 4.5, 1, 1.5], ["sp", 4, 12, 1, 9]]],
+		["Ponte di Comando", "sopra e sotto il ponte della stazione; la piattaforma appesa ai cavi domina il centro, i portali sotto il ponte portano agli angoli in alto", [["c", 13, 26, 2], ["c", 7, 20, 1], ["s", 5, 8, 1, 5], ["s", 0, 9, 3, 1], ["c", 2.5, 4, 0.5], ["s", 0, 4, 4, 1], ["bombc", 7], ["port", 9, 12, "l", 2, 3, "r", 0], ["B", 9, 7], ["K", 17, 5.5, 1, 1.5], ["sp", 2, 13, 1, 9]]],
+		["Torre del Reattore", "verticale a piani: chi sale è più esposto; i propulsori in cima sputano fiamme, le passerelle ai lati crollano", [["c", 12, 20, 3], ["c", 9, 14, 3], ["c", 6, 8, 3], ["s", 0, 9, 3, 1], ["s", 1, 5, 4, 1], ["crm", 3, 9, 4], ["vent", 11.5, 6], ["kc", 4.5, 1, 1.5], ["sp", 4, 12, 1, 9]]],
 	],
 	[
-		["Lavandino", "una vasca asimmetrica: a destra il rubinetto (colonna alta e beccuccio), a sinistra la pila di piatti; le bolle al centro sollevano, i piatti galleggiano", [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["S", 8, 3.5, 3.5, 0.5], ["S", 22, 0.5, 1, 5], ["S", 17, 4.5, 5, 0.5], ["LIFT", 14, 3, 11.8], ["MOV", 4, 7, 3, 3, 0, 6], ["MOV", 20, 8.5, 3, -3, 0, 6], ["K", 7, 10.3, 1, 1.5], ["B", 10, 11.8], ["BOMB", 24, 11.8], ["SP4", 6, 11.8, 21, 11.8, 1.1, 5, 25.9, 5]]],
-		["Scolapiatti", "asimmetrica: a sinistra lo scolapiatti coi piatti in piedi (ripari sottili), a destra la tazza gigante; lo scarico in basso è un portale a senso unico che riporta in alto", [["S", 5, 10, 9, 1], ["S", 6.3, 7.5, 0.4, 2.5], ["S", 8.8, 7.5, 0.4, 2.5], ["S", 11.3, 7.5, 0.4, 2.5], ["S", 0, 13, 5, 2], ["S", 16, 13, 12, 2], ["S", 18, 9, 4, 4], ["S", 23, 6, 4, 0.5], ["S", 1, 5, 4, 0.5], ["S", 12, 4, 4, 0.5], ["PORT", 15, 14, "u", 2.5, 4.2, "r", 1], ["BOMB", 19.5, 9], ["PAD", 25, 13, 1200], ["SP4", 1, 13, 26.5, 13, 9.5, 10, 16, 13]]],
+		["Piscina del Tempio", "la vasca in rovina del tempio sommerso: a destra la colonna alta con il doccione, a sinistra le lastre di pietra; le bolle al centro sollevano, le lastre galleggiano", [["p", [1, 5, 2.2, 5, 4, 11.8, 14, 11.8, 14, 13, 3, 13]], ["S", 8, 3.5, 3.5, 0.5], ["S", 22, 0.5, 1, 5], ["S", 17, 4.5, 5, 0.5], ["LIFT", 14, 3, 11.8], ["MOV", 4, 7, 3, 3, 0, 6], ["MOV", 20, 8.5, 3, -3, 0, 6], ["K", 7, 10.3, 1, 1.5], ["B", 10, 11.8], ["BOMB", 24, 11.8], ["SP4", 6, 11.8, 21, 11.8, 1.1, 5, 25.9, 5]]],
+		["Colonnato Sommerso", "asimmetrica: a sinistra il colonnato con le colonne in piedi (ripari sottili), a destra il basamento della statua; il pozzo in basso è un portale a senso unico che riporta in alto", [["S", 5, 10, 9, 1], ["S", 6.3, 7.5, 0.4, 2.5], ["S", 8.8, 7.5, 0.4, 2.5], ["S", 11.3, 7.5, 0.4, 2.5], ["S", 0, 13, 5, 2], ["S", 16, 13, 12, 2], ["S", 18, 9, 4, 4], ["S", 23, 6, 4, 0.5], ["S", 1, 5, 4, 0.5], ["S", 12, 4, 4, 0.5], ["PORT", 15, 14, "u", 2.5, 4.2, "r", 1], ["BOMB", 19.5, 9], ["PAD", 25, 13, 1200], ["SP4", 1, 13, 26.5, 13, 9.5, 10, 16, 13]]],
 	],
 ]
 

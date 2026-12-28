@@ -1,7 +1,7 @@
 extends Node2D
-## Fondali dei 5 mondi: l'illustrazione dipinta del mondo (forno, frigo, orto, tavola, lavello) lontana e un po'
+## Fondali dei 5 mondi: l'illustrazione dipinta del mondo (fonderia, ghiacciaio, giungla al neon, stazione orbitale, città sommersa) lontana e un po'
 ## attenuata, con una velatura del colore del mondo, così il terreno (contornato e più scuro) resta leggibile.
-## Davanti, poche particelle d'atmosfera lente (braci, fiocchi, polline, coriandoli, bolle).
+## Davanti, poche particelle d'atmosfera lente (braci, fiocchi, spore luminose, polvere di stelle, bolle).
 
 const SIZE := Vector2(1600, 900)
 var world := -1
@@ -56,12 +56,12 @@ func _process(d: float) -> void:
 
 ## [fondo, forme tenui]
 const BG := {
-	-1: [Color(0.98, 0.78, 0.42), Color(1.0, 0.86, 0.55)],
-	0: [Color(0.93, 0.47, 0.27), Color(0.98, 0.56, 0.34)],
-	1: [Color(0.56, 0.78, 0.93), Color(0.66, 0.85, 0.97)],
-	2: [Color(0.62, 0.8, 0.42), Color(0.7, 0.86, 0.5)],
-	3: [Color(0.95, 0.68, 0.72), Color(0.99, 0.77, 0.8)],
-	4: [Color(0.42, 0.78, 0.76), Color(0.52, 0.85, 0.82)],
+	-1: [Color(0.16, 0.06, 0.05), Color(0.25, 0.1, 0.07)],
+	0: [Color(0.2, 0.06, 0.03), Color(0.35, 0.12, 0.05)],    # fonderia: rosso brace
+	1: [Color(0.06, 0.1, 0.22), Color(0.12, 0.2, 0.35)],     # ghiacciaio: blu notte
+	2: [Color(0.04, 0.1, 0.14), Color(0.1, 0.2, 0.22)],      # giungla al neon: verde-blu scuro
+	3: [Color(0.03, 0.04, 0.1), Color(0.08, 0.1, 0.2)],      # stazione orbitale: spazio
+	4: [Color(0.02, 0.12, 0.16), Color(0.05, 0.22, 0.26)],   # città sommersa: abisso
 }
 
 func _col(k: int) -> Color:
@@ -75,10 +75,10 @@ func _draw_far() -> void:
 	var tx: Texture2D = Tex.bg(world)
 	var r := Rect2(Vector2(-120, -70), SIZE + Vector2(240, 140))
 	if tx != null:
-		far.draw_texture_rect(tx, r, false, Color(0.86, 0.86, 0.88))
+		far.draw_texture_rect(tx, r, false, Color(0.82, 0.82, 0.85))
 	# velatura del mondo e fondo un po' più scuro: il campo di gioco si stacca dal fondale
 	var c := _col(0)
-	far.draw_rect(r, Color(c.r, c.g, c.b, 0.22))
+	far.draw_rect(r, Color(c.r, c.g, c.b, 0.16))
 	far.draw_rect(Rect2(r.position.x, SIZE.y * 0.55, r.size.x, SIZE.y * 0.6), Color(0, 0, 0, 0.12))
 
 func _draw_mid() -> void:
@@ -107,16 +107,16 @@ func _draw_anim() -> void:
 				var y1 := fposmod(pos.y + t * 30.0 * sc, 1100.0) - 100.0
 				var x1 := pos.x + sin(t * 0.8 + ph) * 30.0
 				anim.draw_circle(Vector2(x1, y1), 3.5 * sc, Color(1, 1, 1, 0.9))
-			2:  # polline che fluttua
+			2:  # spore luminose al neon che fluttuano
 				var q := pos + Vector2(sin(t * 0.4 + ph) * 50.0, cos(t * 0.5 + ph) * 30.0)
-				anim.draw_circle(q, 2.5 * sc, Color(1.0, 0.95, 0.55, 0.85))
-			3:  # coriandoli che cadono girando
-				var y3 := fposmod(pos.y + t * 45.0 * sc, 1100.0) - 100.0
-				var x3 := pos.x + sin(t + ph) * 20.0
-				var cc: Color = [Color(1, 0.4, 0.5), Color(1, 0.85, 0.3), Color(0.4, 0.7, 1), Color(0.5, 0.9, 0.5)][int(ph * 10.0) % 4]
-				anim.draw_set_transform(Vector2(x3, y3), t * 3.0 + ph)
-				anim.draw_rect(Rect2(-4 * sc, -2, 8 * sc, 4), cc)
-				anim.draw_set_transform(Vector2.ZERO, 0.0)
+				var sc2: Color = Color(0.35, 1.0, 0.9) if int(ph * 10.0) % 2 == 0 else Color(1.0, 0.4, 0.95)
+				anim.draw_circle(q, 5.0 * sc, Color(sc2.r, sc2.g, sc2.b, 0.18))
+				anim.draw_circle(q, 2.2 * sc, Color(sc2.r, sc2.g, sc2.b, 0.85))
+			3:  # polvere di stelle e scintille che scorrono lente nello spazio
+				var x3 := fposmod(pos.x - t * 25.0 * sc, 1800.0) - 100.0
+				var tw := 0.5 + 0.5 * sin(t * 3.0 + ph * 7.0)
+				anim.draw_line(Vector2(x3, pos.y), Vector2(x3 + 10.0 * sc, pos.y), Color(0.7, 0.85, 1.0, 0.35 * tw), 1.5)
+				anim.draw_circle(Vector2(x3, pos.y), 1.8 * sc, Color(0.85, 0.95, 1.0, 0.6 + 0.3 * tw))
 			4:  # bolle che salgono
 				var y4 := fposmod(pos.y - t * 35.0 * sc, 1100.0) - 100.0
 				var x4 := pos.x + sin(t * 1.1 + ph) * 12.0

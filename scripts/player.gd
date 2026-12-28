@@ -154,7 +154,15 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	cap.height = 38.0 * K
 	cs.shape = cap
 	add_child(cs)
-	# contorno scuro sottile da cartone animato (non colorato): sui fondali dipinti il personaggio si stacca sempre
+	# alone del colore del giocatore (sui fondali scuri dei mondi il personaggio si vede sempre, e si capisce
+	# subito chi è chi), poi dentro un contorno scuro sottile da cartone animato
+	glow = Node2D.new()
+	glow.show_behind_parent = true
+	var gmat := ShaderMaterial.new()
+	gmat.shader = OUTLINE_SHADER
+	glow.material = gmat
+	glow.draw.connect(_draw_glow)
+	add_child(glow)
 	outline = Node2D.new()
 	outline.show_behind_parent = true
 	var mat := ShaderMaterial.new()
@@ -1116,13 +1124,28 @@ func _process(_d: float) -> void:
 	queue_redraw()
 	if outline:
 		outline.queue_redraw()
+	if glow:
+		glow.queue_redraw()
 
 const RS := 0.88 * K                                 # il robot è disegnato un po' più grande della capsula
 const R_AT := Vector2(0, FEET - 32.0 * RS)       # i piedi restano a terra
 const OUTLINE_W := 2.2
 const OUTLINE_SHADER := preload("res://scripts/outline.gdshader")
 var outline: Node2D
+var glow: Node2D
 var robot_opts := {}
+const GLOW_W := 4.6
+
+func _draw_glow() -> void:
+	if not alive or robot_opts.is_empty():
+		return
+	var mat := glow.material as ShaderMaterial
+	var oa: float = robot_opts.get("a", 1.0)
+	mat.set_shader_parameter("col", Color(col.r, col.g, col.b, 0.95 * oa).lightened(0.15))
+	for k in 12:
+		var d := Vector2.from_angle(k * TAU / 12.0) * GLOW_W
+		Robot.draw(glow, R_AT + d, RS, robot_opts)
+	glow.draw_set_transform(Vector2.ZERO)
 
 func _draw_outline() -> void:
 	if not alive or robot_opts.is_empty():
