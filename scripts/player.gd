@@ -141,6 +141,33 @@ var fell_off := false
 var grip_was := false
 var dance := 0.0
 
+# --- carte della versione 7
+var sz := 1.0                     # grandezza del personaggio (Tascabile, più vita = più grosso)
+var trophy_k := 0.0               # Trofeo: vita in più fino a fine round
+var streak_n := 0                 # Filotto: colpi a segno di fila
+var eye_n := 0                    # Occhio per Occhio: colpi caricati
+var echo_q: Array = []            # Déjà Vu: [tempo, posizione, danno]
+var magnet_t := 0.0
+var magnet_tgt: Node = null
+var harpoon_cd := 0.0
+var fridge_cd := 0.0
+var heart_cd := 0.0
+var pull_t := 0.0
+var pull_v := Vector2.ZERO
+var ram_t := 0.0
+var ram_v := Vector2.ZERO
+var ram_dmg := 0.0
+var ram_hit := {}
+var hot_t := 0.0
+var hot_tick := 0.0
+var slowed_t := 0.0               # Fermi Tutti!: al rallentatore
+var reflex_cd := 0.0
+var spikes_cd2 := 0.0
+var air_top := 0.0                # Pestone: punto più alto del salto
+var orbit_cd := {}
+var orbit_ang := 0.0
+var cap: CapsuleShape2D
+
 func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	main = m; idx = i; dev = d; col = c; shape = sh
 	pname = "P%d" % (i + 1)
@@ -150,7 +177,7 @@ func setup(m: Node, i: int, d: int, c: Color, sh: String) -> void:
 	floor_max_angle = deg_to_rad(50)
 	safe_margin = 0.5
 	var cs := CollisionShape2D.new()
-	var cap := CapsuleShape2D.new()
+	cap = CapsuleShape2D.new()
 	cap.radius = 13.0 * K
 	cap.height = 38.0 * K
 	cs.shape = cap
@@ -177,7 +204,21 @@ func apply_cards(ids: Array) -> void:
 	cards = ids.duplicate()
 	S = Cards.compute(cards)
 	combos = Cards.combos_of(cards)
-	max_hp = S.max_hp
+	_update_max_hp()
+
+## Vita massima (con il Trofeo) e grandezza: più vita = personaggio più grosso, Tascabile = più piccolo.
+func _update_max_hp() -> void:
+	max_hp = minf(500.0, S.max_hp * (1.0 + trophy_k))
+	sz = maxf(0.4, S.size * clampf(pow(max_hp / 100.0, 0.3), 0.8, 1.6))
+	BODY_R = BODY_R0 * sz
+	if cap != null:
+		cap.radius = 13.0 * K * sz
+		cap.height = 38.0 * K * sz
+
+## Nuovo round (non nuovo duello): il Trofeo si azzera.
+func new_round() -> void:
+	trophy_k = 0.0
+	_update_max_hp()
 
 func add_card(id: String) -> Array:
 	var before := combos.duplicate()
@@ -198,7 +239,10 @@ func reset_round_state() -> void:
 func spawn_at(p: Vector2) -> void:
 	global_position = p
 	velocity = Vector2.ZERO
-	max_hp = S.max_hp
+	_update_max_hp()
+	streak_n = 0; eye_n = 0; echo_q.clear(); magnet_t = 0.0; magnet_tgt = null
+	harpoon_cd = 0.0; fridge_cd = 0.0; heart_cd = 0.0; pull_t = 0.0; ram_t = 0.0; hot_t = 0.0
+	slowed_t = 0.0; reflex_cd = 0.0; spikes_cd2 = 0.0; air_top = p.y; orbit_cd = {}
 	hp = max_hp; hp_shown = hp
 	alive = true; visible = true
 	revive_t = 0.0
@@ -216,13 +260,15 @@ func spawn_at(p: Vector2) -> void:
 	reset_physics_interpolation()
 
 func center() -> Vector2:
-	return global_position + Vector2(0, -6.0 * K)
+	return global_position + Vector2(0, -6.0 * K * sz)
 
 ## Distanza tra un segmento (un colpo che viaggia) e il corpo del robot disegnato: una linea dalla testa ai piedi.
-const BODY_R := 13.0 * K
+const BODY_R0 := 13.0 * K
+var BODY_R := BODY_R0
 func body_dist(a: Vector2, b: Vector2) -> float:
-	var top := global_position + Vector2(0, -26.0 * K)
-	var bot := global_position + Vector2(0, 10.0 * K)
+	BODY_R = BODY_R0 * sz
+	var top := global_position + Vector2(0, -26.0 * K * sz)
+	var bot := global_position + Vector2(0, 10.0 * K * sz)
 	var cp := Geometry2D.get_closest_points_between_segments(a, b, top, bot)
 	return (cp[0] as Vector2).distance_to(cp[1])
 
@@ -248,6 +294,10 @@ func step(dt: float) -> void:
 			if revive_t <= 0.0:
 				_revive()
 		return
+	# Fermi Tutti!: tutto il personaggio va al 30%
+	if slowed_t > 0.0:
+		slowed_t -= dt
+		dt *= 0.3
 	var s: Dictionary
 	if not next_state.is_empty():
 		s = next_state
@@ -265,6 +315,9 @@ func step(dt: float) -> void:
 	var on_floor := is_on_floor()
 	_timers(dt)
 	_statuses(dt)
+	_v7_tick(dt)
+	if not alive:
+		return
 	if freeze_t <= 0.0:
 		_aim(raw_aim_state if locked else s, mv)
 	var env: Dictionary = main.world.env_for(self, on_floor)
@@ -309,7 +362,21 @@ func step(dt: float) -> void:
 	if S.dash > 0.0 and s.press.get("dash", false) and dash_cd <= 0.0 and dash_t <= 0.0:
 		_dash(mv)
 
-	if dash_t > 0.0:
+	if ram_t > 0.0:
+		# Ariete: scatto della parata che travolge
+		ram_t -= dt
+		velocity = ram_v
+		ghost_n += 1
+		if ghost_n % 2 == 0:
+			G.fx.ghost(self)
+		for q in main.players:
+			if q != self and q.alive and not ram_hit.has(q.idx) and q.center().distance_to(center()) < (BODY_R + q.BODY_R + 14.0):
+				ram_hit[q.idx] = true
+				q.hurt(ram_dmg, ram_v.normalized(), self, col, "", 1.6)
+				main.gadgets.slash(center() - ram_v.normalized() * 50.0, center() + ram_v.normalized() * 50.0, col)
+		if ram_t <= 0.0:
+			velocity *= 0.35
+	elif dash_t > 0.0:
 		dash_t -= dt
 		velocity = dash_dir * S.dash_v
 		ghost_n += 1
@@ -419,7 +486,7 @@ func step(dt: float) -> void:
 			trigger("jump")
 
 	# --- parata
-	var want_parry: bool = s.press.get("parry", false) or (S.dash <= 0.0 and s.press.get("dash", false))
+	var want_parry: bool = s.press.get("parry", false)
 	if want_parry and parry_cd <= 0.0 and parry_t <= 0.0:
 		parry_t = S.parry_t
 		parry_cd = S.parry_cd
@@ -463,6 +530,12 @@ func step(dt: float) -> void:
 				Sfx.play("empty", -6.0)
 				fire_cd = 0.15
 
+	# Arpione: chi è stato agganciato viene trascinato
+	if pull_t > 0.0:
+		pull_t -= dt
+		velocity = pull_v
+		if pull_t <= 0.0:
+			velocity *= 0.3
 	# --- integrazione (la velocità è scalata dal rallentatore; nastri e piattaforme mobili trasportano)
 	var vy_before := velocity.y
 	var k := dt / PD
@@ -518,6 +591,13 @@ func step(dt: float) -> void:
 			crust_t = 0.0
 			crust_n += 1
 			G.fx_add.ring(center(), 50.0, 20.0, Color(0.95, 0.75, 0.4), 0.3, 5.0, 0.8)
+	# Pestone: atterrare dopo una caduta di almeno 1,5 personaggi
+	if not on_floor:
+		air_top = minf(air_top, global_position.y)
+	else:
+		if not was_floor and S.stomp2 > 0.0 and global_position.y - air_top >= 1.5 * Cards.CH:
+			_stomp_wave()
+		air_top = global_position.y
 	if on_floor and not was_floor and vy_before > 250.0:
 		var f := clampf(vy_before / 1500.0, 0.2, 1.0)
 		sq = Vector2(1.0 + 0.45 * f, 1.0 - 0.38 * f)
@@ -664,11 +744,11 @@ func _blink(off: Vector2) -> void:
 ## Da dove parte il colpo: stessa distanza dal centro per tutti i personaggi (sono solo estetici:
 ## prima la bocca dell'arma dipendeva dalla larghezza del disegno, e i cibi larghi sparavano "più avanti").
 func muzzle() -> Vector2:
-	return center() + Vector2(0, 1) + aim * (23.0 * RS + 3.0 + (19.0 - recoil * 5.0) * RS)
+	return center() + Vector2(0, 1) + aim * (23.0 * RS * sz + 3.0 + (19.0 - recoil * 5.0) * RS * sz)
 
 func hand_pos() -> Vector2:
 	# la mano sta appena fuori dal corpo del personaggio (che ha larghezze diverse)
-	return center() + Vector2(0, 1) + aim * (Robot.width(shape) * 0.45 * RS + 3.0)
+	return center() + Vector2(0, 1) + aim * (Robot.width(shape) * 0.45 * RS * sz + 3.0)
 
 func _start_reload() -> void:
 	reload_t = S.reload
@@ -681,7 +761,14 @@ func cur_dmg() -> float:
 		d *= 1.0 + 0.35 * S.rage
 	if counter_shots > 0:
 		d *= 1.5
+	# Filotto: +50% per ogni colpo a segno di fila (+100% con due copie), al massimo +200%
+	if S.streak > 0.0 and streak_n > 0:
+		d *= 1.0 + minf(2.0, 0.5 * S.streak * streak_n)
 	return d
+
+## Ultima Spiaggia: sotto metà vita
+func last_stand() -> bool:
+	return S.last_stand > 0.0 and hp < max_hp * 0.5
 
 func cur_fire_cd() -> float:
 	var c: float = S.fire_cd
@@ -689,122 +776,142 @@ func cur_fire_cd() -> float:
 		c *= pow(0.8, S.rage)
 	if adren_t > 0.0:
 		c *= 0.75
-	return c
+	if last_stand():
+		c /= 2.0 if S.last_stand < 2.0 else 4.0
+	return maxf(c, 1.0 / 18.0)
 
 func _fire() -> void:
-	ammo -= 1
+	if not last_stand():
+		ammo -= 1
 	fire_cd = cur_fire_cd()
 	burst_q = int(S.burst)
 	burst_t = 0.055
-	_shoot_once(false)
+	var dmg_used := _shoot_once(false)
 	# rinculo che spinge (più forte in aria)
 	var push: float = (90.0 if is_on_floor() else 150.0) * S.recoil
 	velocity -= aim * push
 	if not is_on_floor() and aim.y > 0.5:
 		velocity.y = minf(velocity.y, -200.0 * minf(2.0, S.recoil))
+	# Calcio di Mulo: ogni sparo ti lancia dalla parte opposta (circa 4 personaggi, cresce col danno)
+	if S.mule > 0.0:
+		var kick: float = 750.0 * sqrt(maxf(dmg_used, 1.0) / (Cards.BASE.dmg * 1.35)) * S.mule
+		velocity = velocity * 0.3 - aim * minf(kick, 2200.0)
+		jumping = false
+		G.fx.dust(global_position + Vector2(0, FEET * sz), 4, aim.x * 200.0)
 	auto_reload = AUTO_RELOAD_DELAY
 	if counter_shots > 0:
 		counter_shots -= 1
 	shot_n += 1
-	if S.rain > 0.0 and shot_n % maxi(1, 4 - int(S.rain)) == 0:
-		main.gadgets.add_rain(self, cur_dmg() * 0.7)
+	# Déjà Vu: 1 s dopo (e 2 s con due copie) un fantasma spara di nuovo da qui
+	for k in int(S.echo):
+		echo_q.append({"t": 1.0 * (k + 1), "pos": muzzle(), "c": center()})
+	# Usa e Getta: caricatore vuoto = lanci la pistola
+	if S.toss > 0.0 and ammo <= 0:
+		for k in int(S.toss):
+			var dv := aim.rotated((k - (S.toss - 1.0) * 0.5) * 0.25)
+			main.gadgets.add_toss(self, hand_pos(), dv * 900.0 + Vector2(0, -180) + velocity * 0.3)
 
-func _shoot_once(extra: bool) -> void:
-	var m := muzzle()
-	var dmg := cur_dmg()
-	var big := false
-	if S.last_shot > 0.0 and ammo == 0 and not extra:
-		dmg *= 1.0 + S.last_shot; big = true
-	var crit = randf() < S.crit
-	if crit:
+## Uno sparo: tutti i proiettili (ventaglio, doppietta) o i raggi. Restituisce il danno di un proiettile.
+func _shoot_once(extra: bool, from_pos = null, dir_override = null, dmg_k := 1.0, fired := true) -> float:
+	var m: Vector2 = muzzle() if from_pos == null else from_pos
+	var adir: Vector2 = aim if dir_override == null else dir_override
+	var dmg := cur_dmg() * dmg_k
+	var big := 1.0
+	# Gran Finale: l'ultimo colpo (gli ultimi 2 con due copie) è gigante, danno +150%
+	if S.finale > 0.0 and from_pos == null and not extra and ammo < int(S.finale) and not last_stand():
+		dmg *= 2.5; big = 3.0
+	# Occhio per Occhio: il colpo caricato fa danno +100%
+	if eye_n > 0 and from_pos == null:
+		eye_n -= 1
 		dmg *= 2.0
-	var calm_v := 1.0
-	if S.calm > 0.0 and still_t >= 0.5 and not extra:
-		dmg *= 1.0 + 0.6 * S.calm
-		calm_v = 1.3
-		still_t = 0.0
-		G.fx_add.ring(m, 4.0, 30.0, Color(0.7, 1.0, 0.75), 0.2, 3.0, 0.9)
+		G.fx_add.ring(m, 4.0, 34.0, Color(1, 0.3, 0.25), 0.2, 3.0, 0.9)
 	var n := int(S.pellets)
 	st_shots += n
+	var shot: int = main.bullets.new_shot(self)
 	for i in n:
+		var c := i - (n - 1) * 0.5
 		var ang := 0.0
-		if n > 1:
-			ang = lerpf(-S.spread, S.spread, float(i) / (n - 1)) + randf_range(-0.03, 0.03)
-		elif S.spread > 0.0:
-			ang = randf_range(-S.spread, S.spread)
-		var dir := aim.rotated(ang)
-		if S.laser > 0.0:
-			var bd: Dictionary = main.bullets.make(self, m, dir * 100.0, dmg)
-			bd.crit = crit
-			bd.w = 7.0 if not big else 12.0
-			main.gadgets.beam(self, m, dir, dmg, 1 + int(S.bounces), bd)
+		var off := Vector2.ZERO
+		if S.fan > 0.0:
+			ang = deg_to_rad(7.0) * c                     # Ventaglio: 7° fra un proiettile e l'altro
+		elif n > 1:
+			off = adir.orthogonal() * 12.0 * c            # Doppietta: affiancati
+		var dir := adir.rotated(ang)
+		if S.ray > 0.0:
+			var bd: Dictionary = main.bullets.make(self, m + off, dir * 100.0, dmg)
+			bd.w = 6.0 * S.ray * (1.5 if big > 1.0 else 1.0)
+			bd.fired = fired
+			bd.shot = shot
+			main.bullets.shot_add(shot)
+			main.gadgets.aim_beam(self, m + off, dir, dmg, bd)
 		else:
-			var bv: float = S.bullet_v * (1.35 if big else 1.0) * calm_v
-			var b: Dictionary = main.bullets.fire(self, m, dir * bv * randf_range(0.96, 1.04) + velocity * 0.12, dmg)
-			b.crit = crit
-			b.small = n > 1 or S.fire_cd < 0.12      # pallini e mitragliatrice: effetti d'impatto più piccoli
-			if big:
-				b.r *= 1.6
-	# Doppia Fetta: un colpo parte anche all'indietro (60% del danno)
-	if S.back > 0.0 and S.laser <= 0.0:
-		var nb := int(S.back)
-		for j in nb:
-			var bdir := (-aim).rotated((j - (nb - 1) * 0.5) * 0.18)
-			main.bullets.fire(self, center() + bdir * 14.0, bdir * S.bullet_v * 0.9, dmg * 0.6)
+			var bv: float = S.bullet_v
+			var b: Dictionary = main.bullets.fire(self, m + off, dir * bv * randf_range(0.98, 1.02) + velocity * 0.12, dmg, shot, fired)
+			b.small = n > 2 or S.fire_cd < 0.12
+			if big > 1.0:
+				b.r *= big; b.r0 = b.r
 	recoil = 1.0
-	G.fx_add.muzzle(m, aim, col)
-	if not extra or randf() < 0.5:
+	G.fx_add.muzzle(m, adir, col)
+	if from_pos == null and (not extra or randf() < 0.5):
 		G.fx.shell(hand_pos(), Vector2(-facing * randf_range(120, 220), randf_range(-420, -300)))
-	G.cam.kick(-aim, 0.035 * (1.5 if S.laser > 0.0 else 1.0))     # sparare non scuote lo schermo: si sente solo un filo
-	if S.laser > 0.0:
-		Sfx.play("laser", -3.0)
+	if from_pos == null:
+		G.cam.kick(-adir, 0.035)
+		Pads.rumble(dev, 0.35, 0.05, 0.06)
+	if S.ray > 0.0:
+		Sfx.play("laser", -6.0, 1.3)
 	else:
-		Sfx.play("shot_big" if dmg > 80.0 else "shot", -3.0, 1.0 if n == 1 else 0.85)
-	Pads.rumble(dev, 0.35, 0.05, 0.06)
+		Sfx.play("shot_big" if dmg > 80.0 else "shot", -3.0 if from_pos == null else -8.0, 1.0 if n == 1 else 0.85)
+	return dmg
 
-## Un proiettile arriva sullo scudo: true se lo riflette.
+## Un proiettile arriva sullo scudo: lo rimanda sempre indietro, e diventa tuo.
 func try_parry(b: Dictionary) -> bool:
 	if parry_t <= 0.0:
 		return false
 	var perfect = (S.parry_t - parry_t) <= PERFECT
 	var n: Vector2 = (b.pos - center()).normalized()
-	b.owner = self
-	b.col = col
+	main.bullets.reassign(b, self)
 	b.reflected = true
 	b.life = 2.5
 	b.hits = {}
-	b.pos = center() + n * (S.shield_r + 4.0)
+	b.pos = center() + n * (S.shield_r * sz + 4.0)
+	b.prev = b.pos
 	b.wbase = b.pos
+	b.trail = [b.pos]
+	b.returning = false; b.boom2 = 0; b.ghost = false; b.amb = 0; b.amb_t = 0.0
+	var speed: float = maxf((b.vel as Vector2).length(), 500.0)
+	var dir: Vector2 = -(b.vel as Vector2).normalized() if (b.vel as Vector2).length() > 1.0 else n
 	if perfect:
-		# parata perfetta: rimandato dritto al mittente, più veloce, danno x1,5
+		# parata perfetta: rimandato dritto al nemico più vicino, più veloce, danno ×1,5
 		var tgt: Vector2 = main.nearest_enemy_pos(self, b.pos)
-		var dir: Vector2 = (tgt - b.pos).normalized() if tgt != Vector2.INF else -b.vel.normalized()
-		b.vel = dir * b.vel.length() * 1.35
+		if tgt != Vector2.INF:
+			dir = (tgt - b.pos).normalized()
+		speed *= 1.35
 		b.dmg *= 1.5
 		b.perfect = true
-		main.bullets.add_payload(b, self)
 		st_perfect += 1
-		# parata perfetta: un anello bianco netto e uno del colore del giocatore, più contenuti
 		G.fx_add.ring(center(), 24.0, 96.0, Color(1, 1, 1), 0.3, 6.0, 0.95)
 		G.fx_add.ring(center(), 16.0, 70.0, col, 0.28, 4.0, 0.8)
 		G.fx_add.flash(center(), 70.0, Color(1, 1, 1, 0.8), 0.1)
 		Sfx.play("perfect", 0.0, 1.0, 0.02)
 		Pads.rumble(dev, 0.6, 0.6, 0.2)
 		mood = "happy"; mood_t = 0.6
-	elif S.mirror > 0.0:
-		b.vel = b.vel.bounce(n) if b.vel.dot(n) < 0.0 else b.vel
-		main.bullets.add_payload(b, self)
-		G.fx_add.ring(b.pos, 6.0, 40.0, col, 0.2, 3.0, 0.7)
+	else:
+		G.fx_add.ring(b.pos, 6.0, 46.0, col, 0.2, 4.0, 0.8)
 		Sfx.play("reflect", -2.0)
 		Pads.rumble(dev, 0.3, 0.3, 0.08)
-	else:
-		# parata normale: il colpo si spegne sullo scudo
-		b.life = 0.0
-		b.vel = Vector2.ZERO
-		b.explode = 0.0; b.frag = 0; b.chain = 0.0; b.well = false; b.wall_split = 0
-		G.fx_add.ring(b.pos, 6.0, 46.0, col, 0.2, 4.0, 0.8)
-		Sfx.play("reflect", -2.0, 0.8)
-		Pads.rumble(dev, 0.3, 0.3, 0.08)
+	b.vel = dir * speed
+	# Con gli Interessi: il proiettile parato torna triplicato (quintuplicato con due copie), una volta sola
+	if S.interest > 0.0 and not b.get("tripled", false):
+		b.tripled = true
+		var extra := 2 if S.interest < 2.0 else 4
+		for k in extra:
+			var step_i := (k / 2 + 1) * (1 if k % 2 == 0 else -1)
+			var cp: Dictionary = b.duplicate()
+			cp.vel = dir.rotated(deg_to_rad(15.0) * step_i) * speed
+			cp.trail = [b.pos]
+			cp.hits = {}
+			main.bullets.shot_add(cp.shot)
+			main.bullets.push(cp)
 	G.fx_add.spark(b.pos, n, 10, col, 600.0, 0.9)
 	parry_success(b)
 	return true
@@ -901,51 +1008,203 @@ func dot(d: float, src: Node, c: Color) -> void:
 func trigger(ev: String, ctx: Dictionary = {}) -> void:
 	if not alive:
 		return
-	# un colpo di pallettoni sono 5 colpi nello stesso istante: «quando ti colpiscono» parte una volta sola
-	if ev == "hurt":
-		if hurt_trig_cd > 0.0:
-			return
-		hurt_trig_cd = 0.3
 	var G2: Node = main.gadgets
 	match ev:
 		"parry":
-			for i in int(S.turret):
-				G2.add_turret(self, i)
-			if S.nova > 0.0:
-				G2.shockwave(self)
-			if S.counter > 0.0:
-				ammo = int(S.mag)
-				reload_t = 0.0
-				counter_shots += 3 * int(S.counter)
-				G.fx_add.ring(center(), 10.0, 60.0, Color(1, 0.9, 0.3), 0.25, 4.0, 0.9)
-			for i in int(S.corona):
-				ring_shots(8, i * 0.2)
-		"reload":
-			var nm := int(S.mines)
-			for i in nm:
-				G2.add_mine(self, global_position + Vector2((i - (nm - 1) * 0.5) * 34.0, 12), false)
-			var ng2 := int(S.grenade)
-			for i in ng2:
-				var spread := (i - (ng2 - 1) * 0.5) * 0.25
-				G2.add_grenade(self, hand_pos(), aim.rotated(spread) * 950.0 + velocity * 0.5 + Vector2(0, -250))
-			if S.heal_reload > 0.0:
-				heal(15.0 * S.heal_reload)
-				G.fx.number(center() + Vector2(0, -60), int(15.0 * S.heal_reload), Color(0.4, 1.0, 0.5), false)
-				G.fx_add.ring(center(), 10.0, 50.0, Color(0.4, 1.0, 0.5), 0.3, 3.0, 0.8)
+			# Scambio di Persona (prima di tutto: se scatti nella stessa parata, scatti verso di lui)
+			var swapped: Node = null
+			if S.swap > 0.0:
+				swapped = main.nearest_enemy(self)
+				if swapped != null:
+					var a0 := global_position
+					var b0: Vector2 = swapped.global_position
+					G.fx_add.ring(center(), 10.0, 70.0, col, 0.3, 4.0, 0.9)
+					G.fx_add.ring(swapped.center(), 10.0, 70.0, swapped.col, 0.3, 4.0, 0.9)
+					main.gadgets.slash(center(), swapped.center(), col)
+					global_position = b0
+					swapped.global_position = a0
+					reset_physics_interpolation(); swapped.reset_physics_interpolation()
+					var vv := velocity; velocity = swapped.velocity; swapped.velocity = vv
+					air_top = global_position.y; swapped.air_top = swapped.global_position.y
+					Sfx.play("portal", -2.0, 1.2)
+					if S.swap >= 2.0:
+						swapped.hurt(30.0, Vector2.UP, self, col)
+			# Ariete: 5 personaggi in 0,18 s (+2 personaggi e +25 danni con due copies)
+			if S.ram > 0.0:
+				var rd := aim
+				if swapped != null and swapped.alive:
+					rd = (swapped.center() - center()).normalized()
+				var dist: float = (5.0 + 2.0 * (S.ram - 1.0)) * Cards.CH
+				ram_t = 0.18
+				ram_v = rd * dist / 0.18
+				ram_dmg = 55.0 + 25.0 * (S.ram - 1.0)
+				ram_hit = {}
+				jumping = false
+				Sfx.play("dash", -1.0)
+				G.fx.dust(global_position + Vector2(0, FEET * sz), 6, -rd.x * 200.0)
+			if S.faro > 0.0:
+				G2.add_faro(self, 2 * int(S.faro))
+			if S.hot > 0.0:
+				hot_t = 2.0 + (S.hot - 1.0)
+				hot_tick = 0.0
+				Sfx.play("sizzle", -4.0)
+			if S.guard > 0.0:
+				G2.add_guard(self, 3 * int(S.guard))
+			if S.mutiny > 0.0:
+				G2.mutiny(self, S.mutiny >= 2.0)
+			if S.freeze_all > 0.0:
+				var dur: float = 1.5 + 0.5 * (S.freeze_all - 1.0)
+				for q in main.players:
+					if q != self and q.alive:
+						q.slowed_t = maxf(q.slowed_t, dur)
+				# l'attesa della parata parte alla fine del rallentatore
+				parry_cd = S.parry_cd + dur
+				G.fx_add.ring(center(), 20.0, 600.0, Color(0.6, 0.85, 1.0), 0.5, 6.0, 0.7)
+				Sfx.play("freeze", -2.0)
+			if S.tag > 0.0:
+				var tg: Node = main.nearest_enemy(self)
+				if tg != null:
+					G2.add_tag(self, tg, 60.0 + 30.0 * (S.tag - 1.0))
 		"jump":
-			var nb := int(S.blast_jump)
-			if nb > 0:
-				G2.explosion(global_position + Vector2(0, 28), 100.0 + 20.0 * (nb - 1), 45.0 * nb, self, col, 0.0, true)
-		"hurt":
-			if S.adren > 0.0:
-				adren_t = minf(maxf(adren_t, 0.0) + 3.0 * S.adren, 6.0)
-			for i in int(S.spikes):
-				ring_shots(5, i * 0.31, 0.4)
+			# Attenti Sotto!: ogni salto in aria sgancia una bomba (2 con due copie)
+			var nb := int(S.bombs)
+			for i in nb:
+				G2.add_drop(self, global_position + Vector2((i - (nb - 1) * 0.5) * 24.0, 20.0 * sz))
 		"kill":
-			if S.loot > 0.0:
-				heal(50.0 * S.loot)
-				ammo = int(S.mag); reload_t = 0.0
-				G.fx_add.ring(center(), 10.0, 80.0, Color(1, 0.85, 0.3), 0.35, 4.0, 0.9)
+			# Trofeo: vita piena e +50% di vita (+100% con due copie) fino a fine round
+			if S.trophy > 0.0:
+				trophy_k += 0.5 * S.trophy
+				_update_max_hp()
+				hp = max_hp
+				G.fx_add.ring(center(), 10.0, 90.0, Color(1, 0.85, 0.3), 0.4, 5.0, 0.9)
+				Sfx.play("perfect", -3.0, 0.8)
+
+## Un tuo proiettile sparato ha colpito «q» (Colpo a segno). first = primo colpo a segno di questo sparo.
+func on_shot_hit(q: Node, pos: Vector2, first: bool) -> void:
+	if not alive or q == null or not is_instance_valid(q):
+		return
+	if S.magnet > 0.0:
+		magnet_tgt = q
+		magnet_t = 3.0 + 2.0 * (S.magnet - 1.0)
+	if S.harpoon > 0.0 and harpoon_cd <= 0.0 and q.alive:
+		harpoon_cd = 1.0
+		var d: Vector2 = center() - q.center()
+		var dist := minf((4.0 + 3.0 * (S.harpoon - 1.0)) * Cards.CH, maxf(0.0, d.length() - 40.0))
+		if dist > 4.0:
+			q.pull_t = 0.2
+			q.pull_v = d.normalized() * dist / 0.2
+			q.jumping = false
+			main.gadgets.rope(self, q)
+	if S.fridge > 0.0 and fridge_cd <= 0.0:
+		fridge_cd = 2.0
+		main.gadgets.add_fridge(self, pos, int(S.fridge))
+	if S.heart > 0.0 and heart_cd <= 0.0:
+		heart_cd = 1.0
+		main.gadgets.add_heart(self, pos, 25.0 * S.heart)
+	if first:
+		if S.thief > 0.0 and q.alive:
+			var n := mini(int(S.thief), q.ammo)
+			if n > 0:
+				q.ammo -= n
+				ammo = mini(int(S.mag), ammo + n)
+				G.fx_add.ring(center(), 6.0, 30.0, col.lightened(0.4), 0.2, 3.0, 0.8)
+		if S.streak > 0.0:
+			streak_n += 1
+		if S.boom2 > 0.0 and S.ray <= 0.0:
+			ammo = mini(int(S.mag), ammo + 1)
+
+## Uno sparo è finito senza colpire nessuno (Filotto si azzera).
+func on_shot_miss() -> void:
+	streak_n = 0
+
+## Ti ha colpito un proiettile sparato da «from» (Colpo subito).
+func on_shot_taken(from: Node) -> void:
+	if not alive:
+		return
+	if S.spikes2 > 0.0 and spikes_cd2 <= 0.0:
+		spikes_cd2 = 0.5
+		var nn := 8 * int(S.spikes2)
+		for i in nn:
+			var d := Vector2.from_angle(i * TAU / nn + 0.2)
+			main.bullets.fire_simple(self, center() + d * 26.0 * sz, d * 900.0, 20.0)
+		Sfx.play("shot", -5.0, 1.3)
+	if S.eye > 0.0:
+		eye_n = int(S.eye)          # la carica non si accumula
+	if S.reflex > 0.0 and reflex_cd <= 0.0 and parry_t <= 0.0:
+		reflex_cd = 4.0 if S.reflex < 2.0 else 3.0
+		parry_t = S.parry_t
+		Sfx.play("parry", -2.0, 1.2)
+		G.fx_add.ring(center(), 10.0, 60.0, Color(1, 1, 1), 0.25, 4.0, 0.9)
+		trigger("parry")
+
+## Pestone: onda a terra, 2,5 personaggi per lato.
+func _stomp_wave() -> void:
+	var feet := global_position + Vector2(0, FEET * sz)
+	var dmg: float = 30.0 + 15.0 * (S.stomp2 - 1.0)
+	var reach := 2.5 * Cards.CH
+	for q in main.players:
+		if q == self or not q.alive:
+			continue
+		var c: Vector2 = q.center()
+		if absf(c.x - feet.x) <= reach + q.BODY_R and c.y > feet.y - 70.0 and c.y < feet.y + 30.0:
+			q.hurt(dmg, Vector2(signf(c.x - feet.x), -0.6).normalized(), self, col)
+	main.gadgets.add_wave(feet, reach, col)
+	G.cam.kick(Vector2.DOWN, 0.2)
+	Sfx.play("boom", -6.0, 1.4)
+
+## Effetti delle carte che durano nel tempo.
+func _v7_tick(dt: float) -> void:
+	magnet_t -= dt; harpoon_cd -= dt; fridge_cd -= dt; heart_cd -= dt; reflex_cd -= dt; spikes_cd2 -= dt
+	# Déjà Vu
+	var i := echo_q.size() - 1
+	while i >= 0:
+		var e: Dictionary = echo_q[i]
+		e.t -= dt
+		if e.t <= 0.0:
+			echo_q.remove_at(i)
+			var tgt: Vector2 = main.nearest_enemy_pos(self, e.pos)
+			if tgt != Vector2.INF:
+				G.fx_add.ring(e.c, 8.0, 40.0, Color(col.r, col.g, col.b, 0.8), 0.25, 3.0, 0.7)
+				_shoot_once(true, e.pos, (tgt - (e.pos as Vector2)).normalized(), 0.5)
+		i -= 1
+	# Rovente: 20 danni ogni 0,5 s entro 2,5 personaggi
+	if hot_t > 0.0:
+		hot_t -= dt
+		hot_tick -= dt
+		if hot_tick <= 0.0:
+			hot_tick = 0.5
+			for q in main.players:
+				if q != self and q.alive and q.center().distance_to(center()) < 2.5 * Cards.CH + q.BODY_R:
+					q.hurt(20.0, (q.center() - center()).normalized(), self, Color(1, 0.5, 0.15), "", 0.4)
+	# Girotondo: le munizioni ti girano intorno
+	if S.orbit2 > 0.0:
+		orbit_ang += dt * 3.2
+		var n := mini(8, ammo)
+		var dmg: float = 30.0 + 15.0 * (S.orbit2 - 1.0)
+		for k in orbit_cd.keys():
+			orbit_cd[k] -= dt
+		for j in n:
+			var op := center() + Vector2.from_angle(orbit_ang + j * TAU / n) * 1.5 * Cards.CH
+			for q in main.players:
+				if q == self or not q.alive or orbit_cd.get(q.idx, 0.0) > 0.0:
+					continue
+				if q.body_dist(op, op) < q.BODY_R + 6.0:
+					orbit_cd[q.idx] = 0.25
+					q.hurt(dmg, (q.center() - center()).normalized(), self, col, "", 0.6)
+					ammo -= 1
+					G.fx_add.spark(op, Vector2.UP, 6, col, 400.0, PI)
+					break
+			if ammo < n:
+				break
+
+func orbit_points() -> Array:
+	var out := []
+	if S.orbit2 <= 0.0 or not alive:
+		return out
+	var n := mini(8, ammo)
+	for j in n:
+		out.append(center() + Vector2.from_angle(orbit_ang + j * TAU / n) * 1.5 * Cards.CH)
+	return out
 
 ## Colpi tutt'intorno (Corona, Spine): portano tutti gli effetti dei tuoi proiettili.
 func ring_shots(n: int, off: float, k := 0.5) -> void:
@@ -1187,7 +1446,7 @@ func _draw_glow() -> void:
 	mat.set_shader_parameter("col", Color(col.r, col.g, col.b, oa).lightened(0.2))
 	for k in 12:
 		var d := Vector2.from_angle(k * TAU / 12.0) * GLOW_W
-		Robot.draw(glow, R_AT + d, RS, robot_opts)
+		Robot.draw(glow, R_AT * sz + d, RS * sz, robot_opts)
 	glow.draw_set_transform(Vector2.ZERO)
 
 func _draw_outline() -> void:
@@ -1198,7 +1457,7 @@ func _draw_outline() -> void:
 	mat.set_shader_parameter("col", Color(1, 1, 1, oa) if hurt_t > 0.0 else Color(0.06, 0.04, 0.05, 0.9 * oa))
 	for k in 8:
 		var d := Vector2.from_angle(k * TAU / 8.0) * OUTLINE_W
-		Robot.draw(outline, R_AT + d, RS, robot_opts)
+		Robot.draw(outline, R_AT * sz + d, RS * sz, robot_opts)
 	outline.draw_set_transform(Vector2.ZERO)
 
 func _draw() -> void:
@@ -1224,11 +1483,11 @@ func _draw() -> void:
 	robot_opts = {"shape": shape, "col": col, "facing": facing, "walk": walk, "lean": lean,
 		"sq": sq, "aim": aim, "recoil": recoil, "on_floor": is_on_floor(), "vx": velocity.x, "vy": velocity.y,
 		"mood": m, "blink": blink > 0.0, "a": a, "flash": flash, "t": G.sim_time, "look": aim,
-		"hand": (hand_pos() - global_position - R_AT) / RS, "alt": _alt_pose(), "rot": _rot_pose()}
-	Robot.draw(self, R_AT, RS, robot_opts)
+		"hand": (hand_pos() - global_position - R_AT * sz) / (RS * sz), "alt": _alt_pose(), "rot": _rot_pose()}
+	Robot.draw(self, R_AT * sz, RS * sz, robot_opts)
 	# scudo di parata
 	if parry_t > 0.0:
-		var SHIELD_R: float = S.shield_r
+		var SHIELD_R: float = S.shield_r * sz
 		var perfect = (S.parry_t - parry_t) <= PERFECT
 		var c := center() - gp
 		var k = parry_t / S.parry_t
@@ -1286,6 +1545,29 @@ func _rot_pose() -> float:
 
 func _status_fx(a: float) -> void:
 	var c := center() - global_position
+	# Rovente: alone che brucia
+	if hot_t > 0.0:
+		var hr := 2.5 * Cards.CH
+		draw_circle(c, hr, Color(1.0, 0.45, 0.1, 0.10 * a))
+		draw_arc(c, hr - 2.0 + sin(G.sim_time * 20.0) * 2.0, 0, TAU, 40, Color(1.0, 0.55, 0.15, 0.7 * a), 3.0, true)
+	# Fermi Tutti!: al rallentatore
+	if slowed_t > 0.0:
+		draw_arc(c, 30.0 * sz, 0, TAU, 28, Color(0.6, 0.85, 1.0, 0.8 * a), 3.0, true)
+		draw_arc(c, 36.0 * sz, G.sim_time, G.sim_time + 2.0, 12, Color(0.8, 0.95, 1.0, 0.8 * a), 2.0, true)
+	# Occhio per Occhio: colpo caricato
+	if eye_n > 0:
+		draw_circle(muzzle() - global_position, 5.0, Color(1, 0.25, 0.2, 0.9 * a))
+	# Girotondo: le munizioni in orbita
+	for op in orbit_points():
+		var lp: Vector2 = op - global_position
+		draw_circle(lp, 7.0, Color(0, 0, 0, 0.55 * a))
+		draw_circle(lp, 5.5, Color(col.r, col.g, col.b, a))
+		draw_circle(lp, 2.5, Color(1, 1, 1, a))
+	# Déjà Vu: il fantasma che sta per sparare
+	for e in echo_q:
+		var gp2: Vector2 = (e.c as Vector2) - global_position
+		draw_circle(gp2, 14.0, Color(col.r, col.g, col.b, 0.18 * a))
+		draw_arc(gp2, 14.0, -PI / 2, -PI / 2 + TAU * (1.0 - fmod(e.t, 1.0)), 20, Color(1, 1, 1, 0.5 * a), 2.0, true)
 	if freeze_t > 0.0:
 		var ir := Rect2(c - Vector2(25, 38), Vector2(50, 66))
 		draw_rect(ir, Color(0.7, 0.92, 1.0, 0.55))
@@ -1335,7 +1617,7 @@ func _eyes(r: Rect2, a: float) -> void:
 
 func _hud(a: float) -> void:
 	# sopra la testa: [scudo della parata] [barra della vita] [scatto]; sotto, i colpi uno per uno
-	var base := Vector2(0, -56.0 * K - 16.0)
+	var base := Vector2(0, -56.0 * K * sz - 16.0)
 	var w := 44.0 * clampf(max_hp / 100.0, 1.0, 1.8)
 	var lc := col.lightened(0.35)
 	draw_rect(Rect2(base + Vector2(-w / 2 - 2, -2), Vector2(w + 4, 10)), Color(0, 0, 0, 0.75 * a))

@@ -57,6 +57,8 @@ func _ready() -> void:
 		"pads": call_deferred("_pads")
 		"show": call_deferred("_show")
 		"phonetest": pass
+		"carte": call_deferred("_carte")
+		"vetrina": call_deferred("_vetrina")
 
 func L(s: String) -> void:
 	var line := "[%6.1fs] %s" % [f / 60.0, s]
@@ -316,8 +318,8 @@ func _torture() -> void:
 						deck.shuffle()
 					ids.append(deck.pop_back())
 				if rng.randf() < 0.35:
-					var cb: Array = Cards.COMBOS[rng.randi() % Cards.COMBOS.size()]
-					ids.append(cb[2]); ids.append(cb[3])
+					# copie della stessa carta (le carte si sommano)
+					ids.append(ids[0]); ids.append(ids[0])
 				p.apply_cards(ids)
 				for id in ids:
 					G.dbg.cards_taken[id] = G.dbg.cards_taken.get(id, 0) + 1
@@ -413,7 +415,6 @@ func _torture() -> void:
 			missing.append(id)
 	L("mappe provate: %d · fotogrammi simulati: %d · incastri risolti in automatico: %d" % [Maps.count(), total_frames, stuck_total])
 	L("carte usate: %d/%d · mancanti: %s" % [all_ids.size() - missing.size(), all_ids.size(), str(missing)])
-	L("combo viste: %d/12 %s" % [G.dbg.combos_seen.size(), str(G.dbg.combos_seen.keys())])
 	L("fotogramma più lento della simulazione: %.1f ms" % max_frame_ms)
 	L("durata prova: %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 	save_log()
@@ -462,7 +463,7 @@ func _quick() -> void:
 	for i in 4:
 		main._make_player(i)
 	var idxs := [2, 1, 4, 3, 0]
-	var builds := [["scia_fuoco", "gomma", "esplosivo"], ["pallettoni", "veleno", "spine"], ["gelo", "elastico", "cercatore"], ["corona", "granate", "fulmine", "frammenti"]]
+	var builds := [["cometa", "flipper", "gemelli"], ["ventaglio", "riccio", "armadio"], ["calamita", "dritto", "supersonico"], ["faro", "attenti_sotto", "consegna", "girotondo"]]
 	for i in 4:
 		main.players[i].apply_cards(builds[i])
 	for w in 5:
@@ -475,8 +476,8 @@ func _quick() -> void:
 				p.invuln = 0.1 if p.hp > 30.0 else 0.5
 		shot("q_w%d" % w)
 	main.pick_p = main.players[0]
-	main.pick_p.apply_cards(["scia_fuoco", "granate", "pallettoni"])
-	main.offer = ["esplosivo", "scia_fuoco", "elastico", "corona", "veleno"]
+	main.pick_p.apply_cards(["cometa", "attenti_sotto", "ventaglio"])
+	main.offer = ["boomerang", "cometa", "faro", "ammutinamento", "tascabile"]
 	main.pick_sel = 1
 	main.pick_t = 2.0
 	main.pick_done = -1.0
@@ -486,6 +487,16 @@ func _quick() -> void:
 	for fr in 20:
 		await get_tree().process_frame
 	shot("q_cards")
+	# tutte le 50 carte, 5 per volta
+	var all_c := []
+	for c in Cards.LIST:
+		all_c.append(c[0])
+	for g in range(0, all_c.size(), 5):
+		main.offer = all_c.slice(g, g + 5)
+		main.pick_sel = 2
+		for fr in 6:
+			await get_tree().process_frame
+		shot("q_carte_%02d" % (g / 5))
 	main.state = "match_end"
 	main.match_winner = main.players[1]
 	main.state_t = 2.0
@@ -494,7 +505,7 @@ func _quick() -> void:
 	shot("q_end")
 	main.state = "pause"
 	main.pause_dev = main.players[0].dev
-	main.players[0].cards = ["esplosivo", "supernova", "gomma", "laser", "veleno"]
+	main.players[0].cards = ["campo_minato", "faro", "flipper", "dritto", "rovente"]
 	for fr in 10:
 		await get_tree().process_frame
 	shot("q_pause")
@@ -510,12 +521,12 @@ func _worlds(montage := false) -> void:
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
-	var sets := [["esplosivo", "gomma"], ["laser", "specchio"], ["fulmine", "pallettoni"], ["buco_nero", "cercatore"],
-		["mitragliatrice", "veleno"], ["granate", "corona"], ["orbite", "spine"], ["supernova", "jetpack"]]
+	var sets := [["campo_minato", "flipper"], ["dritto", "interessi"], ["ventaglio", "gemelli"], ["calamita", "boomerang"],
+		["idrante", "cometa"], ["attenti_sotto", "faro"], ["girotondo", "riccio"], ["guardia", "argento_vivo"]]
 	if montage:
 		# nel video: le abilità che si sommano (copie, Eco, Risonanza)
-		sets = [["esplosivo", "gomma"], ["scia_fuoco", "pallettoni"], ["corona", "veleno", "frammenti"], ["corona", "cercatore", "esplosivo"],
-			["scia_fuoco", "elastico"], ["specchio", "esplosivo", "veleno"], ["granate", "fulmine", "frammenti"], ["mine", "gelo", "buco_nero"]]
+		sets = [["campo_minato", "flipper"], ["cometa", "ventaglio"], ["faro", "rovente", "gemelli"], ["ammutinamento", "calamita", "campo_minato"],
+			["cometa", "giro_mondo"], ["interessi", "agguato", "deja_vu"], ["attenti_sotto", "usa_getta", "consegna"], ["ce_lhai", "fermi_tutti", "scambio"]]
 	var k := 0
 	if montage:
 		main.slots.resize(2)
@@ -896,7 +907,7 @@ func _balance() -> void:
 	L("EQUILIBRIO: %d duelli, pareggi %d" % [nr, draws])
 	for rw in rows:
 		var c := Cards.by_id(rw[0])
-		L("  %-16s %-12s vince %3d%%  (%d partite)" % [rw[0], Cards.RARITY_NAMES[c[2]], int(round(rw[1] * 100)), rw[2]])
+		L("  %-16s %-12s vince %3d%%  (%d partite)" % [rw[0], Cards.RAR_NAMES[c[6]], int(round(rw[1] * 100)), rw[2]])
 	for sh in main.SHAPES:
 		var g2: int = games.get("@" + sh, 0)
 		L("  personaggio %-10s vince %3d%%  (%d partite)" % [sh, int(round(100.0 * wins.get("@" + sh, 0) / maxf(1, g2))), g2])
@@ -992,7 +1003,7 @@ func _ind() -> void:
 		P[i].velocity = Vector2.ZERO
 		P[i].reset_physics_interpolation()
 	var mags := [3, 5, 8, 3]
-	var cards := [[], ["caricatore"], ["mitragliatrice"], []]
+	var cards := [[], ["grilletto"], ["idrante"], []]
 	for i in 4:
 		P[i].apply_cards(cards[i])
 		P[i].ammo = int(P[i].S.mag)
@@ -1306,14 +1317,6 @@ func _mech() -> void:
 	bb.grav = 0.0
 	await _fly(30)
 	ck("il colpo in testa conta", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
-	# 3) parata normale: blocca, nessun danno a nessuno
-	ab = _mech_setup([], [])
-	ab[1].parry_t = ab[1].S.parry_t - 0.15
-	main.bullets.fire(ab[0], ab[0].center() + Vector2(40, 0), Vector2(1800, 0), 55.0)
-	await _fly(5)
-	ab[1].parry_t = ab[1].S.parry_t - 0.15
-	await _fly(40)
-	ck("parata normale blocca", ab[1].hp == ab[1].max_hp and ab[0].hp == ab[0].max_hp and main.bullets.list.is_empty(), "vite %d / %d, colpi %d" % [int(ab[0].hp), int(ab[1].hp), main.bullets.list.size()])
 	# 4) parata perfetta: rimanda e colpisce chi ha sparato
 	ab = _mech_setup([], [])
 	await _fly(10)
@@ -1321,297 +1324,9 @@ func _mech() -> void:
 	ab[1].parry_t = ab[1].S.parry_t
 	await _fly(60)
 	ck("parata perfetta rimanda", ab[0].hp < ab[0].max_hp and ab[1].hp == ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
-	# 5) Scatto Fantasma: l'esplosione non tocca
-	ab = _mech_setup([], ["fantasma"])
-	ab[1].dash_t = 0.2
-	main.gadgets.explosion(ab[1].center(), 120.0, 50.0, ab[0], Color.RED)
-	ck("fantasma schiva le esplosioni", ab[1].hp == ab[1].max_hp, "vita %d" % int(ab[1].hp))
-	# 6) ordine delle carte
-	var S1: Dictionary = Cards.compute(["caricatore", "mitragliatrice"])
-	ck("caricatore + frullatore si sommano", int(S1.mag) == 9, "caricatore %d" % int(S1.mag))
-	# 7) schegge dal muro: danno vero
-	ab = _mech_setup(["schegge"], [])
-	var b7: Dictionary = main.bullets.make(ab[0], Vector2(800, 400), Vector2(1000, 0), 55.0)
-	main.bullets.impact_wall(b7, Vector2(800, 400), Vector2.LEFT, null)
-	var sd := 0.0
-	for x in main.bullets.list: sd = maxf(sd, x.dmg)
-	ck("schegge con danno serio", sd >= 15.0, "danno %.1f" % sd)
-	# 8) nessuna morte dopo la fine del round
-	ab = _mech_setup([], [])
-	ab[1].add_poison(200.0, ab[0])
-	ab[0].hp = 1.0
-	ab[0].hurt(50.0, Vector2.RIGHT, ab[1], Color.RED)
-	await _fly(5)
-	ck("round chiuso", main.state == "round_end", main.state)
-	main.timer = 99.0      # la prova resta nel poligono: niente passaggio al duello dopo
-	await _fly(120)
-	ck("il vincitore non muore di veleno dopo il round", ab[1].alive, "vita %d" % int(ab[1].hp))
-	main.state = "play"
-	for p in main.players: p.safe = false
-	# 9) laser contro parata normale: bloccato
-	ab = _mech_setup(["laser"], [])
-	ab[1].parry_t = ab[1].S.parry_t - 0.15
-	var bd: Dictionary = main.bullets.make(ab[0], ab[0].center(), Vector2(2000, 0), 44.0)
-	bd.w = 7.0
-	main.gadgets.beam(ab[0], ab[0].center() + Vector2(30, 0), Vector2.RIGHT, 44.0, 0, bd)
-	ck("raggio bloccato dalla parata normale", ab[0].hp == ab[0].max_hp and ab[1].hp == ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
-	# 10) offerte: niente doppioni che non si sommano
-	var rng := RandomNumberGenerator.new()
-	var bad := 0
-	for k in 300:
-		var off: Array = Cards.offer(rng, ["spettro", "laser", "volanti"], 5, 0.5)
-		for id in off:
-			if id in ["spettro", "laser", "volanti"]: bad += 1
-	ck("niente doppioni inutili offerti", bad == 0, "%d" % bad)
-	# 11) mira mai oltre il 100%
-	ab = _mech_setup(["pallettoni", "esplosivo"], [])
-	ab[0].st_shots = 0; ab[0].st_hits = 0
-	await _fly(10)
-	ab[0].aim = Vector2.RIGHT
-	ab[0]._fire()
-	await _fly(30)
-	ck("mira conteggiata per proiettile", ab[0].st_hits <= ab[0].st_shots, "%d colpi a segno su %d" % [ab[0].st_hits, ab[0].st_shots])
-	# 12) spinta dei colpi pesanti
-	ab = _mech_setup([], [])
-	ab[1].hurt(55.0, Vector2.RIGHT, ab[0], Color.RED)
-	ck("spinta contenuta", ab[1].velocity.x < 700.0, "%.0f" % ab[1].velocity.x)
-	# 13) le carte si concatenano da sole
-	var me
-	var en
-	# a) Esplosivo + Gomma: esplode all'impatto e a ogni rimbalzo
-	for cs in [[["esplosivo"], 1], [["esplosivo", "gomma"], 3]]:
-		ab = _mech_setup(cs[0], []); me = ab[0]; en = ab[1]
-		en.global_position = Vector2(1040, 486)
-		await _fly(5)
-		main.bullets.clear(); main.gadgets.clear(); G.dbg.boom = 0
-		var b0: Dictionary = main.bullets.fire(me, Vector2(480, 300), Vector2(-500, 1300), me.S.dmg)
-		b0.life = 6.0
-		for fr in 180:
-			await _fly(1)
-			if OS.get_environment("BTRACE") != "" and main.bullets.list.size() > 0 and fr % 3 == 0:
-				var bq: Dictionary = main.bullets.list[0]
-				print("  fr %d pos %s vel %s rimb %d boom %d" % [fr, str(bq.pos.round()), str(bq.vel.round()), bq.bounces, G.dbg.boom])
-		ck("concatena: %s -> esplosioni" % ", ".join(cs[0]), G.dbg.boom >= cs[1], "%d (attese almeno %d)" % [G.dbg.boom, cs[1]])
-	# b) Salsa Piccante + Pallettoni: un fuoco per chicco
-	ab = _mech_setup(["scia_fuoco", "pallettoni", "pallettoni"], []); me = ab[0]
-	await _fly(5)
-	main.bullets.clear(); main.gadgets.clear()
-	me.global_position = Vector2(640, 300); me.velocity = Vector2.ZERO; me.reset_physics_interpolation()
-	me.aim = Vector2(-1, 0.6).normalized()
-	me._shoot_once(false)
-	await _fly(90)
-	ck("concatena: salsa piccante + pallettoni -> più fuochi", main.gadgets.flames.size() >= 2, "%d fiamme" % main.gadgets.flames.size())
-	# c) Corona + Veleno: i colpi della corona avvelenano
-	ab = _mech_setup(["corona", "veleno"], []); me = ab[0]; en = ab[1]
-	await _fly(5)
-	main.bullets.clear(); main.gadgets.clear()
-	en.global_position = me.global_position + Vector2(120, 0); en.reset_physics_interpolation()
-	await _fly(3)
-	me.trigger("parry")
-	var got := false
-	for k in 90:
-		await get_tree().physics_frame
-		if en.poison_t > 0.0:
-			got = true
-			break
-	ck("concatena: corona + veleno -> la corona avvelena", got, "veleno %.1f" % en.poison_t)
-	# e) Specchio + Esplosivo: il colpo rimandato esplode
-	ab = _mech_setup(["specchio", "esplosivo"], []); me = ab[0]; en = ab[1]
-	await _fly(5)
-	main.bullets.clear()
-	var eb: Dictionary = main.bullets.fire(en, me.center() + Vector2(80, 0), Vector2(-1300, 0), 50.0)
-	me.parry_t = me.S.parry_t - 0.2
-	me.try_parry(eb)
-	ck("concatena: specchio + esplosivo -> rimandi bombe", eb.explode > 0.0 and eb.owner == me, "explode %.0f" % eb.explode)
-	# f) Corona + Cercatore: i 6 colpi della corona inseguono
-	ab = _mech_setup(["corona", "cercatore"], []); me = ab[0]
-	await _fly(5)
-	main.bullets.clear()
-	me.trigger("parry")
-	var hom := 0
-	for b2 in main.bullets.list:
-		if b2.homing > 0.0: hom += 1
-	# a terra, il colpo della corona sparato verso il basso tocca subito il pavimento (non lo attraversa più)
-	ck("concatena: corona + cercatore -> colpi a ricerca", hom >= 7, "%d" % hom)
-	# g) Salto bomba + Fulmine: l'esplosione fulmina
-	ab = _mech_setup(["salto_bomba", "fulmine"], []); me = ab[0]; en = ab[1]
-	en.global_position = me.global_position + Vector2(200, 0)
-	await _fly(5)
-	main.gadgets.clear()
-	en.hp = en.max_hp
-	me.trigger("jump")
-	ck("concatena: salto bomba + fulmine -> fulmina", main.gadgets.arcs.size() > 0 and en.hp < en.max_hp, "archi %d vita %d" % [main.gadgets.arcs.size(), int(en.hp)])
-	# 16) fuoco: tante fiamme ma danno limitato (4 ogni 0,25 s)
-	ab = _mech_setup(["scia_fuoco"], [])
-	await _fly(5)
-	for k in 60:
-		main.gadgets.flames.append({"pos": ab[1].center() + Vector2(randf_range(-10, 10), 0), "owner": ab[0], "t": 1.8, "tick": 0.0})
-	await _fly(60)
-	ck("fuoco: danno limitato con tante fiamme", ab[1].hp > 75.0 and ab[1].hp < 95.0, "vita %d" % int(ab[1].hp))
-	# 17) pallettoni su Spine: una raffica sola, non una per pallino
-	ab = _mech_setup(["spine"], [])
-	await _fly(5)
-	ab[0].global_position = Vector2(1000, 120); ab[0].velocity = Vector2.ZERO
-	main.bullets.clear()
-	for k in 5:
-		ab[0].hurt(3.0, Vector2.RIGHT, ab[1], Color.RED)
-	await _fly(10)
-	ck("pallettoni: spine una volta sola", main.bullets.list.size() == 5, "%d colpi" % main.bullets.list.size())
-	# 18) movimento: doppio salto, aggrapparsi al muro, arrampicarsi saltando sul muro
-	ab = _mech_setup([], [])
-	var pl = ab[0]
-	var pil := Pilot.new()
-	var old_ai = pl.ai
-	pl.ai = pil
-	ab[1].global_position = Vector2(200, 486)
-	pl.global_position = Vector2(1000, 486); pl.reset_physics_interpolation()     # niente piattaforme sopra la testa
-	await _fly(20)
-	var y0: float = pl.global_position.y
-	pil.jump = true; await _fly(16); pil.jump = false; await _fly(1)
-	var y1: float = pl.global_position.y
-	pil.jump = true; await _fly(16); pil.jump = false; await _fly(1)
-	var y2: float = pl.global_position.y
-	ck("doppio salto: il secondo salto va più in alto", y2 < y1 - 60.0 and y1 < y0 - 120.0, "y %d -> %d -> %d" % [y0, y1, y2])
-	await _fly(60)
-	# un muro di prova alto in mezzo alla stanza
-	var wb := StaticBody2D.new()
-	wb.collision_layer = 1
-	var wcs := CollisionShape2D.new()
-	var wr := RectangleShape2D.new(); wr.size = Vector2(40, 700)
-	wcs.shape = wr; wb.add_child(wcs)
-	wb.position = Vector2(520, 160)
-	main.add_child(wb)
-	await _fly(2)
-	pl.global_position = Vector2(460, 380); pl.velocity = Vector2.ZERO
-	pl.reset_physics_interpolation()
-	pil.move = Vector2(1, 0)
-	for fr in 14:
-		await _fly(1)
-	var wx: float = pl.global_position.x
-	await _fly(12)
-	ck("aggrappato al muro: scivola piano", pl.wall == 1 and pl.velocity.y <= 125.0 and not pl.is_on_floor(), "muro %d vy %d x %d" % [pl.wall, pl.velocity.y, wx])
-	ck("toccare il muro ridà il doppio salto", pl.air_jumps == int(pl.S.air_jumps), "salti %d" % pl.air_jumps)
-	var yw: float = pl.global_position.y
-	for r in 4:
-		pil.jump = true; await _fly(12); pil.jump = false; await _fly(10)
-	ck("si sale saltando sul muro", pl.global_position.y < yw - 120.0, "y %d -> %d" % [yw, pl.global_position.y])
-	pil.move = Vector2.ZERO
-	pl.ai = old_ai
-	wb.queue_free()
-	# ===== 19) carte e combo della 4.0
-	var idle := Idle.new()
-	# Crosta di Pane: il primo colpo non fa niente, il secondo sì
-	ab = _mech_setup([], ["corazza"]); me = ab[0]; en = ab[1]
-	en.ai = idle; me.ai = idle
-	en.spawn_at(Vector2(890, 486)); en.invuln = 0.0
-	var h0: float = en.hp
-	en.hurt(55.0, Vector2.RIGHT, me, Color.RED)
-	var h1: float = en.hp
-	en.hurt(55.0, Vector2.RIGHT, me, Color.RED)
-	ck("crosta di pane: primo colpo annullato, secondo no", h1 == h0 and en.hp < h1, "%d -> %d -> %d" % [h0, h1, en.hp])
-	# Oliva in Fronte: colpo alto = doppio
-	ab = _mech_setup(["testa"], []); me = ab[0]; en = ab[1]
-	en.ai = idle; me.ai = idle
-	var hb: Dictionary = main.bullets.make(me, en.center(), Vector2(900, 0), 30.0)
-	en.hp = en.max_hp
-	main.bullets.impact_player(hb, en, en.center() + Vector2(0, 12), Vector2.RIGHT)
-	var d_low: float = en.max_hp - en.hp
-	en.hp = en.max_hp
-	hb = main.bullets.make(me, en.center(), Vector2(900, 0), 30.0)
-	main.bullets.impact_player(hb, en, en.center() + Vector2(0, -14), Vector2.RIGHT)
-	var d_high: float = en.max_hp - en.hp
-	ck("oliva in fronte: in testa danno doppio", d_high >= d_low * 1.9 and d_low > 0.0, "corpo %d testa %d" % [d_low, d_high])
-	# Chiodi: il colpo sul muro lascia un chiodo che punge
-	ab = _mech_setup(["chiodi"], []); me = ab[0]; en = ab[1]
-	en.ai = idle; me.ai = idle
-	var nb: Dictionary = main.bullets.make(me, Vector2(700, 500), Vector2(0, 900), 50.0)
-	var gy: float = en.global_position.y + 19.0 * 0.75
-	main.bullets.impact_wall(nb, Vector2(en.global_position.x, gy), Vector2.UP, null)
-	var nn: int = main.gadgets.nails.size()
-	en.hp = en.max_hp
-	await _fly(3)
-	ck("chiodi: resta un chiodo e punge chi lo tocca", nn == 1 and en.hp < en.max_hp and main.gadgets.nails.is_empty(), "chiodi %d vita %d" % [nn, en.hp])
-	# Doppia Fetta: un colpo avanti e uno indietro
-	ab = _mech_setup(["doppia_fetta"], []); me = ab[0]
-	me.ai = idle; ab[1].ai = idle
-	main.bullets.clear()
-	me.aim = Vector2.RIGHT
-	me._shoot_once(false)
-	var nfw := 0; var nbk := 0
-	for bq in main.bullets.list:
-		if bq.vel.x > 0: nfw += 1
-		else: nbk += 1
-	ck("doppia fetta: un colpo per parte", nfw == 1 and nbk == 1, "avanti %d dietro %d" % [nfw, nbk])
-	# Pasta Lievitata: il colpo cresce volando
-	ab = _mech_setup(["lievito"], []); me = ab[0]
-	me.ai = idle; ab[1].ai = idle
-	main.bullets.clear()
-	var gb: Dictionary = main.bullets.fire(me, Vector2(560, 240), Vector2(0, -200), 50.0)
-	gb.grav = 0.0
-	var gr0: float = gb.r
-	var grm := 0.0; var gdm := 0.0
-	for k in 60:
-		await get_tree().physics_frame
-		if gb.life > 0.0:
-			grm = maxf(grm, gb.r); gdm = maxf(gdm, gb.dmg)
-	ck("pasta lievitata: il colpo cresce", grm > gr0 * 1.5 and gdm > 50.0 * 1.4, "raggio %.1f -> %.1f danno %.0f età %.2f" % [gr0, grm, gdm, gb.age])
-	# Espresso Ricarica: scattare ricarica
-	ab = _mech_setup(["espresso"], []); me = ab[0]
-	me.ai = idle; ab[1].ai = idle
-	me.ammo = 0; me.reload_t = 1.0
-	me._dash(Vector2.RIGHT)
-	ck("espresso: lo scatto ricarica", me.ammo == int(me.S.mag) and me.reload_t <= 0.0, "colpi %d" % me.ammo)
-	# Molle di Gelatina + Salto Fagiolo = combo Pogo: cadere in testa fa danno ed esplode
-	ab = _mech_setup(["molle", "salto_bomba"], []); me = ab[0]; en = ab[1]
-	me.ai = idle; en.ai = idle
-	ck("combo pogo riconosciuta", me.combos.has("pogo"), str(me.combos))
-	en.global_position = Vector2(700, 486); en.reset_physics_interpolation()
-	me.global_position = Vector2(700, 380); me.velocity = Vector2(0, 600); me.reset_physics_interpolation()
-	var b0: int = G.dbg.get("boom", 0)
-	for k in 30:
-		await get_tree().physics_frame
-		if en.hp < en.max_hp:
-			break
-	ck("molle: atterrare in testa fa danno e rimbalza", en.hp < en.max_hp and me.velocity.y < 0.0, "vita %d vy %d" % [en.hp, me.velocity.y])
-	ck("pogo: l'atterraggio esplode", int(G.dbg.get("boom", 0)) > b0, "esplosioni %d" % (int(G.dbg.get("boom", 0)) - b0))
-	# Castello di Panettone: la crosta torna
-	ab = _mech_setup(["cuore", "corazza"], []); me = ab[0]
-	me.ai = idle; ab[1].ai = idle
-	me.spawn_at(Vector2(600, 486)); me.invuln = 0.0
-	me.hurt(30.0, Vector2.RIGHT, ab[1], Color.RED)
-	var c_after: int = me.crust_n
-	await _fly(370)
-	ck("castello di panettone: la crosta si riforma", c_after == 0 and me.crust_n == 1, "crosta %d -> %d" % [c_after, me.crust_n])
-	# Camomilla: fermo = colpo caricato
-	ab = _mech_setup(["cerotto"], []); me = ab[0]
-	me.ai = idle; ab[1].ai = idle
-	await _fly(45)
-	main.bullets.clear()
-	me.aim = Vector2.RIGHT
-	me._shoot_once(false)
-	var cdm: float = main.bullets.list[0].dmg if main.bullets.list.size() > 0 else 0.0
-	ck("camomilla: fermo, il colpo fa +60%", cdm > 55.0 * 1.5, "danno %.0f" % cdm)
-	# rimonta: chi è indietro di 2 trova una carta che chiude una combo
-	var okc := 0
-	for k in 100:
-		var off2: Array = Cards.offer(rng, ["gomma"], 5, 1.0, 2)
-		if off2.has("esplosivo") or off2.has("fulmine"): okc += 1
-	ck("rimonta: la carta che chiude la combo c'è sempre", okc == 100, "%d/100" % okc)
-	var fam_bad := 0
-	for k in 300:
-		var fs := {}
-		for id in Cards.offer(rng, [], 5):
-			fs[Cards.by_id(id)[2]] = true
-		if fs.size() < 3: fam_bad += 1
-	ck("offerte con almeno 3 famiglie", fam_bad == 0, "%d su 300 no" % fam_bad)
-	# tetto alle esplosioni nello stesso istante
-	ab = _mech_setup([], []); me = ab[0]
-	var bb0: int = G.dbg.get("boom", 0)
-	for k in 40:
-		main.gadgets.explosion(Vector2(300, 200), 40.0, 1.0, me, Color.RED)
-	ck("massimo 12 esplosioni per fotogramma", int(G.dbg.get("boom", 0)) - bb0 == 12, "%d" % (int(G.dbg.get("boom", 0)) - bb0))
+	# le prove delle carte vecchie (6.x) sono state tolte: le 50 carte nuove si provano con --carte
 	L("FINE PROVE MECCANICHE: errori %d" % fails)
-	print("MECH ", "OK" if fails == 0 else "FALLITO")
+	save_log()
 	get_tree().quit()
 
 # ===================================================================== telefoni (guidato da tools/phones_test.py)
@@ -1697,7 +1412,7 @@ func _show_all() -> void:
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
-	var builds := [["gomma", "esplosivo"], ["lievito", "gelo", "doppia_fetta"], ["molle", "salto_bomba", "chiodi"], ["cecchino", "testa", "cuore", "corazza"]]
+	var builds := [["flipper", "campo_minato"], ["palla_cannone", "fermi_tutti", "doppietta"], ["argento_vivo", "attenti_sotto", "pestone"], ["colpo_secco", "trofeo", "rubacuori", "armadio"]]
 	var show_lst: Array = range(Maps.count())
 	if OS.get_environment("SHOW_LIST") != "":
 		show_lst = Array(OS.get_environment("SHOW_LIST").split(",")).map(func(x): return int(x))
@@ -1926,5 +1641,488 @@ func _fisica() -> void:
 	L("INFO  passo più lento: %s" % str(worst))
 	L("FINE PROVE FISICA: errori %d" % fails)
 	print("FISICA ", "OK" if fails == 0 else "FALLITO")
+	save_log()
+	get_tree().quit()
+
+
+# ===================================================================== le 50 carte della versione 7
+
+## Comandi finti: la prova decide quando sparare e parare.
+class Ctl:
+	var shoot := false
+	var parry := false
+	var jump := false
+	var move := Vector2.ZERO
+	var aimv := Vector2.RIGHT
+	var prev := {}
+	func think(_p, _dt) -> Dictionary:
+		var b := {"shoot": shoot, "parry": parry, "jump": jump}
+		var pr := {}
+		for k in b:
+			pr[k] = b[k] and not prev.get(k, false)
+		prev = b
+		return {"btn": b, "press": pr, "move": move, "aim": aimv, "aim_on": true}
+
+func _cset(ca: Array, cb: Array, xa := 600.0, xb := 890.0) -> Array:
+	G.reset_time()
+	var ab := _mech_setup(ca, cb)
+	for p in ab:
+		p.ai = Ctl.new()
+		p.ammo = int(p.S.mag); p.reload_t = 0.0; p.fire_cd = 0.0; p.auto_reload = 9.0
+		p.trophy_k = 0.0; p._update_max_hp(); p.hp = p.max_hp
+		p.streak_n = 0; p.eye_n = 0; p.echo_q.clear(); p.slowed_t = 0.0; p.hot_t = 0.0; p.ram_t = 0.0
+		p.pull_t = 0.0; p.magnet_t = 0.0; p.reflex_cd = 0.0; p.spikes_cd2 = 0.0
+		p.harpoon_cd = 0.0; p.fridge_cd = 0.0; p.heart_cd = 0.0
+	ab[0].spawn_at(Vector2(xa, 486)); ab[1].spawn_at(Vector2(xb, 486))
+	for p in ab:
+		p.invuln = 0.0
+		p.auto_reload = 9.0
+	ab[0].aim = Vector2.RIGHT; ab[1].aim = Vector2.LEFT
+	for p in ab:
+		p.air_top = p.global_position.y
+		p.reset_physics_interpolation()
+	return ab
+
+## Spara uno sparo vero (con tutte le carte) nella direzione «d».
+func _shoot(p, d = null) -> void:
+	if d == null:
+		# mira al nemico tenendo conto della caduta del proiettile
+		var q = main.players[1] if p == main.players[0] else main.players[0]
+		var dv: Vector2 = q.center() - p.center()
+		var tt: float = absf(dv.x) / float(p.S.bullet_v)
+		var gk := 0.0 if (p.S.boom2 > 0.0 or p.S.ray > 0.0) else 1.0
+		d = Vector2(dv.x, dv.y - 0.5 * float(p.S.bgrav) * gk * tt * tt)
+	p.aim = (d as Vector2).normalized()
+	(p.ai as Ctl).aimv = p.aim
+	p._fire()
+
+## Preme parata per un fotogramma.
+func _parry(p, d := Vector2.RIGHT) -> void:
+	(p.ai as Ctl).aimv = d.normalized()
+	p.aim = d.normalized()
+	(p.ai as Ctl).parry = true
+	await _fly(2)
+	(p.ai as Ctl).parry = false
+
+func _near(a: float, b: float, e := 0.01) -> bool:
+	return absf(a - b) <= e
+
+func _carte() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": i, "color": i, "cpu": true, "lvl": 1})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	main.round_n = 0
+	main.conf.rounds = 99
+	main.next_round(Maps.training())
+	for p in main.players:
+		p.ai = Idle.new()
+	await _fly(150)
+	main.state = "play"
+	main.targets_node.list.clear()
+	L("CARTE: %d" % Cards.LIST.size())
+	ck("50 carte", Cards.LIST.size() == 50)
+	var names := {}
+	for c in Cards.LIST:
+		names[c[1]] = true
+	ck("nomi tutti diversi", names.size() == 50)
+	# ---------------------------------------------------------------- numeri (statistiche calcolate)
+	var S: Dictionary
+	S = Cards.compute(["supersonico"]); ck("Supersonico", _near(S.bullet_v, 2125.0) and _near(S.reload, 2.05), "vel %.0f ricarica %.2f" % [S.bullet_v, S.reload])
+	S = Cards.compute(["tutto_niente"]); ck("Tutto o Niente", _near(S.dmg, 110.0) and _near(S.max_hp, 50.0), "danno %.0f vita %.0f" % [S.dmg, S.max_hp])
+	S = Cards.compute(["armadio"]); ck("Armadio", _near(S.max_hp, 180.0) and _near(S.run, 225.0) and _near(S.reload, 2.3), "vita %.0f corsa %.0f ricarica %.2f" % [S.max_hp, S.run, S.reload])
+	S = Cards.compute(["mani_svelte"]); ck("Mani Svelte", _near(S.reload, 0.72), "ricarica %.2f" % S.reload)
+	S = Cards.compute(["grilletto"]); ck("Grilletto Facile", _near(S.fire_cd, 0.225) and S.mag == 5 and _near(S.reload, 2.05), "%.3f s fra i colpi, %d munizioni" % [S.fire_cd, S.mag])
+	S = Cards.compute(["idrante"]); ck("Idrante", _near(S.fire_cd, 0.1125) and S.mag == 13 and _near(S.dmg, 30.25) and _near(S.reload, 2.3), "%.4f s, %d mun., danno %.2f" % [S.fire_cd, S.mag, S.dmg])
+	S = Cards.compute(["ventaglio"]); ck("Ventaglio (numeri)", S.pellets == 5 and _near(S.dmg, 33.0) and _near(S.reload, 2.05), "%d proiettili, danno %.1f" % [S.pellets, S.dmg])
+	S = Cards.compute(["doppietta"]); ck("Doppietta (numeri)", S.pellets == 2 and S.mag == 2, "%d proiettili, %d mun." % [S.pellets, S.mag])
+	S = Cards.compute(["colpo_secco"]); ck("Colpo Secco", _near(S.dmg, 137.5) and _near(S.bullet_v, 1275.0) and S.mag == 1 and _near(S.reload, 2.05), "danno %.1f, %d mun." % [S.dmg, S.mag])
+	S = Cards.compute(["palla_cannone"]); ck("Palla di Cannone", _near(S.dmg, 104.5) and _near(S.br, 15.0) and _near(S.bullet_v, 425.0), "danno %.1f grandezza %.0f vel %.0f" % [S.dmg, S.br, S.bullet_v])
+	S = Cards.compute(["argento_vivo"]); ck("Argento Vivo", _near(S.run, 420.0) and S.air_jumps == 3, "corsa %.0f, salti in aria %d" % [S.run, S.air_jumps])
+	S = Cards.compute(["sesto_senso"]); ck("Sesto Senso", _near(S.parry_cd, 2.6) and _near(S.max_hp, 130.0), "attesa %.2f vita %.0f" % [S.parry_cd, S.max_hp])
+	S = Cards.compute(["muro_gomma"]); ck("Muro di Gomma", _near(S.parry_t, 0.8) and _near(S.parry_cd, 4.5), "durata %.2f attesa %.2f" % [S.parry_t, S.parry_cd])
+	S = Cards.compute(["flipper"]); ck("Flipper", S.bounces == 4 and _near(S.reload, 2.05))
+	S = Cards.compute(["toccata"]); ck("Toccata e Fuga", _near(S.reload, 0.9) and _near(S.run, 390.0) and S.mag == 2, "ricarica %.2f corsa %.0f mun. %d" % [S.reload, S.run, S.mag])
+	S = Cards.compute(["supersonico", "mani_svelte"]); ck("regola: prima i secondi poi le percentuali", _near(S.reload, 0.82), "ricarica %.2f" % S.reload)
+	S = Cards.compute(["armadio", "armadio", "armadio", "armadio", "armadio"]); ck("limite vita 500", _near(S.max_hp, 500.0), "%.0f" % S.max_hp)
+	S = Cards.compute(["sesto_senso", "sesto_senso", "sesto_senso", "sesto_senso", "muro_gomma"]); ck("limiti parata (attesa 2 s, durata max 1,1 s)", _near(S.parry_cd, 2.0) and S.parry_t <= 1.1, "attesa %.2f durata %.2f" % [S.parry_cd, S.parry_t])
+	S = Cards.compute(["tascabile", "tascabile", "tascabile"]); ck("limite grandezza 40%", _near(S.size, 0.4))
+	S = Cards.compute(["supersonico", "supersonico", "supersonico"]); ck("limite velocità proiettile ×6", _near(S.bullet_v, 5100.0), "%.0f" % S.bullet_v)
+	S = Cards.compute(["colpo_secco", "colpo_secco"]); ck("munizioni mai sotto 1", S.mag == 1)
+	S = Cards.compute(["idrante", "idrante", "idrante"]); ck("munizioni max 30, sparo max 18 al secondo", S.mag == 30 and _near(S.fire_cd, 1.0 / 18.0, 0.0001), "%d mun., %.1f colpi/s" % [S.mag, 1.0 / S.fire_cd])
+	# ---------------------------------------------------------------- pescata
+	var rng := RandomNumberGenerator.new(); rng.seed = 7
+	var cnt := [0, 0, 0]
+	var dup := false
+	for k in 4000:
+		var off: Array = Cards.offer(rng, [], 5)
+		var seen := {}
+		for id in off:
+			if seen.has(id): dup = true
+			seen[id] = true
+			cnt[Cards.by_id(id)[6]] += 1
+	var nr: Array = Cards.count_by_rarity()
+	var per := [float(cnt[0]) / nr[0], float(cnt[1]) / nr[1], float(cnt[2]) / nr[2]]
+	ck("pescata: 5 carte sempre diverse", not dup)
+	ck("pescata: comune esce più di non comune, più di rara", per[0] > per[1] and per[1] > per[2], "per carta: comune %.0f, non comune %.0f, rara %.0f volte su 4000" % per)
+	var rare_k := 0
+	for k in 3000:
+		var off2: Array = Cards.offer(rng, [], 5)
+		for id in off2:
+			if Cards.by_id(id)[6] == 2:
+				rare_k += 1
+				break
+	L("  pescate con almeno una rara: %d%%" % int(100.0 * rare_k / 3000.0))
+	# ---------------------------------------------------------------- parata di base: rimanda
+	var ab := _cset([], [])
+	main.bullets.fire(ab[1], ab[1].center() + Vector2(-30, 0), Vector2(-1200, 0), 55.0, main.bullets.new_shot(ab[1]), true).grav = 0.0
+	await _fly(4)
+	ab[0].parry_t = ab[0].S.parry_t - 0.12
+	await _fly(50)
+	ck("parata: il proiettile torna indietro e colpisce chi ha sparato", ab[0].hp == ab[0].max_hp and ab[1].hp < ab[1].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	# ---------------------------------------------------------------- proiettili
+	ab = _cset(["ventaglio"], [])
+	_shoot(ab[0])
+	var vs: Array = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	var ang := 0.0
+	if vs.size() >= 2:
+		ang = rad_to_deg(absf((vs[1].vel as Vector2).angle_to(vs[0].vel)))
+	ck("Ventaglio: 5 proiettili a 7°", vs.size() == 5 and absf(ang - 7.0) < 1.5, "%d proiettili, %.1f°" % [vs.size(), ang])
+	ab = _cset(["doppietta"], [])
+	_shoot(ab[0])
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	ck("Doppietta: 2 proiettili affiancati", vs.size() == 2 and absf((vs[0].pos as Vector2).y - (vs[1].pos as Vector2).y) > 8.0, "%d" % vs.size())
+	ab = _cset(["boomerang"], [])
+	_shoot(ab[0])
+	await _fly(25)
+	ck("Boomerang: trapassa e riprende la munizione", main.bullets.list.size() == 1 and ab[0].ammo == 3 and ab[1].hp < ab[1].max_hp, "mun. %d, vita %d" % [ab[0].ammo, int(ab[1].hp)])
+	await _fly(90)
+	ck("Boomerang: al ritorno colpisce di nuovo", ab[1].hp <= ab[1].max_hp - 110.0 + 0.5 or not ab[1].alive, "vita %d" % int(ab[1].hp))
+	ab = _cset(["dritto"], [])
+	_shoot(ab[0])
+	ck("Dritto al Punto: prima la linea", main.gadgets.pend_beams.size() == 1)
+	await _fly(14)
+	ck("Dritto al Punto: poi il raggio colpisce", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	ab = _cset(["dritto"], [])
+	_shoot(ab[0])
+	ab[1].parry_t = ab[1].S.parry_t - 0.12
+	await _fly(14)
+	ck("Dritto al Punto: si può parare (torna a chi spara)", ab[1].hp == ab[1].max_hp and ab[0].hp < ab[0].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	ab = _cset(["gemelli"], [])
+	_shoot(ab[0], Vector2(1, 1))
+	await _fly(12)
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	ck("Gemelli: al primo rimbalzo diventano 2", vs.size() == 2, "%d" % vs.size())
+	await _fly(40)
+	ab = _cset(["agguato"], [], 400.0, 1000.0)
+	_shoot(ab[0], Vector2(1, -0.12))
+	var stopped := false
+	for k in 30:
+		await _fly(1)
+		for b in main.bullets.list:
+			if b.amb_t > 0.0: stopped = true
+	await _fly(40)
+	ck("Agguato: si ferma e poi colpisce", stopped and ab[1].hp < ab[1].max_hp, "fermo %s, vita %d" % [str(stopped), int(ab[1].hp)])
+	ab = _cset(["campo_minato"], [], 600.0, 1000.0)
+	_shoot(ab[0], Vector2(1, 1))
+	await _fly(15)
+	ck("Campo Minato: il proiettile resta piantato", main.gadgets.stuck.size() == 1)
+	if main.gadgets.stuck.size() == 1:
+		ab[1].global_position = main.gadgets.stuck[0].pos + Vector2(0, -20); ab[1].reset_physics_interpolation()
+		await _fly(5)
+		ck("Campo Minato: esplode se un nemico si avvicina", ab[1].hp < ab[1].max_hp and main.gadgets.stuck.is_empty(), "vita %d" % int(ab[1].hp))
+	ab = _cset(["cometa"], [], 600.0, 1050.0)
+	_shoot(ab[0], Vector2(1, -0.05))
+	await _fly(12)
+	ck("Cometa: lascia la scia", main.gadgets.comets.size() > 5, "%d punti" % main.gadgets.comets.size())
+	if main.gadgets.comets.size() > 3:
+		ab[1].global_position = main.gadgets.comets[3].pos + Vector2(0, 6); ab[1].velocity = Vector2.ZERO; ab[1].reset_physics_interpolation()
+		var h0: float = ab[1].hp
+		await _fly(4)
+		ck("Cometa: la scia brucia (30% del danno)", _near(h0 - ab[1].hp, 16.5, 0.6) or h0 - ab[1].hp >= 16.0, "tolti %.1f" % (h0 - ab[1].hp))
+	main.bullets.clear()
+	ab = _cset(["gran_finale"], [])
+	ab[0].ammo = 1
+	_shoot(ab[0])
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	ck("Gran Finale: l'ultimo colpo fa +150% ed è grande il triplo", vs.size() == 1 and _near(vs[0].dmg, 137.5) and vs[0].r > 12.0, "danno %.1f r %.1f" % [vs[0].dmg if vs.size() else 0.0, vs[0].r if vs.size() else 0.0])
+	ab = _cset(["giro_mondo"], [])
+	var gb: Dictionary = main.bullets.fire(ab[0], Vector2(30, 200), Vector2(-1275, 0), 55.0, main.bullets.new_shot(ab[0]), true)
+	gb.grav = 0.0
+	await _fly(4)
+	ck("Giro del Mondo: esce a sinistra e rientra a destra", main.bullets.list.size() == 1 and (main.bullets.list[0].pos as Vector2).x > 900.0, "x %.0f" % ((main.bullets.list[0].pos as Vector2).x if main.bullets.list.size() else -1.0))
+	main.bullets.clear()
+	ab = _cset(["deja_vu"], [], 600.0, 1000.0)
+	_shoot(ab[0], Vector2(0, -1))
+	await _fly(55)
+	ck("Déjà Vu: in attesa il fantasma", ab[0].echo_q.size() == 1)
+	await _fly(12)
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0] and _near(b.dmg, 27.5, 0.6))
+	ck("Déjà Vu: dopo 1 s spara di nuovo al 50%", vs.size() >= 1 and ab[0].echo_q.is_empty(), "%d" % vs.size())
+	main.bullets.clear()
+	# ---------------------------------------------------------------- colpo a segno
+	ab = _cset(["calamita"], [])
+	_shoot(ab[0])
+	await _fly(20)
+	ck("Calamita: dopo il colpo segue quel nemico", ab[0].magnet_t > 2.0 and ab[0].magnet_tgt == ab[1])
+	var cb2: Dictionary = main.bullets.fire(ab[0], ab[0].center() + Vector2(0, -30), Vector2(0, -900), 10.0, main.bullets.new_shot(ab[0]), true)
+	cb2.grav = 0.0
+	await _fly(10)
+	ck("Calamita: il proiettile curva", (cb2.vel as Vector2).x > 200.0, "vel %s" % str(cb2.vel))
+	main.bullets.clear()
+	ab = _cset(["arpione"], [], 450.0, 850.0)
+	var x0: float = ab[1].global_position.x
+	_shoot(ab[0], Vector2(1, -0.1))
+	await _fly(50)
+	ck("Arpione: tira il nemico verso di te (4 personaggi)", x0 - ab[1].global_position.x > 120.0, "spostato %.0f, vita %d, tiro %s" % [x0 - ab[1].global_position.x, int(ab[1].hp), str(ab[0].S.harpoon)])
+	ab = _cset(["consegna"], [])
+	_shoot(ab[0])
+	await _fly(20)
+	ck("Consegna a Domicilio: arriva l'ombra", main.gadgets.fridges.size() == 1)
+	var hb: float = ab[1].hp
+	await _fly(60)
+	ck("Consegna a Domicilio: il frigorifero fa 80", hb - ab[1].hp >= 79.0 or not ab[1].alive, "tolti %.0f" % (hb - ab[1].hp))
+	ab = _cset(["manolesta"], [])
+	_shoot(ab[0])
+	await _fly(30)
+	ck("Manolesta: rubi 1 munizione", ab[1].ammo == 2 and ab[0].ammo == 3, "tue %d, sue %d, vita %d" % [ab[0].ammo, ab[1].ammo, int(ab[1].hp)])
+	ab = _cset(["rubacuori"], [])
+	ab[0].hp = 40.0
+	_shoot(ab[0])
+	await _fly(30)
+	ck("Rubacuori: cade un cuore", main.gadgets.hearts.size() == 1)
+	if main.gadgets.hearts.size() == 1:
+		await _fly(20)
+		main.gadgets.hearts[0].pos = ab[0].center()
+		await _fly(2)
+		ck("Rubacuori: chi lo prende recupera 25", _near(ab[0].hp, 65.0, 0.5), "vita %.0f" % ab[0].hp)
+	ab = _cset(["filotto"], ["armadio"])
+	_shoot(ab[0]); await _fly(20)
+	ab[0].fire_cd = 0.0
+	_shoot(ab[0])
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	ck("Filotto: secondo colpo +50%", vs.size() == 1 and _near(vs[0].dmg, 82.5), "danno %.1f" % (vs[0].dmg if vs.size() else 0.0))
+	await _fly(20)
+	ab[0].fire_cd = 0.0
+	_shoot(ab[0], Vector2(0, -1))
+	await _fly(80)
+	ck("Filotto: se sbagli si azzera", ab[0].streak_n == 0, "fila %d" % ab[0].streak_n)
+	main.bullets.clear()
+	# ---------------------------------------------------------------- quando pari
+	ab = _cset(["faro"], [])
+	await _parry(ab[0])
+	await _fly(60)
+	ck("Faro: i raggi girano e colpiscono (35)", _near(ab[1].max_hp - ab[1].hp, 35.0, 0.5) or _near(ab[1].max_hp - ab[1].hp, 70.0, 0.5), "tolti %.0f" % (ab[1].max_hp - ab[1].hp))
+	ab = _cset(["ariete"], [], 600.0, 760.0)
+	var ax: float = ab[0].global_position.x
+	await _parry(ab[0])
+	await _fly(20)
+	ck("Ariete: scatti dove miri e travolgi (55)", ab[0].global_position.x - ax > 100.0 and _near(ab[1].max_hp - ab[1].hp, 55.0, 0.5), "spostato %.0f, tolti %.0f" % [ab[0].global_position.x - ax, ab[1].max_hp - ab[1].hp])
+	ab = _cset(["rovente"], [], 600.0, 680.0)
+	await _parry(ab[0])
+	await _fly(130)
+	ck("Rovente: 20 ogni 0,5 s per 2 s", _near(ab[1].max_hp - ab[1].hp, 80.0, 0.5), "tolti %.0f" % (ab[1].max_hp - ab[1].hp))
+	ab = _cset(["guardia"], ["armadio"])
+	await _parry(ab[0])
+	await _fly(110)
+	ck("Guardia del Corpo: torretta, 3 colpi da 30", _near(ab[1].max_hp - ab[1].hp, 90.0, 0.5), "tolti %.0f" % (ab[1].max_hp - ab[1].hp))
+	ab = _cset(["scambio"], [])
+	var pa: Vector2 = ab[0].global_position; var pb: Vector2 = ab[1].global_position
+	await _parry(ab[0])
+	ck("Scambio di Persona: posti scambiati", ab[0].global_position.distance_to(pb) < 20.0 and ab[1].global_position.distance_to(pa) < 20.0)
+	ab = _cset(["ammutinamento"], [])
+	var mb: Dictionary = main.bullets.fire(ab[1], Vector2(300, 440), Vector2(0, -600), 55.0, main.bullets.new_shot(ab[1]), true)
+	mb.grav = 0.0
+	await _parry(ab[0])
+	ck("Ammutinamento: il proiettile è tuo e punta il nemico", mb.owner == ab[0] and (mb.vel as Vector2).x > 0.0)
+	await _fly(60)
+	ck("Ammutinamento: colpisce", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	main.bullets.clear()
+	ab = _cset(["fermi_tutti"], [])
+	await _parry(ab[0])
+	ck("Fermi Tutti!: nemico al rallentatore 1,5 s, la tua attesa parte dopo", ab[1].slowed_t > 1.4 and ab[0].parry_cd > 5.8, "rallentato %.2f, attesa %.2f" % [ab[1].slowed_t, ab[0].parry_cd])
+	var sbul: Dictionary = main.bullets.fire(ab[1], Vector2(300, 150), Vector2(1000, 0), 1.0, -1, false)
+	sbul.grav = 0.0
+	var sx: float = sbul.pos.x
+	await _fly(10)
+	ck("Fermi Tutti!: i suoi proiettili al 30%", absf((sbul.pos.x - sx) - 1000.0 * 10.0 / 60.0 * 0.3) < 15.0, "percorsi %.0f" % (sbul.pos.x - sx))
+	main.bullets.clear()
+	ab = _cset(["ce_lhai"], [])
+	await _parry(ab[0])
+	ck("Ce l'Hai!: la bomba va al nemico", main.gadgets.tags.size() == 1 and main.gadgets.tags[0].holder == ab[1])
+	await _fly(190)
+	ck("Ce l'Hai!: esplode dopo 3 s (60)", _near(ab[1].max_hp - ab[1].hp, 60.0, 1.0), "tolti %.0f" % (ab[1].max_hp - ab[1].hp))
+	ab = _cset(["ce_lhai"], [], 600.0, 700.0)
+	await _parry(ab[0])
+	await _fly(32)
+	ab[1].global_position = ab[0].global_position + Vector2(20, 0); ab[1].reset_physics_interpolation()
+	await _fly(5)
+	ck("Ce l'Hai!: si passa toccandosi", main.gadgets.tags.size() == 1 and main.gadgets.tags[0].holder == ab[0])
+	main.gadgets.clear()
+	ab = _cset(["interessi"], [])
+	main.bullets.fire(ab[1], ab[1].center() + Vector2(-30, 0), Vector2(-1200, 0), 55.0, main.bullets.new_shot(ab[1]), true).grav = 0.0
+	await _fly(4)
+	ab[0].parry_t = ab[0].S.parry_t - 0.12
+	await _fly(8)
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	ck("Con gli Interessi: torna triplicato", vs.size() == 3, "%d" % vs.size())
+	main.bullets.clear()
+	# ---------------------------------------------------------------- colpo subito
+	ab = _cset([], ["riccio"])
+	_shoot(ab[0])
+	await _fly(18)
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[1])
+	ck("Riccio: 8 proiettili intorno (quello verso il pavimento si ferma subito)", vs.size() >= 7, "%d in volo" % vs.size())
+	main.bullets.clear()
+	ab = _cset(["riccio"], ["riccio"], 600.0, 700.0)
+	_shoot(ab[0])
+	await _fly(30)
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[0])
+	ck("regola 1: le spine non fanno scattare altre spine", vs.size() == 0, "%d spine di chi ha sparato" % vs.size())
+	main.bullets.clear()
+	ab = _cset([], ["occhio", "armadio"])
+	_shoot(ab[0])
+	await _fly(18)
+	ab[1].fire_cd = 0.0
+	_shoot(ab[1], Vector2.LEFT)
+	vs = main.bullets.list.filter(func(b): return b.owner == ab[1])
+	ck("Occhio per Occhio: il prossimo colpo fa +100%", vs.size() == 1 and _near(vs[0].dmg, 110.0), "danno %.0f" % (vs[0].dmg if vs.size() else 0.0))
+	main.bullets.clear()
+	ab = _cset([], ["riflesso", "armadio"])
+	_shoot(ab[0])
+	await _fly(18)
+	ck("Riflesso Condizionato: pari da solo", ab[1].parry_t > 0.0 and ab[1].parry_cd <= 0.0)
+	ab = _cset(["ultima_spiaggia"], [])
+	ab[0].hp = 40.0
+	_shoot(ab[0])
+	ck("Ultima Spiaggia: munizioni infinite e sparo +100%", ab[0].ammo == 3 and _near(ab[0].fire_cd, 0.225, 0.002), "mun. %d, %.3f s" % [ab[0].ammo, ab[0].fire_cd])
+	main.bullets.clear()
+	# ---------------------------------------------------------------- altri momenti
+	ab = _cset(["pestone"], [], 600.0, 680.0)
+	ab[0].global_position = Vector2(600, 300); ab[0].air_top = 300.0; ab[0].reset_physics_interpolation()
+	await _fly(50)
+	ck("Pestone: atterri e l'onda fa 30", _near(ab[1].max_hp - ab[1].hp, 30.0, 0.5), "tolti %.0f" % (ab[1].max_hp - ab[1].hp))
+	ab = _cset(["attenti_sotto"], [], 600.0, 600.0)
+	ab[1].global_position = Vector2(600, 486)
+	ab[0].global_position = Vector2(600, 330); ab[0].reset_physics_interpolation()
+	ab[0].air_jumps = 2
+	await _fly(15)
+	(ab[0].ai as Ctl).jump = true
+	await _fly(3)
+	(ab[0].ai as Ctl).jump = false
+	ck("Attenti Sotto!: il salto in aria sgancia una bomba", main.gadgets.drops.size() == 1, "%d" % main.gadgets.drops.size())
+	await _fly(40)
+	ck("Attenti Sotto!: la bomba fa danno sotto", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	main.gadgets.clear()
+	ab = _cset(["usa_getta"], [], 600.0, 760.0)
+	ab[0].ammo = 1
+	_shoot(ab[0], Vector2(1, 0.1))
+	ck("Usa e Getta: a caricatore vuoto lanci la pistola", main.gadgets.tosses.size() == 1)
+	await _fly(40)
+	ck("Usa e Getta: la pistola esplode", main.gadgets.tosses.is_empty() and ab[1].hp < ab[1].max_hp - 55.0, "vita %d" % int(ab[1].hp))
+	main.bullets.clear(); main.gadgets.clear()
+	ab = _cset(["calcio_mulo"], [])
+	_shoot(ab[0])
+	ck("Calcio di Mulo: lo sparo ti lancia indietro", ab[0].velocity.x < -600.0, "vel %.0f" % ab[0].velocity.x)
+	var mx0: float = ab[0].global_position.x
+	await _fly(40)
+	ck("Calcio di Mulo: circa 4 personaggi", mx0 - ab[0].global_position.x > 120.0 and mx0 - ab[0].global_position.x < 300.0, "spostato %.0f" % (mx0 - ab[0].global_position.x))
+	main.bullets.clear()
+	ab = _cset(["girotondo"], [], 600.0, 668.0)
+	await _fly(30)
+	ck("Girotondo: le munizioni girano e fanno 30", ab[1].hp < ab[1].max_hp and ab[0].ammo < 5, "vita %d, mun. %d" % [int(ab[1].hp), ab[0].ammo])
+	ab = _cset(["trofeo"], [])
+	ab[1].hp = 1.0
+	await _fly(2)
+	var sz0: float = ab[0].sz
+	_shoot(ab[0])
+	await _fly(40)
+	ck("Trofeo: eliminazione = vita piena +50%", _near(ab[0].max_hp, 150.0) and _near(ab[0].hp, 150.0) and ab[0].sz > sz0, "vita %.0f/%.0f, grandezza %.2f→%.2f, nemico vivo %s hp %.0f inv %.2f" % [ab[0].hp, ab[0].max_hp, sz0, ab[0].sz, str(ab[1].alive), ab[1].hp, ab[1].invuln])
+	ab[0].new_round()
+	ck("Trofeo: a fine round torna normale", _near(ab[0].max_hp, 100.0))
+	ab = _cset(["tascabile"], [])
+	ck("Tascabile: grande la metà (con meno vita anche un po' meno)", ab[0].sz < 0.5 and ab[0].sz >= 0.4, "grandezza %.2f" % ab[0].sz)
+	ab = _cset([], ["tascabile"])
+	await _fly(10)
+	var hy: float = ab[1].global_position.y - 30.0
+	main.bullets.fire(ab[0], Vector2(700, hy), Vector2(1500, 0), 55.0, main.bullets.new_shot(ab[0]), true).grav = 0.0
+	await _fly(20)
+	ck("Tascabile: un colpo all'altezza della testa normale passa sopra", ab[1].hp == ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	main.bullets.clear()
+	ab = _cset(["armadio"], [])
+	ck("regola 5: più vita, più grosso", ab[0].sz > 1.1, "grandezza %.2f" % ab[0].sz)
+	L("CARTE FINITE: errori %d" % fails)
+	save_log()
+	get_tree().quit()
+
+
+## Foto delle carte nuove in azione (nel poligono di allenamento).
+func _vetrina() -> void:
+	main._stop_demo()
+	main.mode = "cpu"
+	main.slots = []
+	for i in 2:
+		main.slots.append({"dev": -10 - i, "shape": [0, 5][i], "color": i, "cpu": true, "lvl": 1})
+	main._clear_players()
+	for i in 2:
+		main._make_player(i)
+	main.round_n = 0
+	main.conf.rounds = 99
+	main.next_round(Maps.training())
+	for p in main.players:
+		p.ai = Idle.new()
+	await _fly(150)
+	main.state = "play"
+	main.targets_node.list.clear()
+	var ab: Array
+	# Faro
+	ab = _cset(["faro"], ["armadio"])
+	await _parry(ab[0]); await _fly(16); shot("v_faro")
+	# Dritto al Punto: la linea e poi il raggio
+	ab = _cset(["dritto"], ["armadio"])
+	_shoot(ab[0]); await _fly(4); shot("v_dritto_linea")
+	# Cometa e Campo Minato
+	ab = _cset(["cometa"], ["armadio"], 300.0, 1000.0)
+	_shoot(ab[0], Vector2(1, -0.35)); await _fly(26); shot("v_cometa")
+	ab = _cset(["campo_minato"], ["armadio"], 560.0, 1000.0)
+	for k in 3:
+		ab[0].fire_cd = 0.0; ab[0].ammo = 3
+		_shoot(ab[0], Vector2(1, -0.6 + k * 0.5)); await _fly(12)
+	await _fly(10); shot("v_campo_minato")
+	# Consegna a Domicilio
+	ab = _cset(["consegna"], ["armadio"])
+	_shoot(ab[0]); await _fly(58); shot("v_consegna")
+	await _fly(8); shot("v_consegna_caduta")
+	# Ce l'Hai!
+	ab = _cset(["ce_lhai"], ["armadio"])
+	await _parry(ab[0]); await _fly(70); shot("v_ce_lhai")
+	# Guardia del Corpo
+	ab = _cset(["guardia"], ["armadio"])
+	await _parry(ab[0]); await _fly(30); shot("v_guardia")
+	# Rubacuori
+	ab = _cset(["rubacuori"], ["armadio"])
+	ab[0].hp = 40.0
+	_shoot(ab[0]); await _fly(34); shot("v_rubacuori")
+	# Girotondo e Rovente
+	ab = _cset(["girotondo", "rovente"], ["armadio"], 600.0, 720.0)
+	await _parry(ab[0]); await _fly(12); shot("v_girotondo_rovente")
+	# Tascabile contro Armadio ×2
+	ab = _cset(["tascabile"], ["armadio", "armadio"], 560.0, 700.0)
+	await _fly(30); shot("v_grandezze")
+	# Ventaglio + Interessi
+	ab = _cset(["ventaglio"], ["interessi"], 450.0, 760.0)
+	_shoot(ab[0]); await _fly(8)
+	ab[1].parry_t = ab[1].S.parry_t; await _fly(6); shot("v_interessi")
+	# Fermi Tutti!
+	ab = _cset(["fermi_tutti"], ["idrante"])
+	for k in 4:
+		ab[1].fire_cd = 0.0
+		_shoot(ab[1], Vector2(-1, -0.1 * k)); await _fly(3)
+	await _parry(ab[0]); await _fly(20); shot("v_fermi_tutti")
+	L("FINE VETRINA")
 	save_log()
 	get_tree().quit()

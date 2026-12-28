@@ -573,7 +573,7 @@ func _setup(S: Vector2) -> void:
 ## illustrazione a cartone, vantaggi in verde e difetti in rosso.
 const CARD_INK := Color(0.2, 0.11, 0.08)
 const CARD_CREAM := Color(1.0, 0.96, 0.86)
-func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Array = []) -> void:
+func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, _owned: Array = []) -> void:
 	var c: Array = Cards.by_id(id)
 	if c.is_empty():
 		return
@@ -583,7 +583,7 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 	if sel:
 		for k in 3:
 			panel(r.grow(8 + k * 8 + 3 * sin(t * 6.0)), Color(1.0, 0.85, 0.3, 0.1 * a), Color(0, 0, 0, 0), 34)
-	# ombra, carta, testata
+	# ombra, carta, testata del colore della famiglia
 	panel(Rect2(r.position + Vector2(8, 10), r.size), Color(0, 0, 0, 0.35 * a), Color(0, 0, 0, 0), 26)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(CARD_CREAM.r, CARD_CREAM.g, CARD_CREAM.b, a)
@@ -592,31 +592,18 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 	sb.set_border_width_all(5)
 	sb.anti_aliasing = true
 	draw_style_box(sb, r)
-	var head_h := 34.0 if not small else 0.0
+	var head_h := 22.0 if not small else 0.0
 	if not small:
 		var hb := StyleBoxFlat.new()
 		hb.bg_color = Color(kc.r, kc.g, kc.b, a)
 		hb.corner_radius_top_left = 22; hb.corner_radius_top_right = 22
 		hb.anti_aliasing = true
 		draw_style_box(hb, Rect2(r.position + Vector2(5, 5), Vector2(r.size.x - 10, head_h)))
-		txt(Cards.KIND_NAMES[kind], Vector2(r.get_center().x, r.position.y + 31), 20, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
-	# illustrazione con cornice arrotondata
-	var art: Texture2D = Tex.card(id)
-	var aw := r.size.x * (0.8 if not small else 0.84)
-	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + head_h + (14 if not small else 10)), Vector2(aw, aw))
-	if art != null:
-		draw_texture_rect(art, ar, false, Color(1, 1, 1, a))
-	else:
-		Art.draw_icon(self, c[3], ar.get_center(), aw * 0.3, kc)
-	panel(ar.grow(2), Color(0, 0, 0, 0), ink, 16)
-	var cut := StyleBoxFlat.new()       # angoli della cornice: coprono gli spigoli dell'immagine
-	cut.bg_color = Color(0, 0, 0, 0)
-	cut.set_corner_radius_all(22)
-	cut.border_color = Color(CARD_CREAM.r, CARD_CREAM.g, CARD_CREAM.b, a)
-	cut.set_border_width_all(6)
-	cut.anti_aliasing = true
-	draw_style_box(cut, ar.grow(6))
-	panel(ar.grow(1), Color(0, 0, 0, 0), ink, 16)
+	# simbolo della carta su un riquadro del colore della famiglia
+	var aw := r.size.x * (0.5 if not small else 0.84)
+	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + head_h + (18 if not small else 10)), Vector2(aw, aw))
+	panel(ar, Color(kc.r * 0.45, kc.g * 0.45, kc.b * 0.45, a), ink, 18)
+	Art.draw_icon(self, c[3], ar.get_center(), aw * 0.32, Color(1, 0.97, 0.9, a))
 	var fs := 20 if small else 30
 	var name_y := ar.end.y + (24 if small else 40)
 	var nm: String = c[1]
@@ -629,7 +616,19 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 	if small:
 		return
 	draw_line(Vector2(r.position.x + 28, name_y + 14), Vector2(r.end.x - 28, name_y + 14), Color(kc.r, kc.g, kc.b, 0.8 * a), 3.0)
-	var y := name_y + 44
+	var y := name_y + 42
+	# l'effetto, in una riga (al massimo tre righe di testo)
+	if c[5] != "":
+		var efs := 21
+		var rows := _wrap(c[5], efs, maxw)
+		while rows.size() > 3 and efs > 15:
+			efs -= 1
+			rows = _wrap(c[5], efs, maxw)
+		for part in rows:
+			txt(part, Vector2(r.get_center().x, y), efs, Color(0.3, 0.2, 0.15, a), HORIZONTAL_ALIGNMENT_CENTER)
+			y += efs + 5
+		y += 8
+	# vantaggi in verde, svantaggi in rosso
 	for ln in Cards.lines(c):
 		var lfs := 22
 		var lw := G.font_title.get_string_size(ln[0], HORIZONTAL_ALIGNMENT_LEFT, -1, lfs).x
@@ -637,33 +636,13 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, owned: Arra
 			lfs = int(lfs * maxw / lw)
 		txt(ln[0], Vector2(r.get_center().x, y), lfs, (Color(0.12, 0.55, 0.18, a) if ln[1] else Color(0.85, 0.2, 0.12, a)), HORIZONTAL_ALIGNMENT_CENTER, true)
 		y += 28
-	if c[5] != "":
-		y += 4
-		var body: String = c[5]
-		# "Quando pari: ..." -> l'evento in evidenza, come un'etichetta
-		if body.begins_with("Quando") and body.find(":") > 0:
-			var head := body.substr(0, body.find(":")).to_upper()
-			body = body.substr(body.find(":") + 1).strip_edges()
-			body = body.substr(0, 1).to_upper() + body.substr(1)
-			txt(head, Vector2(r.get_center().x, y), mini(19, int(19 * maxw / maxf(1.0, G.font_title.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x))), Color(0.85, 0.42, 0.05, a), HORIZONTAL_ALIGNMENT_CENTER, true)
-			y += 25
-		for part in _wrap(body, 21, maxw):
-			txt(part, Vector2(r.get_center().x, y), 21, Color(0.35, 0.22, 0.15, a), HORIZONTAL_ALIGNMENT_CENTER)
-			y += 26
-	# combinazioni con le carte già prese
-	var syn: Array = Cards.synergies(id, owned)
-	if not syn.is_empty():
-		var rows := []
-		for sline in syn:
-			rows.append_array(_wrap_t("✦ " + sline, 17, r.size.x - 24))
-		var hh := rows.size() * 22.0 + 12.0
-		var sr := Rect2(Vector2(r.position.x + 4, r.end.y + 8), Vector2(r.size.x - 8, hh))
-		var pa := 0.75 + 0.25 * sin(t * 6.0)
-		panel(sr, Color(1.0, 0.85, 0.3, 0.95 * a), Color(CARD_INK.r, CARD_INK.g, CARD_INK.b, pa * a), 12)
-		var yy := sr.position.y + 23
-		for row in rows:
-			txt(row, Vector2(r.get_center().x, yy), 17, ink, HORIZONTAL_ALIGNMENT_CENTER, true)
-			yy += 22
+	# rarità in fondo alla carta
+	var rc: Color = [Color(0.45, 0.42, 0.38), Color(0.15, 0.45, 0.85), Color(0.85, 0.6, 0.05)][int(c[6])]
+	var rn: String = Cards.RAR_NAMES[int(c[6])].to_upper()
+	var rw: float = G.font_title.get_string_size(rn, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 28.0
+	var rr := Rect2(Vector2(r.get_center().x - rw / 2, r.end.y - 46), Vector2(rw, 28))
+	panel(rr, Color(rc.r, rc.g, rc.b, 0.9 * a), Color(0, 0, 0, 0), 14)
+	txt(rn, Vector2(r.get_center().x, rr.position.y + 21), 17, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true)
 
 ## Sfondo della scelta delle carte: l'arena dipinta (pietra, catene, bracieri), scura, con una vignetta
 ## così le carte risaltano.
@@ -767,21 +746,13 @@ func _cards(S: Vector2) -> void:
 			var c: Array = Cards.by_id(owned[k])
 			var cx := S.x / 2 - owned.size() * 34 + k * 68 + 34
 			var rr := Rect2(Vector2(cx - 28, S.y - 160), Vector2(56, 56))
-			var tx: Texture2D = Tex.card(owned[k])
+			var tx: Texture2D = _no_art(owned[k])
 			if tx != null:
 				draw_texture_rect(tx, rr, false)
 			else:
 				draw_rect(rr, Cards.RARITY_COLORS[c[2]].darkened(0.45))
 				Art.draw_icon(self, c[3], rr.get_center(), 20.0, Color(1, 0.97, 0.9))
 			draw_rect(rr, Cards.RARITY_COLORS[c[2]], false, 3.0)
-	# suggerimento combo: se la carta evidenziata completa una combo, una scintilla
-	if main.pick_done < 0.0 and main.offer.size() > 0:
-		var id: String = main.offer[main.pick_sel]
-		for cb in Cards.COMBOS:
-			if (owned.has(cb[2]) and cb[3] == id) or (owned.has(cb[3]) and cb[2] == id):
-				var a2 := 0.7 + 0.3 * sin(t * 8.0)
-				txt("✦ questa carta sblocca una COMBO SEGRETA ✦", Vector2(S.x / 2, 214), 26, Color(1, 0.85, 0.3, a2), HORIZONTAL_ALIGNMENT_CENTER, true, 6)
-				break
 	if p.ai == null:
 		var st := Pads.style(p.dev)
 		var x := S.x / 2 - 170
@@ -850,7 +821,7 @@ func _score_box(p: Node, r: Rect2, show_cards := true) -> void:
 	for g in shown:
 		var c2: Array = Cards.by_id(g[0])
 		var rr := Rect2(Vector2(x, y), Vector2(cs, cs))
-		var tx: Texture2D = Tex.card(g[0])
+		var tx: Texture2D = _no_art(g[0])
 		var rcol: Color = Cards.RARITY_COLORS[c2[2]]
 		if tx != null:
 			draw_texture_rect(tx, rr, false)
@@ -982,7 +953,7 @@ func _score_pill(p: Node, r: Rect2, right: bool) -> void:
 	var shown := grp.slice(maxi(0, grp.size() - room))
 	for g in shown:
 		var rr := Rect2(Vector2(x2 if not right else x2 - cs, y2 - cs / 2), Vector2(cs, cs))
-		var tx: Texture2D = Tex.card(g[0])
+		var tx: Texture2D = _no_art(g[0])
 		if tx != null:
 			draw_texture_rect(tx, rr, false)
 		else:
@@ -1217,3 +1188,8 @@ func phone_panel(r: Rect2, big: bool) -> void:
 	if big:
 		y += 24
 		txt("Telefoni collegati: %d / 4" % Phones.online_count(), Vector2(tx, y), 16, Color(0.6, 1.0, 0.7, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
+
+
+## Le carte della versione 7 usano i simboli, non le illustrazioni vecchie.
+func _no_art(_id: String) -> Texture2D:
+	return null

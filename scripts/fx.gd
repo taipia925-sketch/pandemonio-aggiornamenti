@@ -121,6 +121,8 @@ func step(dt: float) -> void:
 			var hit := space.intersect_ray(q)
 			if hit:
 				var n: Vector2 = hit.normal
+				if n.length_squared() < 0.25:
+					n = Vector2.UP   # il pezzetto è partito dentro un muro
 				d.v = d.v.bounce(n) * d.bounce
 				d.v.x *= 0.8
 				d.av *= 0.6

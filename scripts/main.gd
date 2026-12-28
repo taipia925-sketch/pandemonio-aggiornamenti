@@ -134,7 +134,7 @@ func _ready() -> void:
 	Pads.device_connected.connect(_on_dev_connected)
 	Pads.device_lost.connect(_on_dev_lost)
 	var args := OS.get_cmdline_user_args()
-	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--fisica") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--arene") or args[0].begins_with("--ind") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest")):
+	if args.size() > 0 and (args[0].begins_with("--autotest") or args[0].begins_with("--torture") or args[0].begins_with("--worlds") or args[0].begins_with("--quick") or args[0].begins_with("--beam") or args[0].begins_with("--mech") or args[0].begins_with("--fisica") or args[0].begins_with("--balance") or args[0].begins_with("--pace") or args[0].begins_with("--layouts") or args[0].begins_with("--arene") or args[0].begins_with("--ind") or args[0].begins_with("--pads") or args[0].begins_with("--show") or args[0].begins_with("--video") or args[0].begins_with("--phonetest") or args[0].begins_with("--carte") or args[0].begins_with("--vetrina")):
 		var tt := preload("res://scripts/autotest.gd").new()
 		tt.main = self
 		add_child(tt)
@@ -365,6 +365,10 @@ func _unstick() -> void:
 	for p in players:
 		if not p.alive:
 			continue
+		# la forma di controllo ha la grandezza del personaggio (Tascabile, Trofeo, più vita)
+		var cs: CapsuleShape2D = _shape_q.shape
+		cs.radius = 10.0 * PlayerS.K * p.sz
+		cs.height = 32.0 * PlayerS.K * p.sz
 		_shape_q.transform = Transform2D(0, p.global_position)
 		if G.space.intersect_shape(_shape_q, 1).is_empty():
 			continue
@@ -940,7 +944,9 @@ func next_round(force_map: Dictionary = {}) -> void:
 		round_n += 1
 		duel_n = 1
 		round_won = false
-		for p in players: p.duel_w = 0
+		for p in players:
+			p.duel_w = 0
+			p.new_round()
 	else:
 		duel_n += 1
 	bullets.clear(); gadgets.clear()

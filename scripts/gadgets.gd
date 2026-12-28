@@ -17,11 +17,27 @@ var flames: Array = []    # fiamme a terra
 var nails: Array = []     # Chiodi di Garofano: chiodi piantati nel terreno
 var burn_cd := {}
 var t := 0.0
+# --- carte della versione 7
+var pend_beams: Array = []   # Dritto al Punto: la linea che avvisa prima del raggio
+var faros: Array = []        # Faro: raggi che girano
+var tags: Array = []         # Ce l'Hai!: bombe da passarsi
+var drops: Array = []        # Attenti Sotto!: bombe sganciate
+var tosses: Array = []       # Usa e Getta: pistole lanciate
+var fridges: Array = []      # Consegna a Domicilio
+var hearts: Array = []       # Rubacuori
+var stuck: Array = []        # Campo Minato: proiettili piantati nei muri
+var comets: Array = []       # Cometa: scia di fuoco
+var comet_cd := {}
+var waves: Array = []        # Pestone: onda a terra
+var ropes: Array = []        # Arpione
+const CH := Cards.CH
 
 func clear() -> void:
 	nails.clear()
 	mines.clear(); grenades.clear(); turrets.clear(); wells.clear(); arcs.clear(); beams.clear(); rains.clear(); orbs.clear()
 	gases.clear(); flames.clear(); burn_cd.clear()
+	pend_beams.clear(); faros.clear(); tags.clear(); drops.clear(); tosses.clear(); fridges.clear()
+	hearts.clear(); stuck.clear(); comets.clear(); comet_cd.clear(); waves.clear(); ropes.clear()
 
 func _ready() -> void:
 	z_index = 2
@@ -33,7 +49,7 @@ var boom_frame := -1      # tetto alle esplosioni nello stesso fotogramma
 var boom_n := 0
 var boom_hit := {}        # chi ha già preso un'esplosione da questo tiratore in questo fotogramma
 
-func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self_mul := 0.4, carry := false) -> void:
+func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self_mul := 0.4, carry := false, flat := false) -> void:
 	var fr := Engine.get_physics_frames()
 	if fr != boom_frame:
 		boom_frame = fr; boom_n = 0; boom_hit.clear()
@@ -50,7 +66,7 @@ func explosion(pos: Vector2, r: float, dmg: float, owner: Node, col: Color, self
 		var c: Vector2 = p.center()
 		var d := c.distance_to(pos)
 		if d < r + 22.0:
-			var f := 1.0 - clampf(d / (r + 22.0), 0.0, 1.0) * 0.5
+			var f := 1.0 if flat else 1.0 - clampf(d / (r + 22.0), 0.0, 1.0) * 0.5
 			var dmg_i := dmg * f * (self_mul if p == owner else 1.0)
 			# più esplosioni dello stesso tiratore sullo stesso bersaglio nello stesso istante: dalla seconda metà danno
 			var hk := "%d_%d" % [owner.get_instance_id() if is_instance_valid(owner) else 0, p.idx]
@@ -197,7 +213,6 @@ func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd
 	var pts := [from]
 	var p := from
 	var d := dir
-	var hit_any := false
 	for seg in bounces + 1:
 		var to := p + d * 2600.0
 		var q := PhysicsRayQueryParameters2D.create(p, to, 1)
@@ -210,35 +225,30 @@ func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd
 			if pl == owner or not pl.alive:
 				continue
 			var c: Vector2 = pl.center()
-			if pl.body_dist(p, end) < pl.BODY_R + 4.0:
+			if pl.body_dist(p, end) < pl.BODY_R + bd.w * 0.5:
 				var tt := (c - p).dot(d)
 				if tt > 0.0 and tt < best_t:
 					best_t = tt; best = pl
 		if best != null:
 			var hp_: Vector2 = p + d * best_t
-			# parata: normale = blocca il raggio; perfetta o con Specchio = lo rimanda (max 3 rimbalzi tra due parate)
-			var perfect_p: bool = best.parry_t > 0.0 and (best.S.parry_t - best.parry_t) <= best.PERFECT
-			if best.parry_t > 0.0 and not perfect_p and best.S.mirror <= 0.0:
-				pts.append(hp_)
-				G.fx_add.ring(hp_, 6.0, 46.0, best.col, 0.2, 4.0, 0.8)
-				Sfx.play("reflect", -2.0, 0.8)
-				best.parry_success(null)
-				beams.append({"pts": pts, "t": 0.14, "c": bd.col, "w": bd.w})
-				return
-			if best.parry_t > 0.0 and depth < 3:
+			# parata: il raggio torna indietro ed è di chi ha parato (al massimo 3 volte di fila)
+			if best.parry_t > 0.0:
 				pts.append(hp_)
 				G.fx_add.ring(hp_, 10.0, 60.0, best.col, 0.25, 4.0, 0.9)
 				Sfx.play("reflect", -2.0)
 				best.parry_success(null)
 				beams.append({"pts": pts, "t": 0.14, "c": bd.col, "w": bd.w})
-				var rb: Dictionary = main.bullets.make(best, hp_, -d * 2000.0, dmg * 1.2)
-				rb.w = bd.w
-				rb.shard = true
-				beam(best, hp_, -d, dmg * 1.2, 0, rb, depth + 1)
+				main.bullets.shot_end(int(bd.get("shot", -1)))
+				if depth < 3:
+					var rb: Dictionary = main.bullets.make(best, hp_, -d * 2000.0, dmg)
+					rb.w = bd.w
+					rb.fired = true
+					rb.shot = main.bullets.new_shot(best)
+					main.bullets.shot_add(rb.shot)
+					beam(best, hp_ - d * 30.0, -d, dmg, 0, rb, depth + 1)
 				return
 			pts.append(hp_)
 			main.bullets.impact_player(bd, best, hp_, d)
-			hit_any = true
 			break
 		pts.append(end)
 		if hit:
@@ -248,8 +258,319 @@ func beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bounces: int, bd
 				p = end + hit.normal * 2.0
 				continue
 		break
+	# bersagli dell'allenamento lungo il raggio
+	for tg in main.targets_node.list:
+		if tg.dead > 0.0:
+			continue
+		for k in range(1, pts.size()):
+			if main.bullets._seg_dist(pts[k - 1], pts[k], tg.pos) < tg.r + bd.w * 0.5:
+				main.hit_target(tg, bd)
+				main.bullets.shot_hit(int(bd.get("shot", -1)))
+				break
 	beams.append({"pts": pts, "t": 0.14, "c": bd.col, "w": bd.w})
 	G.fx_add.flash(from, 40.0, Color(bd.col.r, bd.col.g, bd.col.b, 0.8), 0.06)
+	main.bullets.shot_end(int(bd.get("shot", -1)))
+
+## Dritto al Punto: prima una linea sottile e ferma (0,15 s, meno se il proiettile è più veloce), poi il raggio.
+func aim_beam(owner: Node, from: Vector2, dir: Vector2, dmg: float, bd: Dictionary) -> void:
+	var dur := clampf(0.15 * 850.0 / maxf(1.0, float(owner.S.bullet_v)), 0.04, 0.3)
+	var q := PhysicsRayQueryParameters2D.create(from, from + dir * 2600.0, 1)
+	var hit := G.space.intersect_ray(q)
+	var end: Vector2 = hit.position if hit else from + dir * 2600.0
+	pend_beams.append({"owner": owner, "from": from, "dir": dir, "dmg": dmg, "bd": bd, "t": dur, "max": dur, "end": end})
+
+func _step_pend_beams(dt: float) -> void:
+	var i := pend_beams.size() - 1
+	while i >= 0:
+		var pb: Dictionary = pend_beams[i]
+		pb.t -= dt
+		if pb.t <= 0.0:
+			pend_beams.remove_at(i)
+			if is_instance_valid(pb.owner):
+				beam(pb.owner, pb.from, pb.dir, pb.dmg, 0, pb.bd)
+				Sfx.play("laser", -3.0)
+		i -= 1
+
+# =================================================================== carte «Quando pari» e altre
+
+## Faro: n raggi fanno un giro intorno a te in 0,9 s, 35 danni per raggio, si fermano ai muri.
+func add_faro(owner: Node, n: int) -> void:
+	faros.append({"owner": owner, "t": 0.0, "n": n, "a0": (owner.aim as Vector2).angle(), "hit": {}, "pts": []})
+	Sfx.play("laser", -2.0, 0.8)
+
+func _step_faros(dt: float) -> void:
+	var i := faros.size() - 1
+	while i >= 0:
+		var f: Dictionary = faros[i]
+		f.t += dt
+		var o: Node = f.owner
+		if f.t >= 0.9 or not is_instance_valid(o) or not o.alive:
+			faros.remove_at(i); i -= 1
+			continue
+		var c: Vector2 = o.center()
+		var pts := []
+		for k in f.n:
+			var ang: float = f.a0 + TAU * f.t / 0.9 + k * TAU / f.n
+			var d := Vector2.from_angle(ang)
+			var q := PhysicsRayQueryParameters2D.create(c, c + d * 1300.0, 1)
+			var hit := G.space.intersect_ray(q)
+			var end: Vector2 = hit.position if hit else c + d * 1300.0
+			pts.append(end)
+			for pl in main.players:
+				if pl == o or not pl.alive:
+					continue
+				var key := "%d_%d" % [k, pl.idx]
+				if f.hit.has(key):
+					continue
+				if pl.body_dist(c, end) < pl.BODY_R + 4.0:
+					f.hit[key] = true
+					pl.hurt(35.0, d, o, o.col)
+		f.pts = pts
+		i -= 1
+
+## Guardia del Corpo: torretta che spara «shots» colpi da 30, uno ogni 0,35 s, al nemico più vicino.
+func add_guard(owner: Node, shots: int) -> void:
+	var pos: Vector2 = owner.center() + Vector2(0, -52)
+	turrets.append({"pos": pos, "owner": owner, "t": 4.0, "cd": 0.2, "aim": Vector2(owner.facing, 0), "shots": shots})
+	Sfx.play("turret", -3.0)
+	G.fx_add.ring(pos, 8.0, 50.0, owner.col, 0.3, 3.0, 0.9)
+
+## Ammutinamento: tutti i proiettili in volo diventano tuoi e puntano il nemico più vicino.
+func mutiny(owner: Node, boost: bool) -> void:
+	for b in main.bullets.list:
+		if b.life <= 0.0:
+			continue
+		if b.owner != owner:
+			main.bullets.reassign(b, owner)
+		var tg: Vector2 = main.nearest_enemy_pos(owner, b.pos)
+		var sp: float = maxf((b.vel as Vector2).length(), 700.0)
+		if tg != Vector2.INF:
+			b.vel = (tg - (b.pos as Vector2)).normalized() * sp
+		b.returning = false; b.boom2 = 0; b.ghost = false; b.amb = 0; b.amb_t = 0.0
+		b.hits = {}
+		b.life = maxf(b.life, 2.0)
+		b.trail = [b.pos]
+		if boost and not b.get("mutinied", false):
+			b.dmg *= 1.5
+		b.mutinied = true
+		G.fx_add.ring(b.pos, 4.0, 20.0, owner.col, 0.2, 2.0, 0.8)
+	G.fx_add.ring(owner.center(), 20.0, 400.0, owner.col, 0.4, 5.0, 0.7)
+	Sfx.play("reflect", 0.0, 0.7)
+
+## Ce l'Hai!: bomba attaccata a «holder»; si passa toccandosi; esplode dopo 3 s (anche su chi l'ha messa).
+func add_tag(owner: Node, holder: Node, dmg: float) -> void:
+	tags.append({"owner": owner, "holder": holder, "t": 3.0, "lock": 0.5, "dmg": dmg, "pos": holder.center()})
+	Sfx.play("throw", -2.0)
+
+func _step_tags(dt: float) -> void:
+	var i := tags.size() - 1
+	while i >= 0:
+		var tg: Dictionary = tags[i]
+		tg.t -= dt
+		tg.lock -= dt
+		var h: Node = tg.holder
+		var alive_h: bool = is_instance_valid(h) and h.alive
+		if alive_h:
+			tg.pos = h.center() + Vector2(0, -40.0 * h.sz)
+			# si passa toccandosi (chi la riceve non può ridarla per 0,5 s)
+			if tg.lock <= 0.0:
+				for q in main.players:
+					if q != h and q.alive and (q.center() as Vector2).distance_to(h.center()) < q.BODY_R + h.BODY_R + 10.0:
+						tg.holder = q
+						tg.lock = 0.5
+						Sfx.play("ui_move", 0.0, 1.5)
+						G.fx_add.ring(q.center(), 6.0, 40.0, Color(1, 0.4, 0.2), 0.2, 3.0, 0.9)
+						break
+		if tg.t <= 0.0 or not alive_h:
+			tags.remove_at(i)
+			explosion(tg.pos, 2.0 * CH, tg.dmg, tg.owner, Color(1, 0.4, 0.2), 1.0, false, true)
+		i -= 1
+
+## Attenti Sotto!: la bomba cade dritta ed esplode quando tocca terra o un nemico: 40 danni, raggio 1,5 personaggi.
+func add_drop(owner: Node, pos: Vector2) -> void:
+	drops.append({"owner": owner, "pos": pos, "prev": pos, "vel": Vector2(0, 200), "t": 2.5})
+	Sfx.play("throw", -6.0, 1.3)
+
+func _step_drops(dt: float) -> void:
+	var i := drops.size() - 1
+	while i >= 0:
+		var d: Dictionary = drops[i]
+		d.prev = d.pos
+		d.t -= dt
+		d.vel.y += 1800.0 * dt
+		var np: Vector2 = d.pos + d.vel * dt
+		var hit := G.space.intersect_ray(PhysicsRayQueryParameters2D.create(d.pos, np, 1 | 4))
+		var boom: bool = not hit.is_empty() or d.t <= 0.0
+		for q in main.players:
+			if q != d.owner and q.alive and q.body_dist(d.pos, np) < q.BODY_R + 8.0:
+				boom = true
+		d.pos = hit.position if not hit.is_empty() else np
+		if boom:
+			drops.remove_at(i)
+			explosion(d.pos, 1.5 * CH, 40.0, d.owner, d.owner.col if is_instance_valid(d.owner) else Color.WHITE, 0.0, false, true)
+		i -= 1
+
+## Usa e Getta: la pistola vola dove miri ed esplode: 60 danni, raggio 2 personaggi.
+func add_toss(owner: Node, pos: Vector2, vel: Vector2) -> void:
+	tosses.append({"owner": owner, "pos": pos, "prev": pos, "vel": vel, "t": 1.4, "rot": 0.0})
+	Sfx.play("throw", -2.0)
+
+func _step_tosses(dt: float) -> void:
+	var i := tosses.size() - 1
+	while i >= 0:
+		var g: Dictionary = tosses[i]
+		g.prev = g.pos
+		g.t -= dt
+		g.vel.y += 1200.0 * dt
+		g.rot += dt * 14.0
+		var np: Vector2 = g.pos + g.vel * dt
+		var hit := G.space.intersect_ray(PhysicsRayQueryParameters2D.create(g.pos, np, 1 | 4))
+		var boom: bool = not hit.is_empty() or g.t <= 0.0
+		for q in main.players:
+			if q != g.owner and q.alive and q.body_dist(g.pos, np) < q.BODY_R + 10.0:
+				boom = true
+		g.pos = hit.position if not hit.is_empty() else np
+		if boom:
+			tosses.remove_at(i)
+			explosion(g.pos, 2.0 * CH, 60.0, g.owner, g.owner.col if is_instance_valid(g.owner) else Color.WHITE, 0.0, false, true)
+		i -= 1
+
+## Consegna a Domicilio: 1 s dopo cade un frigorifero (80 danni, largo 2 personaggi); un'ombra a terra avvisa.
+func add_fridge(owner: Node, pos: Vector2, n: int) -> void:
+	for k in n:
+		var x: float = pos.x + (k - (n - 1) * 0.5) * 2.0 * CH
+		var q := PhysicsRayQueryParameters2D.create(Vector2(x, pos.y - 10.0), Vector2(x, pos.y + 700.0), 1 | 4)
+		var hit := G.space.intersect_ray(q)
+		var gy: float = hit.position.y if hit else pos.y + 60.0
+		fridges.append({"owner": owner, "x": x, "gy": gy, "t": 1.0, "done": false, "after": 0.5})
+	Sfx.play("ui_move", -2.0, 0.6)
+
+func _step_fridges(dt: float) -> void:
+	var i := fridges.size() - 1
+	while i >= 0:
+		var f: Dictionary = fridges[i]
+		if not f.done:
+			f.t -= dt
+			if f.t <= 0.0:
+				f.done = true
+				for q in main.players:
+					if q == f.owner or not q.alive:
+						continue
+					var c: Vector2 = q.center()
+					if absf(c.x - f.x) < CH + q.BODY_R and c.y > f.gy - 2.6 * CH and c.y < f.gy + 10.0:
+						q.hurt(80.0, Vector2.DOWN, f.owner, Color(0.85, 0.9, 0.95))
+				G.cam.kick(Vector2.DOWN, 0.3)
+				Sfx.play("boom", -3.0, 0.7)
+				G.fx.dust(Vector2(f.x, f.gy), 10, 0.0)
+		else:
+			f.after -= dt
+			if f.after <= 0.0:
+				fridges.remove_at(i)
+		i -= 1
+
+## Rubacuori: il cuore schizza verso chi ha colpito, resta 4 s; chi lo prende recupera vita. Massimo 3 a terra.
+func add_heart(owner: Node, pos: Vector2, heal: float) -> void:
+	var mine_h := hearts.filter(func(h): return h.owner == owner)
+	if mine_h.size() >= 3:
+		hearts.erase(mine_h[0])
+	var d: Vector2 = ((owner.center() as Vector2) - pos).normalized()
+	hearts.append({"owner": owner, "pos": pos, "vel": Vector2(d.x * 380.0, -380.0), "t": 4.0, "heal": heal, "arm": 0.3})
+
+func _step_hearts(dt: float) -> void:
+	var i := hearts.size() - 1
+	while i >= 0:
+		var h: Dictionary = hearts[i]
+		h.t -= dt
+		h.vel.y = minf(h.vel.y + 1500.0 * dt, 700.0)
+		var np: Vector2 = h.pos + h.vel * dt
+		var hit := G.space.intersect_ray(PhysicsRayQueryParameters2D.create(h.pos, np, 1 | 4))
+		if hit:
+			np = hit.position + hit.normal * 2.0
+			h.vel = Vector2.ZERO if hit.normal.y < -0.5 else h.vel.bounce(hit.normal) * 0.4
+		h.pos = np
+		h.arm -= dt
+		var taken := false
+		for q in (main.players if h.arm <= 0.0 else []):
+			if q.alive and (q.center() as Vector2).distance_to(h.pos) < q.BODY_R + 18.0 and q.hp < q.max_hp:
+				q.heal(h.heal)
+				G.fx.number(q.center() + Vector2(0, -50), int(h.heal), Color(1, 0.35, 0.45), false)
+				G.fx_add.ring(h.pos, 6.0, 36.0, Color(1, 0.35, 0.45), 0.25, 3.0, 0.9)
+				Sfx.play("reload_in", -2.0, 1.4)
+				taken = true
+				break
+		if taken or h.t <= 0.0:
+			hearts.remove_at(i)
+		i -= 1
+
+## Campo Minato: proiettile piantato nel muro; esplode se un nemico si avvicina (danno 100%, raggio 1,5 personaggi).
+func add_stuck(owner: Node, pos: Vector2, n: Vector2, dmg: float, copies: int) -> void:
+	var mine_s := stuck.filter(func(x): return x.owner == owner)
+	if mine_s.size() >= 6 * copies:
+		stuck.erase(mine_s[0])
+	stuck.append({"owner": owner, "pos": pos, "n": n, "dmg": dmg, "t": 4.0 * copies, "arm": 0.3})
+
+func _step_stuck(dt: float) -> void:
+	var i := stuck.size() - 1
+	while i >= 0:
+		var m: Dictionary = stuck[i]
+		m.t -= dt
+		m.arm -= dt
+		var boom := false
+		if m.arm <= 0.0:
+			for q in main.players:
+				if q != m.owner and q.alive and (q.center() as Vector2).distance_to(m.pos) < 1.5 * CH:
+					boom = true
+		if boom:
+			stuck.remove_at(i)
+			explosion(m.pos, 1.5 * CH, m.dmg, m.owner, m.owner.col if is_instance_valid(m.owner) else Color.WHITE, 0.0, false, true)
+		elif m.t <= 0.0:
+			stuck.remove_at(i)
+		i -= 1
+
+## Cometa: punto di fuoco della scia; chi lo tocca prende il 30% del danno ogni 0,5 s.
+func add_comet(owner: Node, pos: Vector2, life: float, dmg: float) -> void:
+	var n := 0
+	for c in comets:
+		if c.owner == owner:
+			n += 1
+	if n >= 240:
+		for k in comets.size():
+			if comets[k].owner == owner:
+				comets.remove_at(k)
+				break
+	comets.append({"owner": owner, "pos": pos, "t": life, "max": life, "dmg": dmg})
+
+func _step_comets(dt: float) -> void:
+	for k in comet_cd.keys():
+		comet_cd[k] -= dt
+	var i := comets.size() - 1
+	while i >= 0:
+		var c: Dictionary = comets[i]
+		c.t -= dt
+		if c.t <= 0.0:
+			comets.remove_at(i); i -= 1
+			continue
+		for q in main.players:
+			if q == c.owner or not q.alive:
+				continue
+			var key := "%d_%d" % [c.owner.get_instance_id() if is_instance_valid(c.owner) else 0, q.idx]
+			if comet_cd.get(key, 0.0) > 0.0:
+				continue
+			if q.body_dist(c.pos, c.pos) < q.BODY_R + 10.0:
+				comet_cd[key] = 0.5
+				q.dot(c.dmg, c.owner if is_instance_valid(c.owner) else null, Color(1.0, 0.55, 0.15))
+		i -= 1
+
+## Pestone: disegno dell'onda a terra.
+func add_wave(pos: Vector2, reach: float, col: Color) -> void:
+	waves.append({"pos": pos, "reach": reach, "t": 0.3, "c": col})
+	G.fx.dust(pos + Vector2(-reach * 0.5, 0), 5, -300.0)
+	G.fx.dust(pos + Vector2(reach * 0.5, 0), 5, 300.0)
+
+## Arpione: la corda per un attimo.
+func rope(a: Node, b: Node) -> void:
+	ropes.append({"a": a, "b": b, "t": 0.22})
+	Sfx.play("throw", -4.0, 1.6)
 
 # =================================================================== simulazione
 
@@ -266,6 +587,19 @@ func step(dt: float) -> void:
 	_step_gas(dt)
 	_step_fire(dt)
 	_step_nails(dt)
+	_step_pend_beams(dt)
+	_step_faros(dt)
+	_step_tags(dt)
+	_step_drops(dt)
+	_step_tosses(dt)
+	_step_fridges(dt)
+	_step_hearts(dt)
+	_step_stuck(dt)
+	_step_comets(dt)
+	for w in waves: w.t -= dt
+	waves = waves.filter(func(w): return w.t > 0.0)
+	for r in ropes: r.t -= dt
+	ropes = ropes.filter(func(r): return r.t > 0.0)
 	for a in arcs: a.t -= dt
 	arcs = arcs.filter(func(a): return a.t > 0.0)
 	for b in beams: b.t -= dt
@@ -324,7 +658,14 @@ func _step_turrets(dt: float) -> void:
 			tu.aim = (tu.aim as Vector2).lerp(d.normalized(), minf(1.0, dt * 8.0)).normalized()
 			if tu.cd <= 0.0 and d.length() < 1300.0:
 				var q := PhysicsRayQueryParameters2D.create(tu.pos, tgt.center(), 1)
-				if not G.space.intersect_ray(q):
+				if not G.space.intersect_ray(q) and tu.has("shots") and tu.shots > 0:
+					# Guardia del Corpo: colpi da 30 fissi, uno ogni 0,35 s
+					tu.cd = 0.35
+					tu.shots -= 1
+					main.bullets.fire_simple(tu.owner, tu.pos + tu.aim * 26.0, tu.aim * 1100.0, 30.0)
+					Sfx.play("shot", -8.0, 1.6)
+					G.fx_add.muzzle(tu.pos + tu.aim * 26.0, tu.aim, tu.owner.col)
+				elif not G.space.intersect_ray(q):
 					# spara i colpi del padrone, con tutti i suoi effetti, ma più deboli e più lenti
 					tu.cd = 0.55
 					var o: Node = tu.owner
@@ -332,7 +673,7 @@ func _step_turrets(dt: float) -> void:
 					tb.counted = true
 					Sfx.play("shot", -10.0, 1.6)
 					G.fx_add.muzzle(tu.pos + tu.aim * 26.0, tu.aim, tu.owner.col)
-		if tu.t <= 0.0 or not is_instance_valid(tu.owner):
+		if tu.t <= 0.0 or not is_instance_valid(tu.owner) or (tu.has("shots") and tu.shots <= 0 and tu.cd <= 0.0):
 			G.fx_add.ring(tu.pos, 8.0, 40.0, Color(1, 1, 1), 0.25, 3.0, 0.6)
 			G.fx.smoke(tu.pos, 3)
 			turrets.remove_at(i)
@@ -480,6 +821,7 @@ func _process(_d: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	_draw_v7()
 	# nubi tossiche
 	for g in gases:
 		var a: float = clampf(g.t / 0.5, 0.0, 1.0) * clampf((g.max - g.t) / 0.25, 0.0, 1.0)
@@ -529,7 +871,11 @@ func _draw() -> void:
 		draw_line(p3, p3 + tu.aim * 26.0, Color(0.2, 0.2, 0.24), 8.0)
 		draw_circle(p3 + Vector2(-20, -4), 6.0, Color(0.2, 0.2, 0.24))
 		draw_circle(p3 + Vector2(20, -4), 6.0, Color(0.2, 0.2, 0.24))
-		draw_arc(p3, 22.0, -PI / 2, -PI / 2 + TAU * tu.t / 5.0, 24, c3.lightened(0.4), 2.0, true)
+		if tu.has("shots"):
+			for k in int(tu.shots):
+				draw_circle(p3 + Vector2((k - (tu.shots - 1) * 0.5) * 9.0, 26.0), 3.0, c3.lightened(0.5))
+		else:
+			draw_arc(p3, 22.0, -PI / 2, -PI / 2 + TAU * tu.t / 5.0, 24, c3.lightened(0.4), 2.0, true)
 	for w in wells:
 		var k: float = w.t / w.max
 		var rr := 70.0 * minf(1.0, (1.0 - k) * 6.0) * minf(1.0, k * 5.0)
@@ -576,3 +922,98 @@ func _draw() -> void:
 			pts2.append(ar.a + d * f + nrm * off)
 		draw_polyline(pts2, Color(ar.c.r, ar.c.g, ar.c.b, 0.5 * a4), 8.0, true)
 		draw_polyline(pts2, Color(1, 1, 1, a4), 2.5, true)
+
+
+## Disegni delle carte della versione 7.
+func _draw_v7() -> void:
+	# Cometa: scia di fuoco
+	for c in comets:
+		var k: float = clampf(c.t / maxf(0.01, c.max), 0.0, 1.0)
+		var fl: float = sin(t * 30.0 + c.pos.x * 0.1) * 1.5
+		draw_circle(c.pos, 9.0 * (0.5 + 0.5 * k) + fl, Color(1.0, 0.4, 0.1, 0.35 * k))
+		draw_circle(c.pos, 4.5 * (0.5 + 0.5 * k), Color(1.0, 0.85, 0.4, 0.8 * k))
+	# Campo Minato: proiettili piantati
+	for m in stuck:
+		var c2: Color = m.owner.col if is_instance_valid(m.owner) else Color.WHITE
+		var on: bool = m.arm <= 0.0 and fmod(t + m.pos.x, 0.5) < 0.25
+		draw_circle(m.pos, 7.0, Color(0, 0, 0, 0.7))
+		draw_circle(m.pos, 5.0, c2)
+		draw_circle(m.pos, 2.5, Color(1, 1, 1, 1.0 if on else 0.4))
+		if m.t < 1.0:
+			draw_arc(m.pos, 10.0, 0, TAU * m.t, 12, Color(1, 1, 1, 0.5), 1.5, true)
+	# Dritto al Punto: linea sottile che avvisa
+	for pb in pend_beams:
+		var oc: Color = pb.owner.col if is_instance_valid(pb.owner) else Color.WHITE
+		var a: float = 0.35 + 0.45 * (1.0 - pb.t / maxf(0.01, pb.max))
+		draw_line(pb.from, pb.end, Color(oc.r, oc.g, oc.b, a), 1.5, true)
+	# Faro
+	for f in faros:
+		if not is_instance_valid(f.owner):
+			continue
+		var c3: Vector2 = f.owner.center()
+		var fc: Color = f.owner.col
+		for e in f.pts:
+			draw_line(c3, e, Color(fc.r, fc.g, fc.b, 0.35), 12.0)
+			draw_line(c3, e, Color(fc.r, fc.g, fc.b, 0.9), 5.0)
+			draw_line(c3, e, Color(1, 1, 1, 0.95), 2.0)
+	# Arpione: corda
+	for r in ropes:
+		if is_instance_valid(r.a) and is_instance_valid(r.b):
+			draw_line(r.a.center(), r.b.center(), Color(0.85, 0.75, 0.55, r.t / 0.22), 3.0, true)
+	# Pestone: onda a terra
+	for w in waves:
+		var k2: float = 1.0 - w.t / 0.3
+		for sgn in [-1.0, 1.0]:
+			var x: float = w.pos.x + sgn * w.reach * k2
+			draw_line(Vector2(x, w.pos.y), Vector2(x, w.pos.y - 22.0 * (1.0 - k2)), Color(w.c.r, w.c.g, w.c.b, 0.9 * (1.0 - k2)), 6.0)
+		draw_line(w.pos + Vector2(-w.reach * k2, 0), w.pos + Vector2(w.reach * k2, 0), Color(1, 1, 1, 0.5 * (1.0 - k2)), 3.0)
+	# Ce l'Hai!: bomba con la miccia
+	for tg in tags:
+		var p: Vector2 = tg.pos
+		var blink: bool = fmod(tg.t, 0.5 if tg.t > 1.0 else 0.15) < 0.08
+		draw_circle(p, 12.0, Color(0.08, 0.08, 0.1))
+		draw_circle(p, 9.0, Color(1, 0.3, 0.2) if blink else Color(0.25, 0.25, 0.3))
+		draw_arc(p, 16.0, -PI / 2, -PI / 2 + TAU * tg.t / 3.0, 24, Color(1, 0.6, 0.2, 0.9), 3.0, true)
+		draw_line(p + Vector2(0, -12), p + Vector2(5, -20), Color(0.8, 0.7, 0.5), 2.0)
+	# Attenti Sotto!: bombe che cadono
+	for d in drops:
+		var c4: Color = d.owner.col if is_instance_valid(d.owner) else Color.WHITE
+		draw_circle(d.pos, 9.0, Color(0.08, 0.08, 0.1))
+		draw_circle(d.pos, 6.0, c4.darkened(0.2))
+		draw_circle(d.pos + Vector2(-2, -2), 2.0, Color(1, 1, 1, 0.8))
+	# Usa e Getta: pistola che gira
+	for g in tosses:
+		var c5: Color = g.owner.col if is_instance_valid(g.owner) else Color.WHITE
+		draw_set_transform(g.pos, g.rot)
+		draw_rect(Rect2(-12, -4, 24, 8), Color(0.15, 0.15, 0.18))
+		draw_rect(Rect2(-12, 0, 8, 12), Color(0.15, 0.15, 0.18))
+		draw_rect(Rect2(-10, -2, 20, 4), c5)
+		draw_set_transform(Vector2.ZERO)
+	# Consegna a Domicilio: ombra, poi il frigorifero che cade
+	for f2 in fridges:
+		var w2 := 2.0 * CH
+		var h2 := 2.4 * CH
+		if not f2.done:
+			var k3: float = 1.0 - f2.t
+			draw_rect(Rect2(f2.x - w2 * 0.5 * k3, f2.gy - 4.0, w2 * k3, 6.0), Color(0, 0, 0, 0.5))
+			if f2.t < 0.3:
+				var y: float = lerpf(-200.0, f2.gy - h2, 1.0 - f2.t / 0.3)
+				_fridge(Vector2(f2.x, y), w2, h2, 1.0)
+		else:
+			_fridge(Vector2(f2.x, f2.gy - h2), w2, h2, clampf(f2.after / 0.3, 0.0, 1.0))
+	# Rubacuori
+	for h in hearts:
+		var a2: float = 1.0 if h.t > 1.0 else (0.4 + 0.6 * float(int(h.t * 10.0) % 2))
+		var hp: Vector2 = h.pos
+		draw_circle(hp + Vector2(-5, -3), 7.0, Color(1, 0.3, 0.4, a2))
+		draw_circle(hp + Vector2(5, -3), 7.0, Color(1, 0.3, 0.4, a2))
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(-11, -1), hp + Vector2(11, -1), hp + Vector2(0, 11)]), Color(1, 0.3, 0.4, a2))
+		draw_circle(hp + Vector2(-5, -5), 2.0, Color(1, 1, 1, 0.8 * a2))
+
+func _fridge(top: Vector2, w: float, h: float, a: float) -> void:
+	var r := Rect2(top.x - w * 0.5, top.y, w, h)
+	draw_rect(r, Color(0.92, 0.94, 0.97, a))
+	draw_rect(r, Color(0.15, 0.17, 0.2, a), false, 3.0)
+	draw_line(Vector2(r.position.x, r.position.y + h * 0.35), Vector2(r.end.x, r.position.y + h * 0.35), Color(0.15, 0.17, 0.2, a), 3.0)
+	draw_rect(Rect2(r.end.x - 10.0, r.position.y + 10.0, 4.0, h * 0.18), Color(0.5, 0.55, 0.6, a))
+	draw_rect(Rect2(r.end.x - 10.0, r.position.y + h * 0.45, 4.0, h * 0.25), Color(0.5, 0.55, 0.6, a))

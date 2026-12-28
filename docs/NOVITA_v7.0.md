@@ -1,0 +1,67 @@
+# Pandemonio 7.0 — le 50 carte nuove
+
+Tutte le carte vecchie (60 carte e 12 combo) sono state tolte. Al loro posto ci sono le 50 carte del documento «Pandemonio: set finale di 50 carte», con i nomi, i testi e i numeri del documento.
+
+## Le famiglie
+| Famiglia | Carte |
+|---|---|
+| Numeri (15) | Supersonico, Tutto o Niente, Armadio, Mani Svelte, Grilletto Facile, Idrante, Ventaglio, Doppietta, Colpo Secco, Palla di Cannone, Argento Vivo, Sesto Senso, Muro di Gomma, Flipper, Toccata e Fuga |
+| Proiettili (9) | Boomerang, Dritto al Punto, Gemelli, Agguato, Campo Minato, Cometa, Gran Finale, Giro del Mondo, Déjà Vu |
+| Colpo a segno (6) | Calamita, Arpione, Consegna a Domicilio, Manolesta, Rubacuori, Filotto |
+| Quando pari (9) | Faro, Ariete, Rovente, Guardia del Corpo, Scambio di Persona, Ammutinamento, Fermi Tutti!, Ce l'Hai!, Con gli Interessi |
+| Colpo subito (4) | Riccio, Occhio per Occhio, Riflesso Condizionato, Ultima Spiaggia |
+| Altri momenti (7) | Pestone, Attenti Sotto!, Usa e Getta, Calcio di Mulo, Girotondo, Trofeo, Tascabile |
+
+## Come si vede una carta
+- In alto c'è il colore della famiglia, poi il simbolo e il nome.
+- Sotto c'è l'effetto in una riga, poi i vantaggi in verde e gli svantaggi in rosso.
+- In fondo c'è la rarità: Comune, Non comune o Rara.
+- Nessuna carta dice con quali altre si combina.
+
+## Regole del documento messe nel gioco
+- **Pescata:** 5 carte diverse, pesate per rarità (comune 10, non comune 5, rara 3). Le carte che hai già possono uscire di nuovo e si sommano.
+- **Conti delle statistiche:** prima i secondi, poi le percentuali. Esempio: Supersonico + Mani Svelte = ricarica 0,82 s.
+- **Limiti:**
+  - vita massima 500;
+  - ricarica almeno 0,5 s;
+  - al massimo 18 colpi al secondo;
+  - attesa della parata almeno 2 s, durata al massimo 1,1 s;
+  - velocità di movimento al massimo il doppio;
+  - velocità del proiettile da ×0,35 a ×6;
+  - grandezza almeno il 40%;
+  - al massimo 12 proiettili per sparo e 12 rimbalzi;
+  - munizioni da 1 a 30;
+  - al massimo 60 proiettili in volo per giocatore.
+- **Grandezza:** più vita hai, più sei grosso; Tascabile ti rimpicciolisce.
+- **Colpi che contano:** «Colpo a segno» e «Colpo subito» scattano solo con i proiettili sparati, mai con spine, bombe, torrette o raggi.
+- **Parata:** rimanda sempre il proiettile. La parata perfetta lo manda dritto sul nemico più vicino, più veloce e con danno ×1,5.
+
+## Cose cambiate nei comandi
+- Lo scatto con L3 non esiste più: nessuna carta nuova lo usa. Cerchio e L2 parano, come prima.
+
+## Prove eseguite nel motore
+- **Prova delle 50 carte** (nuova, `--carte`): 85 controlli, 0 errori. Per ogni carta si controllano i numeri e l'effetto nel gioco vero. Alcuni esempi:
+  - il frigorifero toglie 80;
+  - la torretta spara 3 colpi da 30;
+  - Ce l'Hai! esplode dopo 3 s e si passa toccandosi;
+  - Riccio contro Riccio non fa spine infinite;
+  - Con gli Interessi triplica una volta sola.
+- **CPU su tutte le 60 arene, con carte a caso:** nessun errore di codice. Personaggi incastrati sistemati in automatico: 3 su 31 192 fotogrammi.
+- **Fisica:** 0 errori. **Joystick:** 0 errori. **Meccaniche di base:** 0 errori.
+
+## Errori trovati e corretti durante le prove
+- **Tascabile:** il controllo dei personaggi incastrati usava la grandezza normale, così il personaggio piccolo veniva spostato di continuo. Incastri nella prova con le CPU: prima 9760, dopo 3.
+- **Guardia del Corpo:** la torretta sparava 4 colpi invece di 3.
+- **Esplosioni delle carte nuove:** perdevano danno con la distanza. Ora fanno il numero scritto sulla carta: Ce l'Hai! prima 49, ora 60.
+- **Rubacuori:** chi veniva colpito raccoglieva subito il cuore. Ora il cuore si può prendere dopo 0,3 s.
+- **Pezzetti degli effetti:** se partivano dentro un muro davano errore. Errori nella prova con le CPU: prima 498, ora 0.
+
+## Equilibrio misurato (CPU contro CPU)
+- **Come è stato misurato:** 600 duelli, 2 CPU con 3 carte a caso ciascuna. Ogni carta è uscita in 54–88 partite, quindi ogni percentuale può sbagliare di circa ±6 punti.
+- **Risultato:** nessuna carta vince sempre o perde sempre. La migliore vince il 66%, la peggiore il 35%.
+  - **Le più forti:** Supersonico 66%, Muro di Gomma 65%, Armadio 64%, Guardia del Corpo 62%, Riccio 61%, Usa e Getta 61%, Rubacuori 61%.
+  - **Le più deboli:** Riflesso Condizionato 35%, Doppietta 36%, Mani Svelte 36%, Fermi Tutti! 38%, Rovente 38%, Attenti Sotto! 40%.
+- **Personaggi:** dal 46% (oliva) al 55% (raviolo).
+- **Attenzione:** le CPU non sfruttano le carte come una persona. Per esempio non cercano la vicinanza per Rovente e non scelgono quando fare il salto in aria per Attenti Sotto!. Per questo i numeri qui sopra non sostituiscono le partite vere.
+- **Numeri del documento:** il documento dice «1.000 round simulati» e dà percentuali per alcune coppie (per esempio Boomerang + Armadio 56%). Quei numeri non li ho potuti verificare e non li ho usati.
+- **Numeri delle carte:** nessuno è stato cambiato in base a questa misura. Sono tutti quelli del documento.

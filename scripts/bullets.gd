@@ -3,6 +3,8 @@ extends Node2D
 ## frammenti, esplosioni, veleno, gelo, fulmini, buchi neri, colpi che passano i muri, portali.
 
 const MAX := 420
+const Cards := preload("res://scripts/cards.gd")
+const Maps := preload("res://scripts/maps.gd")
 var list: Array[Dictionary] = []
 var main: Node
 
@@ -16,6 +18,7 @@ func _ready() -> void:
 
 func clear() -> void:
 	list.clear()
+	shots.clear()
 
 ## Crea i dati di un colpo con gli effetti delle carte del tiratore.
 func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
@@ -31,7 +34,22 @@ func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 		"well": S.well > 0.0, "knock": S.knock, "crit": false, "shard": false, "hits": {}, "portal_cd": 0.0,
 		"pierce": cb.has("poltergeist"), "flipper": cb.has("flipper"), "storm": cb.has("tempesta"), "w": 6.0,
 		"speed": vel.length(), "wbase": pos, "in_water": false, "returning": false, "gas": S.gas, "fire": S.fire,
-		"head": S.head, "grow": S.grow, "nails": S.nails, "r0": S.br, "dmg0": dmg, "gen": 0}
+		"head": S.head, "grow": S.grow, "nails": S.nails, "r0": S.br, "dmg0": dmg, "gen": 0,
+		# --- carte della versione 7
+		"fired": false, "shot": -1, "boom2": int(S.boom2), "bdist": 0.0, "bdir": vel.normalized(),
+		"twin": int(S.twin), "twinned": false, "amb": int(S.ambush), "amb_d": 0.0, "amb_t": 0.0, "amb_v": 0.0,
+		"mine": int(S.minefield), "comet": int(S.comet), "comet_d": 0.0, "wrap": int(S.wrap),
+		"trail_n": clampi(int(round(TRAIL_N * clampf(S.bullet_v / 850.0, 0.7, 2.4))), 4, 15)}
+	# più danno = proiettile più grosso (regola 5)
+	var dk := clampf(pow(dmg / 55.0, 0.35), 0.75, 2.2)
+	b.r = S.br * dk
+	b.r0 = b.r
+	if b.boom2 > 0:
+		b.pierce = true
+		b.life = maxf(b.life, 6.0)
+		b.grav = 0.0
+	if b.amb > 0:
+		b.life += 0.4 * b.amb
 	if b.accel:
 		b.vel = vel * 0.4
 	if b.boomer > 0 or b.wave:
@@ -39,6 +57,16 @@ func make(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 	return b
 
 func push(b: Dictionary) -> void:
+	# al massimo 60 proiettili in volo per giocatore: si spegne il più vecchio
+	var mine_n := 0
+	var oldest := -1
+	for k in list.size():
+		if list[k].owner == b.owner and list[k].life > 0.0:
+			mine_n += 1
+			if oldest < 0:
+				oldest = k
+	if mine_n >= 60 and oldest >= 0:
+		list[oldest].life = 0.0
 	# troppi colpi: si spegne il più vecchio al passo dopo. Toglierlo subito spostava gli indici mentre
 	# lo specchio aggiungeva copie durante il passo, e veniva cancellato il colpo sbagliato
 	if list.size() >= MAX:
@@ -50,8 +78,58 @@ func push(b: Dictionary) -> void:
 			return
 	list.append(b)
 
-func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
+# ------------------------------------------------------------------ spari (per Filotto, Boomerang, Manolesta)
+# Uno sparo può avere più proiettili: «colpo a segno» conta una volta per sparo; se nessuno colpisce, è un errore.
+var shots := {}
+var shot_seq := 0
+
+func new_shot(owner_: Node) -> int:
+	shot_seq += 1
+	shots[shot_seq] = {"owner": owner_, "left": 0, "hit": false}
+	return shot_seq
+
+func shot_add(id: int) -> void:
+	if shots.has(id):
+		shots[id].left += 1
+
+## Un proiettile dello sparo è finito.
+func shot_end(id: int) -> void:
+	if not shots.has(id):
+		return
+	var sh: Dictionary = shots[id]
+	sh.left -= 1
+	if sh.left <= 0:
+		shots.erase(id)
+		if not sh.hit and is_instance_valid(sh.owner) and sh.owner.has_method("on_shot_miss"):
+			sh.owner.on_shot_miss()
+
+## Lo sparo ha colpito: true la prima volta.
+func shot_hit(id: int) -> bool:
+	if not shots.has(id) or shots[id].hit:
+		return false
+	shots[id].hit = true
+	return true
+
+## Il proiettile cambia padrone (parata, Ammutinamento): per chi l'aveva sparato è uno sparo finito,
+## per il nuovo padrone è un suo sparo.
+func reassign(b: Dictionary, p: Node) -> void:
+	shot_end(int(b.get("shot", -1)))
+	b.owner = p
+	b.col = p.col
+	b.fired = true
+	b.shot = new_shot(p)
+	shot_add(b.shot)
+
+func _gone(b: Dictionary) -> void:
+	if not b.get("ended", false):
+		b.ended = true
+		shot_end(int(b.get("shot", -1)))
+
+func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float, shot := -1, fired := false) -> Dictionary:
 	var b := make(owner_, pos, vel, dmg)
+	b.fired = fired
+	b.shot = shot
+	shot_add(shot)
 	# l'arma può sporgere dentro (o oltre) un muro: si controlla il tratto dal centro del personaggio
 	# alla bocca dell'arma, così attaccati a un muro il colpo lo prende invece di passarci attraverso
 	if owner_.has_method("center") and not b.ghost and (owner_.center() as Vector2).distance_to(pos) < 70.0:
@@ -66,6 +144,7 @@ func fire(owner_: Node, pos: Vector2, vel: Vector2, dmg: float) -> Dictionary:
 				b.prev = b.pos; b.wbase = b.pos; b.trail = [b.pos]
 			else:
 				impact_wall(b, hit.position, n, hit.collider)
+				_gone(b)
 				return b
 	push(b)
 	return b
@@ -121,18 +200,36 @@ func shard(src: Dictionary, pos: Vector2, vel: Vector2, dmg: float) -> void:
 	b.speed = vel.length(); b.wbase = pos; b.returning = false; b.ghost = false
 	push(b)
 
-func step(dt: float) -> void:
-	var space := G.space
+func step(dt0: float) -> void:
 	var W: Node = main.world
 	var i := list.size() - 1
 	while i >= 0:
 		var b: Dictionary = list[i]
+		var o: Node = b.owner
+		# Fermi Tutti!: i proiettili di chi è al rallentatore vanno al 30%
+		var dt := dt0
+		if is_instance_valid(o) and o.get("slowed_t") != null and o.slowed_t > 0.0:
+			dt *= 0.3
 		b.prev = b.pos
 		b.age += dt
 		b.rev_age += dt
 		b.life -= dt
 		b.portal_cd -= dt
-		var o: Node = b.owner
+		# Agguato: fermo a mezz'aria, poi riparte verso il nemico più vicino a velocità +50%
+		if b.amb_t > 0.0:
+			b.amb_t -= dt
+			b.trail = [b.pos]
+			if b.amb_t <= 0.0:
+				var tg: Vector2 = main.nearest_enemy_pos(o, b.pos)
+				var dd: Vector2 = (tg - b.pos).normalized() if tg != Vector2.INF else (b.bdir as Vector2)
+				b.vel = dd * b.amb_v * 1.5
+				b.grav = 0.0
+				b.amb -= 1
+				b.amb_d = 0.0
+				Sfx.play("shot", -14.0, 1.8)
+			else:
+				i -= 1
+				continue
 		# Pasta Lievitata: parte piccolo (70%) e cresce fino a +90% per carta in 0,8 s
 		if b.get("grow", 0.0) > 0.0 and not b.shard:
 			var gk: float = 0.7 + minf(b.age / 0.8, 1.0) * (0.3 + 0.6 * b.grow)
@@ -149,17 +246,35 @@ func step(dt: float) -> void:
 				var diff := wrapf(want - cur, -PI, PI)
 				var turn: float = clampf(diff, -b.homing * dt, b.homing * dt)
 				b.vel = b.vel.rotated(turn)
-		if b.boomer > 0 and b.rev_age > 0.42 and is_instance_valid(o) and o.alive:
-			b.vel = (o.center() - b.pos).normalized() * maxf(b.vel.length(), 900.0)
-			b.rev_age = -0.2 if b.boomer > 1 else -999.0
-			b.boomer -= 1
-			b.hits = {}
-			b.returning = true
-			b.life = maxf(b.life, 1.2)
-		if b.returning and b.boomer == 0 and is_instance_valid(o) and (b.pos as Vector2).distance_to(o.center()) < 40.0:
-			list.remove_at(i)
-			i -= 1
-			continue
+		# Calamita: dopo un colpo a segno i tuoi proiettili curvano verso quel nemico (200° al secondo)
+		if b.fired and not b.returning and is_instance_valid(o) and o.get("magnet_t") != null and o.magnet_t > 0.0 \
+				and is_instance_valid(o.magnet_tgt) and o.magnet_tgt.alive:
+			var want2: float = ((o.magnet_tgt.center() as Vector2) - b.pos).angle()
+			var diff2 := wrapf(want2 - (b.vel as Vector2).angle(), -PI, PI)
+			var mx := deg_to_rad(200.0) * dt
+			b.vel = (b.vel as Vector2).rotated(clampf(diff2, -mx, mx))
+		# Boomerang: dopo 11 personaggi (o al primo muro) torna indietro passando i muri
+		if b.boom2 > 0:
+			if b.returning:
+				if not is_instance_valid(o) or not o.alive:
+					_gone(b); list.remove_at(i); i -= 1
+					continue
+				var to_o: Vector2 = o.center() - b.pos
+				b.vel = to_o.normalized() * maxf((b.vel as Vector2).length(), 700.0)
+				if to_o.length() < 30.0:
+					if b.boom2 > 1:
+						# un giro in più: riparte dove miri
+						b.boom2 -= 1
+						b.returning = false
+						b.ghost = false
+						b.bdist = 0.0
+						b.hits = {}
+						b.vel = (o.aim as Vector2) * (b.vel as Vector2).length()
+					else:
+						_gone(b); list.remove_at(i); i -= 1
+						continue
+			elif b.bdist >= 11.0 * Cards.CH:
+				_boom_back(b)
 		b.vel.y += b.grav * W.bullet_grav(b.pos) * dt
 		b.vel += W.bullet_force(b.pos) * dt
 		# acqua: i colpi rallentano
@@ -170,13 +285,6 @@ func step(dt: float) -> void:
 		if wet:
 			b.vel *= 1.0 - 1.2 * dt
 		b.in_water = wet
-		# repulsore dei nemici
-		for p in main.players:
-			if p != o and p.alive and p.S.repel > 0.0:
-				var d: Vector2 = (b.pos as Vector2) - p.center()
-				var l := d.length()
-				if l < 150.0 and l > 1.0:
-					b.vel += d / l * 4200.0 * (1.0 - l / 150.0) * dt
 		var from: Vector2 = b.pos
 		var to: Vector2
 		if b.wave:
@@ -185,6 +293,29 @@ func step(dt: float) -> void:
 			to = b.wbase + perp * sin(b.age * 16.0) * b.wave_a
 		else:
 			to = from + b.vel * dt
+		var step_len := from.distance_to(to)
+		b.bdist += step_len
+		# Agguato: dopo 6 personaggi si ferma per 0,4 s
+		if b.amb > 0 and not b.reflected:
+			b.amb_d += step_len
+			if b.amb_d >= 6.0 * Cards.CH:
+				b.amb_t = 0.4
+				b.amb_v = (b.vel as Vector2).length()
+				b.vel = Vector2.ZERO
+		# Cometa: scia di fuoco (un punto ogni 22 unità)
+		if b.comet > 0 and not b.get("simple", false):
+			b.comet_d += step_len
+			if b.comet_d >= 22.0:
+				b.comet_d = 0.0
+				main.gadgets.add_comet(o, to, 1.5 + float(b.comet - 1), b.dmg * 0.3)
+		# Giro del Mondo: esce da un lato e rientra dall'altro (destra e sinistra)
+		if b.wrap > 0 and (to.x < 0.0 or to.x > Maps.SIZE.x):
+			var dx: float = Maps.SIZE.x if to.x < 0.0 else -Maps.SIZE.x
+			to.x += dx
+			from = to - b.vel * dt
+			b.wrap -= 1
+			b.trail = [to]
+			b.wbase += Vector2(dx, 0)
 		var dead: bool = b.life <= 0.0
 		# fuori dall'arena (i bordi sono aperti): il colpo si perde
 		if not Rect2(Vector2(-500, -700), W.SIZE + Vector2(1000, 1200)).has_point(to):
@@ -197,19 +328,12 @@ func step(dt: float) -> void:
 				if p.dash_t > 0.0 and p.S.dash_ghost > 0.0:
 					continue
 				var c: Vector2 = p.center()
-				if p.parry_t > 0.0 and _seg_dist(from, to, c) < p.S.shield_r + b.r:
+				if p.parry_t > 0.0 and _seg_dist(from, to, c) < p.S.shield_r * p.sz + b.r:
 					if p.try_parry(b):
 						fate["parati"] = fate.get("parati", 0) + 1
 						to = b.pos
 						if b.life <= 0.0:
-							dead = true     # parata normale: il colpo si spegne subito
-						if p.S.mirror > 0.0:
-							for k in [-0.28, 0.28]:
-								var cp: Dictionary = b.duplicate()
-								cp.vel = (b.vel as Vector2).rotated(k)
-								cp.trail = [b.pos]
-								cp.hits = {}
-								push(cp)
+							dead = true
 						break
 				if p.body_dist(from, to) < p.BODY_R + b.r:
 					if b.hits.has(p.idx):
@@ -228,6 +352,7 @@ func step(dt: float) -> void:
 					continue
 				if _seg_dist(from, to, t.pos) < t.r + b.r:
 					main.hit_target(t, b)
+					shot_hit(int(b.get("shot", -1)))
 					_effects(b, to, -(b.vel as Vector2).normalized(), null)
 					dead = true
 					break
@@ -247,7 +372,13 @@ func step(dt: float) -> void:
 			var hit := sweep(from, to, b.r)
 			if not hit.is_empty():
 				var n: Vector2 = hit.normal
-				if b.bounces > 0:
+				if b.boom2 > 0 and not b.returning:
+					# Boomerang: al primo muro torna indietro
+					to = hit.position + n * 2.0
+					_boom_back(b)
+					G.fx_add.spark(to, n, 5, b.col, 400.0, 0.7)
+					Sfx.play("bounce", -9.0, 1.2)
+				elif b.bounces > 0:
 					b.bounces -= 1
 					b.vel = (b.vel as Vector2).bounce(n)
 					to = hit.position + n * 2.0
@@ -261,8 +392,23 @@ func step(dt: float) -> void:
 					G.fx_add.spark(to, n, 5, b.col, 400.0, 0.7)
 					Sfx.play("bounce", -9.0, 1.0 + (3 - mini(3, b.bounces)) * 0.08)
 					_block_hit(hit.collider, b.dmg * 0.5, to, (b.vel as Vector2).normalized())
-					# ogni rimbalzo attiva gli effetti d'impatto: esplosioni, fulmini, frammenti
 					_effects(b, to, n, null, true)
+					# Gemelli: al primo rimbalzo il proiettile si sdoppia (3 con due copie), una volta sola
+					if b.twin > 0 and not b.twinned:
+						b.twinned = true
+						var v0: Vector2 = b.vel
+						var tot: int = b.twin + 1
+						for k in tot:
+							var ang := deg_to_rad(10.0) * (k - (tot - 1) * 0.5)
+							if k == 0:
+								b.vel = v0.rotated(ang)
+								continue
+							var cp: Dictionary = b.duplicate()
+							cp.vel = v0.rotated(ang)
+							cp.pos = to; cp.prev = to; cp.trail = [to]; cp.hits = {}
+							cp.ended = false
+							shot_add(int(cp.get("shot", -1)))
+							push(cp)
 				else:
 					dead = true
 					to = hit.position
@@ -281,11 +427,19 @@ func step(dt: float) -> void:
 		b.pos = to
 		var tr: Array = b.trail
 		tr.append(to)
-		if tr.size() > (8 if b.wave else TRAIL_N):
+		if tr.size() > (8 if b.wave else int(b.get("trail_n", TRAIL_N))):
 			tr.pop_front()
 		if dead or not Rect2(-200, -300, 2000, 1400).has_point(to):
+			_gone(b)
 			list.remove_at(i)
 		i -= 1
+
+## Boomerang: comincia il ritorno (passa i muri, colpisce di nuovo).
+func _boom_back(b: Dictionary) -> void:
+	b.returning = true
+	b.ghost = true
+	b.hits = {}
+	b.bounces = 0
 
 ## Punti della scia (uno per fotogramma): ~5 fotogrammi di volo, una cometa corta e sottile.
 const TRAIL_N := 6
@@ -345,6 +499,9 @@ func impact_wall(b: Dictionary, pos: Vector2, n: Vector2, col_obj: Object) -> vo
 	_block_hit(col_obj, b.dmg, pos, (b.vel as Vector2).normalized())
 	if b.get("simple", false):
 		return
+	# Campo Minato: il proiettile resta piantato nel muro
+	if int(b.get("mine", 0)) > 0 and is_instance_valid(b.owner):
+		main.gadgets.add_stuck(b.owner, pos + n * 3.0, n, b.dmg, int(b.mine))
 	if b.get("nails", 0.0) > 0.0 and not b.shard and is_instance_valid(b.owner):
 		main.gadgets.add_nail(b.owner, pos + n * 2.0, n, 22.0 + 8.0 * b.nails)
 	_effects(b, pos + n * 4.0, n, null)
@@ -385,6 +542,12 @@ func impact_player(b: Dictionary, p: Node, pos: Vector2, dir: Vector2) -> void:
 		p.freeze_cd = 3.0
 		Sfx.play("freeze", -2.0)
 	main.on_hit(o, p)
+	# Colpo a segno / Colpo subito: solo con i proiettili sparati
+	if b.get("fired", false) and is_instance_valid(o) and o != p and o.has_method("on_shot_hit"):
+		var first := shot_hit(int(b.get("shot", -1)))
+		o.on_shot_hit(p, pos, first)
+		if p.alive:
+			p.on_shot_taken(o)
 	if b.get("simple", false):
 		return
 	_effects(b, pos, -dir, p)
@@ -477,9 +640,12 @@ func _draw() -> void:
 		elif b.slow > 0.0: tc = Color(0.6, 0.9, 1.0)
 		elif b.explode > 0.0: tc = Color(1.0, 0.55, 0.15)
 		elif b.homing > 0.0: tc = c.lerp(Color(0.8, 0.4, 1.0), 0.5)
+		elif b.get("comet", 0) > 0: tc = Color(1.0, 0.55, 0.15)
 		# scia a cometa nel colore del giocatore (o dell'effetto): sottile, affusolata, sfuma in coda
 		_ribbon(tr, pos, maxf(2.2, R * 0.8) * big, tc.lightened(0.15), 0.85 * ghost_a, (b.vel as Vector2).normalized())
-		if b.boomer > 0 or b.returning:
+		if b.get("amb_t", 0.0) > 0.0:
+			draw_arc(pos, R * 2.2 + sin(b.age * 40.0) * 2.0, 0, TAU, 20, Color(1, 1, 1, 0.8), 2.0, true)
+		if b.boomer > 0 or b.get("boom2", 0) > 0:
 			var a: float = b.age * 25.0
 			for k in 2:
 				var d := Vector2.from_angle(a + k * PI / 2) * R * 1.6

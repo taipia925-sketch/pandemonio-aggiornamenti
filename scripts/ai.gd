@@ -97,6 +97,7 @@ func think(p: Node, dt: float) -> Dictionary:
 	if p.S.pellets > 2: want_dist = 260.0
 	if p.S.dmg > 90.0 and p.S.mag <= 2: want_dist = 650.0
 	if p.S.dash_blade > 0.0 and p.dash_cd <= 0.0: want_dist = 150.0
+	if (p.S.hot > 0.0 or p.S.ram > 0.0 or p.S.stomp2 > 0.0 or p.S.orbit2 > 0.0) and p.parry_cd <= 0.0: want_dist = 170.0
 	strafe_t -= dt
 	var strafe_new := false
 	if strafe_t <= 0.0:
@@ -341,7 +342,7 @@ func think(p: Node, dt: float) -> Dictionary:
 		if parry_at < 0.0 or when < parry_at:
 			parry_at = maxf(t + L.react * 0.4, when) if level < 2 else when
 	# carte "Quando pari": la CPU para anche per attaccare quando il nemico è vicino
-	var parry_fx: float = p.S.nova + p.S.corona + p.S.turret + p.S.counter
+	var parry_fx: float = p.S.faro + p.S.ram + p.S.hot + p.S.guard + p.S.swap + p.S.freeze_all + p.S.tag
 	if parry_fx > 0.0 and tgt != null and dist < 300.0 and p.parry_cd <= 0.0 and parry_at < 0.0 and randf() < 0.04:
 		btn.parry = true
 	var reload_fx: float = p.S.mines + p.S.grenade + p.S.heal_reload
