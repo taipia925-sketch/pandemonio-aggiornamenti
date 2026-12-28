@@ -1288,17 +1288,32 @@ func _check_lost() -> void:
 
 # =================================================================== configurazione comandi
 
+## La configurazione non chiede "cosa vuoi fare con questo tasto": le azioni sono fisse.
+## Chiede solo di premere un tasto alla volta per capire quale tasto fisico è quale.
+## [tipo, chiave, testo, nome del tasto]
 const WIZ_STEPS := [
-	["stick", "move_x", "Muovi la LEVETTA SINISTRA verso DESTRA"],
-	["stick", "move_y", "Muovi la LEVETTA SINISTRA verso il BASSO"],
-	["stick", "aim_x", "Muovi la LEVETTA DESTRA verso DESTRA"],
-	["stick", "aim_y", "Muovi la LEVETTA DESTRA verso il BASSO"],
-	["btn", "jump", "Premi i tasti per SALTARE (es. Croce/A e L1)"],
-	["btn", "shoot", "Premi i tasti per SPARARE (es. R2, R1 e Quadrato)"],
-	["btn", "parry", "Premi i tasti per PARARE (es. L2)"],
-	["btn", "dash", "Premi il tasto dello SCATTO (es. Cerchio/B: senza la carta para)"],
-	["btn", "start", "Premi il tasto di PAUSA (Start)"],
+	["stick", "move_x", "Muovi la LEVETTA SINISTRA verso DESTRA", "Levetta sinistra"],
+	["stick", "move_y", "Muovi la LEVETTA SINISTRA verso il BASSO", "Levetta sinistra"],
+	["stick", "aim_x", "Muovi la LEVETTA DESTRA verso DESTRA", "Levetta destra"],
+	["stick", "aim_y", "Muovi la LEVETTA DESTRA verso il BASSO", "Levetta destra"],
+	["btn", "d_left", "Premi la FRECCIA SINISTRA", "Freccia sinistra"],
+	["btn", "d_right", "Premi la FRECCIA DESTRA", "Freccia destra"],
+	["btn", "d_up", "Premi la FRECCIA SU", "Freccia su"],
+	["btn", "d_down", "Premi la FRECCIA GIÙ", "Freccia giù"],
+	["btn", "cross", "Premi CROCE  (salto)", "Croce"],
+	["btn", "square", "Premi QUADRATO  (sparo)", "Quadrato"],
+	["btn", "r2", "Premi R2  (sparo)", "R2"],
+	["btn", "circle", "Premi CERCHIO  (parata)", "Cerchio"],
+	["btn", "l2", "Premi L2  (parata)", "L2"],
+	["btn", "r1", "Premi R1  (salto)", "R1"],
+	["btn", "l1", "Premi L1  (salto)", "L1"],
+	["btn", "triangle", "Premi TRIANGOLO  (colore, nei menu)", "Triangolo"],
+	["btn", "l3", "PREMI la LEVETTA SINISTRA  (scatto, solo con le sue carte)", "L3"],
+	["btn", "start", "Premi START  (pausa)", "Start"],
 ]
+## Che cosa fa ogni tasto riconosciuto (sempre gli stessi, per tutti i joystick)
+const WIZ_ACTS := {"jump": ["cross", "r1", "l1"], "shoot": ["square", "r2"], "parry": ["circle", "l2"], "dash": ["l3"],
+	"start": ["start"], "ok": ["cross"], "back": ["circle"], "alt": ["triangle"], "chr": ["square"]}
 const WIZ_MORE_MS := 2500     # dopo un tasto: tempo per aggiungerne un altro alla stessa azione
 const WIZ_MAX := 4            # tasti al massimo per azione
 
@@ -1380,13 +1395,13 @@ func _wizard() -> void:
 			if not (wiz.cur_binds as Array).is_empty():
 				wiz.more_until = now + WIZ_MORE_MS
 		return
-	# riepilogo finale: il tasto del salto salva, quello dello scatto (o della parata) ricomincia
+	# riepilogo finale: Croce salva, Cerchio ricomincia
 	if wiz.summary:
 		var save := Input.is_physical_key_pressed(KEY_ENTER)
 		var redo := false
-		for b in wiz.map.get("jump", []):
+		for b in wiz.map.get("cross", []):
 			if _wiz_on(b): save = true
-		for b in (wiz.map.get("dash", []) as Array) + (wiz.map.get("parry", []) as Array):
+		for b in wiz.map.get("circle", []):
 			if _wiz_on(b): redo = true
 		if save:
 			_wizard_end(true)
@@ -1438,36 +1453,24 @@ func _wizard() -> void:
 					cand = ["a", ax[0], ax[1], wiz.rest[ax[0]]]
 					break
 		if skip_ax:
-			done = true
+			done = true                     # tasto che manca: si salta
 		elif not cand.is_empty():
 			var key := _bkey(cand)
-			var mine := false
-			for b in cb:
-				if _bkey(b) == key: mine = true
-			if mine:
-				done = true                 # ripremuto un tasto già scelto: azione finita
-			elif wiz.used.has(key):
-				wiz.warn = "Questo tasto è già usato per: %s" % str(G.hud.LABELS.get(wiz.used[key], wiz.used[key]))
+			if wiz.used.has(key):
+				wiz.warn = "Questo tasto l'hai già indicato come: %s" % str(wiz.used[key])
 				wiz.warn_until = now + 1800
 				wiz.need_release = true
 				Sfx.play("ui_back", -6.0)
 			else:
-				cb.append(cand)
+				cb.append(cand)             # un tasto per passo: riconosciuto, si va avanti
 				wiz.warn = ""
-				Sfx.play("ui_move", -2.0)
-				Pads.rumble(dev, 0.3, 0.0, 0.06)
-				wiz.need_release = true
-				wiz.still_since = wiz_ms
-				if cb.size() >= WIZ_MAX:
-					done = true
-		elif not cb.is_empty() and int(wiz.more_until) > 0 and now > int(wiz.more_until):
-			done = true                     # nessun altro tasto: si passa alla prossima azione
+				done = true
 		if skip:
 			done = true
 		if done:
 			wiz.map[stp[1]] = cb.duplicate()
 			for b in cb:
-				wiz.used[_bkey(b)] = stp[1]
+				wiz.used[_bkey(b)] = stp[3]
 			wiz.cur_binds = []
 			wiz.more_until = -1
 	if done:
@@ -1491,22 +1494,27 @@ func _wizard_end(ok: bool) -> void:
 			out.aim = [m.aim_x[0], m.aim_x[1], m.aim_y[0], m.aim_y[1]]
 		else:
 			out.aim = [JOY_AXIS_MAX - 1, 0, JOY_AXIS_MAX - 1, 0]
-		for a in ["jump", "shoot", "parry", "dash", "start"]:
-			out[a] = m.get(a, [])
+		for a in WIZ_ACTS:
+			out[a] = []
+			for k2 in WIZ_ACTS[a]:
+				out[a] += (m.get(k2, []) as Array).duplicate()
 		out.reload = []
-		out.ok = out.jump.duplicate()
-		out.back = out.dash.duplicate()
-		out.alt = []
-		# croce: le frecce del joystick grezzo arrivano come 11-14; se uno di quei numeri è un tasto vero già usato, niente croce
-		var used_b := []
-		for a in ["jump", "shoot", "parry", "dash", "start"]:
-			for bd in out[a]:
-				if bd[0] == "b": used_b.append(bd[1])
-		out.dpad = [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]
-		for b2 in out.dpad:
-			if used_b.has(b2):
-				out.dpad = []
-				break
+		if (out.ok as Array).is_empty():
+			out.ok = out.jump.duplicate()
+		# frecce: quelle indicate; se mancano, i numeri soliti delle frecce (11-14) se nessun tasto vero li usa
+		if m.has("d_left") and m.has("d_right") and m.has("d_up") and m.has("d_down") and not (m.d_left as Array).is_empty() \
+				and not (m.d_right as Array).is_empty() and not (m.d_up as Array).is_empty() and not (m.d_down as Array).is_empty():
+			out.dpad = [m.d_left[0], m.d_right[0], m.d_up[0], m.d_down[0]]
+		else:
+			var used_b := []
+			for a in WIZ_ACTS:
+				for bd in out[a]:
+					if bd[0] == "b": used_b.append(bd[1])
+			out.dpad = [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]
+			for b2 in out.dpad:
+				if used_b.has(b2):
+					out.dpad = []
+					break
 		out.raw = true
 		Pads.set_custom(dev, out)
 		toast("Comandi salvati per " + Pads.dev_name(dev))

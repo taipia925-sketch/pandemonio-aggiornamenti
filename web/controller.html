@@ -194,7 +194,7 @@ const canVibrate = typeof navigator.vibrate === "function";
 
 /* ------------------------------------------------------------------ stato */
 // Numeri di tasti e assi identici ai joystick standard del gioco (Godot JoyButton / JoyAxis)
-const BTN = {A: 0, B: 1, X: 2, Y: 3, SELECT: 4, START: 6, UP: 11, DOWN: 12, LEFT: 13, RIGHT: 14};
+const BTN = {A: 0, B: 1, X: 2, Y: 3, SELECT: 4, START: 6, L3: 7, UP: 11, DOWN: 12, LEFT: 13, RIGHT: 14};
 let buttons = 0;                      // maschera dei tasti premuti
 const axes = [0, 0, 0, 0, 0, 0];      // LX LY RX RY  L2(parata) R2(sparo)
 let seq = 0, dirty = false, lastSend = 0;
@@ -348,7 +348,7 @@ const LAYOUTS = {
     {id: "L", k: "trig", x: .10, y: .23, s: .16, w: 2.0, t: "L", sub: "PARA", ax: 4, col: "#b98cff"},
     {id: "R", k: "trig", x: .90, y: .23, s: .16, w: 2.0, t: "R", sub: "SPARA", ax: 5, col: "#ff8a3d"},
     {id: "A", k: "btn", x: .855, y: .83, s: .20, t: "A", sub: "SALTA", b: BTN.A, col: "var(--a)"},
-    {id: "B", k: "btn", x: .945, y: .645, s: .17, t: "B", sub: "SCATTO", b: BTN.B, col: "var(--b)"},
+    {id: "B", k: "btn", x: .945, y: .645, s: .17, t: "B", sub: "PARA", b: BTN.B, col: "var(--b)"},
     {id: "X", k: "btn", x: .765, y: .645, s: .17, t: "X", sub: "SPARA", b: BTN.X, col: "var(--x)"},
     {id: "Y", k: "btn", x: .855, y: .47, s: .15, t: "Y", sub: "COLORE", b: BTN.Y, col: "var(--y)"},
     {id: "ready", k: "ready", x: .5, y: .25},
@@ -357,7 +357,7 @@ const LAYOUTS = {
     {id: "move", k: "stick", x: .20, y: .62, s: .58, lbl: "MUOVI E MIRA"},
     {id: "R", k: "trig", x: .66, y: .70, s: .27, w: 1, t: "R", sub: "SPARA", ax: 5, col: "#ff8a3d"},
     {id: "A", k: "btn", x: .86, y: .76, s: .27, t: "A", sub: "SALTA", b: BTN.A, col: "var(--a)"},
-    {id: "B", k: "btn", x: .90, y: .44, s: .21, t: "B", sub: "SCATTO", b: BTN.B, col: "var(--b)"},
+    {id: "B", k: "btn", x: .90, y: .44, s: .21, t: "B", sub: "PARA", b: BTN.B, col: "var(--b)"},
     {id: "L", k: "trig", x: .70, y: .38, s: .21, w: 1, t: "L", sub: "PARA", ax: 4, col: "#b98cff"},
     {id: "X", k: "btn", x: .52, y: .86, s: .15, t: "X", sub: "SPARA", b: BTN.X, col: "var(--x)"},
     {id: "Y", k: "btn", x: .52, y: .58, s: .13, t: "Y", sub: "COLORE", b: BTN.Y, col: "var(--y)"},
@@ -538,7 +538,7 @@ function zoneMove(e, p) {
   if (p.kind === "zstick") return zStickMove(p, e.clientX, e.clientY);
   if (p.kind === "zone" && p.act === "parry" && !p.swiped && performance.now() - p.t0 < 300 &&
       Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > innerHeight * 0.09) {
-    // colpo di dito veloce nella zona PARATA = scatto (serve solo con la carta dello scatto)
+    // colpo di dito veloce nella zona PARATA = scatto (L3: serve solo con le carte dello scatto)
     p.swiped = true; zone.dashUntil = performance.now() + 140; recompute(); setTimeout(recompute, 160);
   }
 }
@@ -637,7 +637,7 @@ function recompute() {
     if (zj) b |= 1 << BTN.A;
     // nei menu la zona PARATA fa da "indietro" (B); in lobby e in partita para (L2)
     if (zp) { if (MENU_STATES.includes(me.g)) b |= 1 << BTN.B; else axes[4] = 1; }
-    if (performance.now() < zone.dashUntil && !MENU_STATES.includes(me.g)) b |= 1 << BTN.B;
+    if (performance.now() < zone.dashUntil && !MENU_STATES.includes(me.g)) b |= 1 << BTN.L3;
     if (Math.hypot(axes[2], axes[3]) > SHOOT_R) axes[5] = 1;
     if (zone.fxP) { zone.fxP.classList.toggle("on", zp); zone.fxJ.classList.toggle("on", zj); }
     if (zone.shield) { zone.shield.style.filter = zp ? "brightness(1.6)" : ""; zone.chev.style.filter = zj ? "brightness(1.6)" : ""; }

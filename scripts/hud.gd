@@ -58,22 +58,22 @@ func panel(r: Rect2, c := Color(0.2, 0.1, 0.07, 0.88), border := Color(1, 1, 1, 
 ## Disegna l'icona del tasto per l'azione nello stile del dispositivo; restituisce la larghezza.
 func glyph(p: Vector2, act: String, st: String, sz := 30.0) -> float:
 	var face := {
-		"xbox": {"jump": ["A", Color(0.36, 0.78, 0.3)], "dash": ["B", Color(0.9, 0.25, 0.25)], "reload": ["Y", Color(0.95, 0.8, 0.2)], "chr": ["X", Color(0.25, 0.5, 0.95)], "alt": ["Y", Color(0.95, 0.8, 0.2)], "ok": ["A", Color(0.36, 0.78, 0.3)], "back": ["B", Color(0.9, 0.25, 0.25)]},
-		"nin": {"jump": ["B", Color(0.85, 0.85, 0.85)], "dash": ["A", Color(0.85, 0.85, 0.85)], "reload": ["X", Color(0.85, 0.85, 0.85)], "chr": ["Y", Color(0.85, 0.85, 0.85)], "alt": ["X", Color(0.85, 0.85, 0.85)], "ok": ["B", Color(0.85, 0.85, 0.85)], "back": ["A", Color(0.85, 0.85, 0.85)]},
+		"xbox": {"jump": ["A", Color(0.36, 0.78, 0.3)], "reload": ["Y", Color(0.95, 0.8, 0.2)], "chr": ["X", Color(0.25, 0.5, 0.95)], "alt": ["Y", Color(0.95, 0.8, 0.2)], "ok": ["A", Color(0.36, 0.78, 0.3)], "back": ["B", Color(0.9, 0.25, 0.25)]},
+		"nin": {"jump": ["B", Color(0.85, 0.85, 0.85)], "reload": ["X", Color(0.85, 0.85, 0.85)], "chr": ["Y", Color(0.85, 0.85, 0.85)], "alt": ["X", Color(0.85, 0.85, 0.85)], "ok": ["B", Color(0.85, 0.85, 0.85)], "back": ["A", Color(0.85, 0.85, 0.85)]},
 	}
 	var shoulder := {
-		"xbox": {"shoot": "RT", "parry": "LT", "start": "MENU"},
-		"ps": {"shoot": "R2", "parry": "L2", "start": "OPTIONS"},
-		"nin": {"shoot": "ZR", "parry": "ZL", "start": "+"},
+		"xbox": {"shoot": "RT", "parry": "LT", "start": "MENU", "dash": "L3"},
+		"ps": {"shoot": "R2", "parry": "L2", "start": "OPTIONS", "dash": "L3"},
+		"nin": {"shoot": "ZR", "parry": "ZL", "start": "+", "dash": "L3"},
 	}
 	var kb := {"jump": "Spazio", "shoot": "Clic sx", "parry": "Clic dx", "dash": "Shift", "reload": "R", "chr": "R", "start": "Esc", "ok": "Invio", "back": "Esc", "alt": "Tab", "enter": "Invio"}
 	if st == "phone":
-		shoulder["phone"] = {"shoot": "R", "parry": "L", "start": "START"}
+		shoulder["phone"] = {"shoot": "R", "parry": "L", "start": "START", "dash": "L3"}
 		if act in ["jump", "dash", "reload", "alt", "ok", "back", "chr"]:
 			st = "xbox"
 	var r := sz * 0.5
 	var c := p + Vector2(r, -r * 0.65)
-	if st == "ps" and act in ["jump", "dash", "reload", "alt", "ok", "back", "chr"]:
+	if st == "ps" and act in ["jump", "reload", "alt", "ok", "back", "chr"]:
 		draw_circle(c, r, Color(0.1, 0.1, 0.13))
 		draw_arc(c, r, 0, TAU, 24, Color(1, 1, 1, 0.25), 1.5, true)
 		var k := r * 0.42
@@ -156,18 +156,8 @@ func _wizard(S: Vector2) -> void:
 	txt("%d / %d" % [k + 1, steps.size()], Vector2(S.x / 2, r.position.y + 60), 30, Color(1, 0.27, 0.66), HORIZONTAL_ALIGNMENT_CENTER, true)
 	var a := 0.8 + 0.2 * sin(t * 6.0)
 	txt(steps[k][2], Vector2(S.x / 2, r.position.y + 140), 40, Color(1, 1, 1, a))
-	var cb: Array = w.get("cur_binds", [])
-	if steps[k][0] == "btn" and not cb.is_empty():
-		# tasti già scelti per questa azione, e il tempo per aggiungerne un altro
-		var names := cb.map(func(b): return bind_name(b))
-		txt("Scelti: " + "  +  ".join(names), Vector2(S.x / 2, r.position.y + 192), 30, Color(0.5, 1.0, 0.6), HORIZONTAL_ALIGNMENT_CENTER, true, 4)
-		var left: float = (int(w.more_until) - int(main.wiz_ms)) / 1000.0
-		var msg := "Un ALTRO tasto lo aggiunge · ripremine uno scelto per andare avanti"
-		if int(w.more_until) > 0 and not w.need_release:
-			msg += "  (da solo fra %.1f s)" % maxf(0.0, left)
-			var kk := clampf(left * 1000.0 / float(main.WIZ_MORE_MS), 0.0, 1.0)
-			draw_rect(Rect2(Vector2(r.position.x + 120, r.end.y - 22), Vector2((r.size.x - 240) * kk, 6)), Color(0.5, 1.0, 0.6, 0.8))
-		txt(msg, Vector2(S.x / 2, r.position.y + 232), 21, Color(1, 1, 1, 0.6))
+	if false:
+		pass
 	elif w.need_release:
 		txt("rilascia tutto…", Vector2(S.x / 2, r.position.y + 200), 24, Color(1, 1, 1, 0.5))
 	elif steps[k][0] == "stick":
@@ -198,17 +188,29 @@ func bind_name(b: Array) -> String:
 	return "asse %d%s" % [int(b[1]), "+" if float(b[2]) > 0.0 else "−"]
 
 func _wizard_summary(S: Vector2, w: Dictionary) -> void:
-	var r := Rect2(Vector2(S.x / 2 - 560, 320), Vector2(1120, 470))
+	# ogni tasto riconosciuto, con quello che fa nel gioco
+	var r := Rect2(Vector2(S.x / 2 - 760, 310), Vector2(1520, 560))
 	panel(r)
-	txt("RIEPILOGO", Vector2(S.x / 2, r.position.y + 56), 38, Color(1, 0.27, 0.66), HORIZONTAL_ALIGNMENT_CENTER, true)
-	var y := r.position.y + 110
-	for a in ["jump", "shoot", "parry", "dash", "start"]:
-		var bs: Array = w.map.get(a, [])
-		txt(str(LABELS.get(a, a)), Vector2(r.position.x + 300, y), 30, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, true, 4)
-		var v := "  +  ".join(bs.map(func(b): return bind_name(b))) if not bs.is_empty() else "— nessuno —"
-		txt(v, Vector2(r.position.x + 340, y), 30, Color(0.5, 1.0, 0.6) if not bs.is_empty() else Color(1, 0.5, 0.4), HORIZONTAL_ALIGNMENT_LEFT)
-		y += 50
-	txt("Premi SALTO per salvare  ·  SCATTO o PARATA per rifare tutto  ·  Esc annulla", Vector2(S.x / 2, r.end.y + 50), 26, Color(1, 1, 1, 0.75))
+	txt("TASTI RICONOSCIUTI", Vector2(S.x / 2, r.position.y + 54), 36, Color(1, 0.27, 0.66), HORIZONTAL_ALIGNMENT_CENTER, true)
+	var what := {"cross": "salto", "square": "sparo", "r2": "sparo", "circle": "parata", "l2": "parata", "r1": "salto", "l1": "salto",
+		"triangle": "colore nei menu", "l3": "scatto (con le carte)", "start": "pausa",
+		"d_left": "muoversi", "d_right": "muoversi", "d_up": "muoversi", "d_down": "muoversi"}
+	var rows := []
+	for stp in main.WIZ_STEPS:
+		if stp[0] == "btn":
+			rows.append(stp)
+	var half := int(ceil(rows.size() / 2.0))
+	for i in rows.size():
+		var stp: Array = rows[i]
+		var x := r.position.x + (90.0 if i < half else 800.0)
+		var y := r.position.y + 112 + (i % half) * 52
+		var bs: Array = w.map.get(stp[1], [])
+		txt(str(stp[3]), Vector2(x + 250, y), 28, Color(1, 1, 1, 0.88), HORIZONTAL_ALIGNMENT_RIGHT, true, 4)
+		var v := bind_name(bs[0]) if not bs.is_empty() else "— manca —"
+		txt(v, Vector2(x + 275, y), 28, Color(0.5, 1.0, 0.6) if not bs.is_empty() else Color(1, 0.5, 0.4), HORIZONTAL_ALIGNMENT_LEFT)
+		txt(str(what.get(stp[1], "")), Vector2(x + 440, y), 24, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_LEFT)
+	txt("Levetta sinistra: muoversi  ·  levetta destra: mirare", Vector2(S.x / 2, r.end.y - 26), 24, Color(1, 1, 1, 0.6))
+	txt("Premi CROCE per salvare  ·  CERCHIO per rifare tutto  ·  Esc annulla", Vector2(S.x / 2, r.end.y + 50), 26, Color(1, 1, 1, 0.8))
 
 func _lost(S: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(0.14, 0.06, 0.04, 0.7))

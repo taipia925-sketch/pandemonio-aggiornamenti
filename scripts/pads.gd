@@ -11,12 +11,14 @@ signal device_lost(dev: int)
 # Mappatura standard SDL (Xbox, PlayStation, Switch Pro, 8BitDo, Logitech... tutti i "gamepad" riconosciuti).
 # ["b", indice] = tasto, ["a", asse, segno, riposo] = asse oltre metà corsa.
 const STD := {
-	# ogni azione ha più tasti, come nel genere: si spara col grilletto O coi tasti frontali, si para lo stesso
-	# (nomi per posizione: A = sotto / Croce, B = destra / Cerchio, X = sinistra / Quadrato, Y = sopra / Triangolo)
-	"jump": [["b", JOY_BUTTON_A], ["b", JOY_BUTTON_LEFT_SHOULDER]],
-	"shoot": [["a", JOY_AXIS_TRIGGER_RIGHT, 1, 0.0], ["b", JOY_BUTTON_RIGHT_SHOULDER], ["b", JOY_BUTTON_X]],
-	"parry": [["a", JOY_AXIS_TRIGGER_LEFT, 1, 0.0]],
-	"dash": [["b", JOY_BUTTON_B]],          # senza carta di scatto anche B para
+	# i tasti scelti dal giocatore (nomi per posizione: A = sotto / Croce, B = destra / Cerchio,
+	# X = sinistra / Quadrato, Y = sopra / Triangolo):
+	#   levetta sinistra e frecce = muoversi · levetta destra = mirare
+	#   Quadrato e R2 = sparare · Cerchio e L2 = parare · Croce, R1 e L1 = saltare
+	"jump": [["b", JOY_BUTTON_A], ["b", JOY_BUTTON_RIGHT_SHOULDER], ["b", JOY_BUTTON_LEFT_SHOULDER]],
+	"shoot": [["b", JOY_BUTTON_X], ["a", JOY_AXIS_TRIGGER_RIGHT, 1, 0.0]],
+	"parry": [["b", JOY_BUTTON_B], ["a", JOY_AXIS_TRIGGER_LEFT, 1, 0.0]],
+	"dash": [["b", JOY_BUTTON_LEFT_STICK]],  # solo con le carte dello scatto: si preme la levetta sinistra (L3)
 	"reload": [],                           # nessun tasto: la ricarica è automatica
 	"start": [["b", JOY_BUTTON_START]],
 	"ok": [["b", JOY_BUTTON_A]],
@@ -184,6 +186,12 @@ func map_of(dev: int) -> Dictionary:
 
 # ---------------------------------------------------------------- lettura
 
+## Una freccia della croce: un numero di tasto, oppure un'assegnazione ["b", ...] / ["a", ...] dalla configurazione.
+func _dp_on(dev: int, x, lat: Dictionary) -> bool:
+	if x is Array:
+		return _bind_on(dev, x, lat)
+	return _btn(dev, int(x))
+
 func _btn(dev: int, i: int) -> bool:
 	if virt.has(dev):
 		return virt[dev].b.has(i)
@@ -281,10 +289,10 @@ func poll() -> void:
 			var mv := _stick(dev, m.move, dz)
 			if m.has("dpad") and (m.dpad as Array).size() == 4:
 				var dp: Array = m.dpad
-				if _btn(dev, dp[0]): mv.x = -1.0
-				if _btn(dev, dp[1]): mv.x = 1.0
-				if _btn(dev, dp[2]): mv.y = -1.0
-				if _btn(dev, dp[3]): mv.y = 1.0
+				if _dp_on(dev, dp[0], lat): mv.x = -1.0
+				if _dp_on(dev, dp[1], lat): mv.x = 1.0
+				if _dp_on(dev, dp[2], lat): mv.y = -1.0
+				if _dp_on(dev, dp[3], lat): mv.y = 1.0
 			s.move = mv
 			var am := _stick(dev, m.aim, maxf(dz, 0.25))
 			s.aim_on = am != Vector2.ZERO

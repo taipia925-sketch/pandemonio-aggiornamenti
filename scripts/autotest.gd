@@ -575,6 +575,10 @@ var wiz_seen_two := 0
 var wiz_seen_warn := ""
 var wiz_summary := false
 
+## Joystick finto sconosciuto: frecce 13 14 11 12, Croce 2, Quadrato 7, R2 8, Cerchio 1, L2 6, R1 16, L1 17, Triangolo 3, L3 18, Start 9
+const WIZ_PRESS := [13, 14, 11, 12, 2, 7, 8, 1, 6, 16, 17, 3, 18, 9]
+var wiz_steps_seen := 0
+
 func _do_wizard(d: int) -> void:
 	await _fly(20)
 	for a in [0, 1, 3, 4]:
@@ -583,24 +587,24 @@ func _do_wizard(d: int) -> void:
 		if a == 0:
 			axis(d, 5, -1.0)      # come certi joystick veri: un grilletto "si sveglia" a -1 dopo il primo movimento
 		await _fly(24)
-	# salto: un tasto, poi si aspetta che il passo vada avanti da solo
-	await _press(d, 2); await _fly(24 + 160)
-	# spara: DUE tasti (7 e 8), si chiude ripremendo il primo
-	await _press(d, 7); await _fly(24)
-	await _press(d, 8); await _fly(24)
-	wiz_seen_two = (main.wiz.get("cur_binds", []) as Array).size()
-	shot("wiz_%d_due_tasti" % d)
-	# un tasto già usato (2 = salto) non viene preso: avviso e nient'altro
-	await _press(d, 2); await _fly(24)
-	wiz_seen_warn = str(main.wiz.get("warn", ""))
-	await _press(d, 7); await _fly(24)
-	for b in [6, 1, 9]:
+	wiz_steps_seen = 0
+	for i in WIZ_PRESS.size():
+		var b: int = WIZ_PRESS[i]
+		if b == 7:
+			# un tasto già indicato (2 = Croce) non viene preso: avviso e nient'altro
+			await _press(d, 2); await _fly(24)
+			wiz_seen_warn = str(main.wiz.get("warn", ""))
+			shot("wiz_%d_avviso" % d)
+		var st0: int = int(main.wiz.get("step", -1))
 		await _press(d, b); await _fly(24)
-		await _press(d, b); await _fly(24)      # ripremuto: avanti subito
+		if int(main.wiz.get("step", -1)) == st0 + 1:
+			wiz_steps_seen += 1           # UN tasto basta: si passa subito al prossimo
+		if i == 0:
+			shot("wiz_%d_freccia" % d)
 	await _fly(20)
 	wiz_summary = bool(main.wiz.get("summary", false))
 	shot("wiz_%d_riepilogo" % d)
-	await _press(d, 2); await _fly(20)           # riepilogo: SALTO salva
+	await _press(d, 2); await _fly(20)           # riepilogo: CROCE salva
 	axis(d, 5, 0.0)
 
 func _pads() -> void:
@@ -619,7 +623,7 @@ func _pads() -> void:
 	await _press(1, JOY_BUTTON_A); await _fly(20)
 	ck("entra il DualSense", main.humans() == 2, "giocatori %d" % main.humans())
 	await _press(1, JOY_BUTTON_B); await _fly(10)
-	ck("B premuto un attimo (scatto) non fa uscire", main.humans() == 2, "giocatori %d" % main.humans())
+	ck("Cerchio premuto un attimo (parata) non fa uscire", main.humans() == 2, "giocatori %d" % main.humans())
 	var c0: int = main.slots[1].color
 	var s0: int = main.slots[1].shape
 	await _press(1, JOY_BUTTON_Y); await _press(1, JOY_BUTTON_X); await _fly(10)
@@ -634,8 +638,8 @@ func _pads() -> void:
 	await _do_wizard(2)
 	ck("dopo la configurazione il generico è in partita", main.state == "lobby" and main.humans() == 3, "%s %d" % [main.state, main.humans()])
 	var c2: int = main.slots[2].color
-	axis(2, 1, -1.0); await _fly(8); axis(2, 1, 0.0); await _fly(10)
-	ck("generico: Su cambia colore (non ha Y)", main.slots[2].color != c2, "%d -> %d" % [c2, main.slots[2].color])
+	await _press(2, 3); await _fly(10)
+	ck("generico: Triangolo (riconosciuto) cambia colore", main.slots[2].color != c2, "%d -> %d" % [c2, main.slots[2].color])
 	btn(2, 1, true); await _fly(50); btn(2, 1, false); await _fly(5)
 	ck("tenendo premuto Indietro si esce", main.humans() == 2, "giocatori %d" % main.humans())
 	await _press(0, JOY_BUTTON_START); await _fly(25)
@@ -657,20 +661,47 @@ func _pads() -> void:
 	var a0: int = main.players[0].ammo
 	axis(0, JOY_AXIS_TRIGGER_RIGHT, 1.0); await _fly(4); axis(0, JOY_AXIS_TRIGGER_RIGHT, 0.0); await _fly(4)
 	ck("P1 spara col grilletto", main.players[0].ammo < a0, "colpi %d -> %d" % [a0, main.players[0].ammo])
-	# come nel genere: si spara e si para anche coi tasti frontali, non solo coi grilletti
+	# i tasti scelti: Quadrato e R2 sparano, Cerchio e L2 parano, Croce R1 e L1 saltano
 	var P1: Node = main.players[0]
-	for sb in [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_X]:
-		P1.ammo = int(P1.S.mag); P1.reload_t = 0.0; P1.fire_cd = 0.0; await _fly(30)
-		var am0: int = P1.ammo
-		await _press(0, sb); await _fly(6)
-		ck("tasti predefiniti: spara anche con %s" % ("R1" if sb == JOY_BUTTON_RIGHT_SHOULDER else "Quadrato/X"), P1.ammo < am0, "colpi %d -> %d" % [am0, P1.ammo])
-	L("P1 ha lo scatto: %s" % str(P1.S.dash))
+	P1.ammo = int(P1.S.mag); P1.reload_t = 0.0; P1.fire_cd = 0.0; await _fly(30)
+	var am0: int = P1.ammo
+	await _press(0, JOY_BUTTON_X); await _fly(6)
+	ck("tasti predefiniti: Quadrato spara", P1.ammo < am0, "colpi %d -> %d" % [am0, P1.ammo])
+	await _fly(40)
+	P1.ammo = int(P1.S.mag); P1.fire_cd = 0.0; await _fly(5)
+	am0 = P1.ammo
+	await _press(0, JOY_BUTTON_RIGHT_SHOULDER); await _fly(6)
+	ck("tasti predefiniti: R1 NON spara", P1.ammo == am0, "colpi %d -> %d" % [am0, P1.ammo])
+	for jb in [JOY_BUTTON_A, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER]:
+		var vy := 0.0
+		for attempt in 3:                # se un colpo o una piattaforma disturbano, si riprova
+			for k in 200:
+				if P1.is_on_floor(): break
+				await _fly(1)
+			await _fly(10)
+			btn(0, jb, true); await _fly(3)
+			vy = P1.velocity.y
+			btn(0, jb, false); await _fly(2)
+			if vy < -150.0: break
+		ck("tasti predefiniti: %s salta" % {JOY_BUTTON_A: "Croce", JOY_BUTTON_RIGHT_SHOULDER: "R1", JOY_BUTTON_LEFT_SHOULDER: "L1"}[jb], vy < -150.0, "vy %.0f" % vy)
+	await _fly(60)
 	var had_dash: float = P1.S.dash
-	P1.S.dash = 0.0                  # senza carta di scatto, B è il secondo tasto di parata
-	P1.parry_cd = 0.0; await _fly(10)
-	await _press(0, JOY_BUTTON_B); await _fly(2)
-	ck("tasti predefiniti: Cerchio/B para", P1.parry_t > 0.0 or P1.parry_cd > 0.0, "parata %.2f attesa %.2f" % [P1.parry_t, P1.parry_cd])
+	for pb in [["Cerchio", "b"], ["L2", "a"]]:
+		for dd in [0.0, 1.0]:
+			P1.S.dash = dd               # Cerchio e L2 parano anche con le carte dello scatto
+			P1.parry_cd = 0.0; P1.parry_t = 0.0; await _fly(40)
+			if pb[1] == "b":
+				await _press(0, JOY_BUTTON_B); await _fly(2)
+			else:
+				axis(0, JOY_AXIS_TRIGGER_LEFT, 1.0); await _fly(3); axis(0, JOY_AXIS_TRIGGER_LEFT, 0.0)
+			ck("tasti predefiniti: %s para%s" % [pb[0], " (anche con la carta dello scatto)" if dd > 0.0 else ""], P1.parry_t > 0.0 or P1.parry_cd > 0.0, "parata %.2f attesa %.2f" % [P1.parry_t, P1.parry_cd])
+	P1.S.dash = 1.0; P1.dash_cd = 0.0; P1.parry_t = 0.0; await _fly(40)
+	axis(0, 0, 1.0); await _fly(2)
+	await _press(0, JOY_BUTTON_LEFT_STICK); await _fly(2)
+	ck("con la carta dello scatto: L3 scatta", P1.dash_t > 0.0 or P1.dash_cd > 0.0, "scatto %.2f attesa %.2f" % [P1.dash_t, P1.dash_cd])
+	axis(0, 0, 0.0)
 	P1.S.dash = had_dash
+	await _fly(40)
 	# niente tasto di ricarica: dopo UN colpo, fermandosi, il caricatore torna pieno da solo
 	await _fly(30)            # finisce la parata di prima (mentre pari non si spara)
 	P1.ammo = int(P1.S.mag); P1.reload_t = 0.0; P1.fire_cd = 0.0; await _fly(5)
@@ -729,11 +760,16 @@ func _pads() -> void:
 	ck("joystick nuovo sconosciuto: configurazione", main.state == "wizard", main.state)
 	await _do_wizard(3)
 	ck("P1 continua col joystick nuovo", main.state in ["play", "countdown"] and main.players[0].dev == 3, "%s dev %d" % [main.state, main.players[0].dev])
-	ck("configurazione: due tasti per SPARARE", wiz_seen_two == 2, str(wiz_seen_two))
-	ck("configurazione: un tasto già usato viene rifiutato", wiz_seen_warn.contains("Salto"), wiz_seen_warn)
+	ck("configurazione: un tasto per passo, si va avanti subito", wiz_steps_seen == WIZ_PRESS.size(), "%d / %d" % [wiz_steps_seen, WIZ_PRESS.size()])
+	ck("configurazione: un tasto già indicato viene rifiutato", wiz_seen_warn.contains("Croce"), wiz_seen_warn)
 	ck("configurazione: alla fine c'è il riepilogo", wiz_summary, str(wiz_summary))
 	var m3: Dictionary = Pads.map_of(3)
-	ck("salvati entrambi i tasti di sparo", (m3.get("shoot", []) as Array).size() == 2, str(m3.get("shoot", [])))
+	var bset := func(a: String) -> Array: return (m3.get(a, []) as Array).map(func(x): return int(x[1]))
+	ck("configurazione: salto = Croce, R1, L1", bset.call("jump") == [2, 16, 17], str(m3.get("jump")))
+	ck("configurazione: sparo = Quadrato, R2", bset.call("shoot") == [7, 8], str(m3.get("shoot")))
+	ck("configurazione: parata = Cerchio, L2", bset.call("parry") == [1, 6], str(m3.get("parry")))
+	ck("configurazione: scatto = L3, pausa = Start", bset.call("dash") == [18] and bset.call("start") == [9], "%s %s" % [m3.get("dash"), m3.get("start")])
+	ck("configurazione: frecce riconosciute", (m3.get("dpad", []) as Array).size() == 4 and m3.dpad[0] is Array, str(m3.get("dpad")))
 	for sb in [7, 8]:
 		while main.state != "play":
 			await _fly(5)
@@ -742,6 +778,27 @@ func _pads() -> void:
 		var am: int = main.players[0].ammo
 		await _press(3, sb); await _fly(6)
 		ck("spara anche col tasto %d" % sb, main.players[0].ammo < am, "colpi %d -> %d" % [am, main.players[0].ammo])
+	var Pn: Node = main.players[0]
+	Pn.parry_cd = 0.0; Pn.parry_t = 0.0; await _fly(40)
+	await _press(3, 6); await _fly(2)
+	ck("joystick nuovo: L2 para", Pn.parry_t > 0.0 or Pn.parry_cd > 0.0, "parata %.2f" % Pn.parry_t)
+	await _fly(60)
+	for k in 200:
+		if Pn.is_on_floor(): break
+		await _fly(1)
+	await _fly(10)
+	btn(3, 17, true); await _fly(3)
+	var vyn: float = Pn.velocity.y
+	btn(3, 17, false); await _fly(30)
+	ck("joystick nuovo: L1 salta", vyn < -150.0, "vy %.0f" % vyn)
+	for k in 200:
+		if Pn.is_on_floor(): break
+		await _fly(1)
+	btn(3, 13, true); await _fly(12)
+	var mvx: float = Pads.get_state(3).move.x
+	var vxn: float = Pn.velocity.x
+	btn(3, 13, false)
+	ck("joystick nuovo: la freccia sinistra muove", mvx < -0.5 and vxn < -50.0, "levetta %.2f velocità %.0f" % [mvx, vxn])
 	await _fly(20)
 	await _press(3, 9); await _fly(10)
 	ck("pausa col tasto configurato", main.state == "pause", main.state)
