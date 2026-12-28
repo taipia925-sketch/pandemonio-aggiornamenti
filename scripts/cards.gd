@@ -80,8 +80,8 @@ const LIST := [
 		["Velocità di sparo +300%", "Munizioni +10"], ["Danno −45%", "Tempo di ricarica +0,5 s"]],
 	["ventaglio", "Ventaglio", 0, "shotgun", {"fan": ["+", 4], "dmg": ["*", 0.6], "reload": ["+", 0.25]}, "", NC,
 		["Proiettili per sparo +4"], ["Danno −40%", "Tempo di ricarica +0,25 s"]],
-	["doppietta", "Doppietta", 0, "barrel", {"side": ["+", 1], "mag": ["+", -1]}, "", C,
-		["Proiettili per sparo +1"], ["Munizioni −1"]],
+	["doppietta", "Doppietta", 0, "barrel", {"side": ["+", 1], "reload": ["+", 0.5]}, "", C,
+		["Proiettili per sparo +1"], ["Tempo di ricarica +0,5 s"]],
 	["colpo_secco", "Colpo Secco", 0, "scope", {"dmg": ["*", 2.5], "bullet_v": ["*", 1.5], "mag": ["+", -2], "reload": ["+", 0.25]}, "", C,
 		["Danno +150%", "Velocità del proiettile +50%"], ["Munizioni −2", "Tempo di ricarica +0,25 s"]],
 	["palla_cannone", "Palla di Cannone", 0, "ball", {"dmg": ["*", 1.9], "br": ["*", 3.0], "bullet_v": ["*", 0.5]}, "", C,
@@ -155,7 +155,7 @@ const LIST := [
 	["occhio", "Occhio per Occhio", 4, "fang", {"eye": ["+", 1]},
 		"Colpo subito: il tuo prossimo colpo fa danno +100%", NC, [], []],
 	["riflesso", "Riflesso Condizionato", 4, "shield", {"reflex": ["+", 1]},
-		"Colpo subito: pari da solo, gratis", R, [], []],
+		"Ogni 4 s il primo proiettile che ti arriva addosso lo pari da solo", R, [], []],
 	["ultima_spiaggia", "Ultima Spiaggia", 4, "pulse", {"last_stand": ["+", 1]},
 		"Vita sotto metà: velocità di sparo +100% e munizioni infinite", C, [], []],
 	# ------------------------------------------------------------------ ALTRI MOMENTI
@@ -255,16 +255,10 @@ static func offer(rng: RandomNumberGenerator, _owned: Array, n := 5, _comeback :
 	for c in LIST:
 		pool.append(c)
 	while out.size() < n and not pool.is_empty():
-		var tot := 0
-		for c in pool:
-			tot += RAR_WEIGHT[c[6]]
-		var r := rng.randi() % tot
-		for i in pool.size():
-			r -= RAR_WEIGHT[pool[i][6]]
-			if r < 0:
-				out.append(pool[i][0])
-				pool.remove_at(i)
-				break
+		# niente rarità: ogni carta ha la stessa probabilità
+		var i := rng.randi() % pool.size()
+		out.append(pool[i][0])
+		pool.remove_at(i)
 	return out
 
 static func _name(id: String) -> String:

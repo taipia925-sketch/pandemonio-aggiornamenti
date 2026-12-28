@@ -1739,7 +1739,7 @@ func _carte() -> void:
 	S = Cards.compute(["grilletto"]); ck("Grilletto Facile", _near(S.fire_cd, 0.225) and S.mag == 5 and _near(S.reload, 2.05), "%.3f s fra i colpi, %d munizioni" % [S.fire_cd, S.mag])
 	S = Cards.compute(["idrante"]); ck("Idrante", _near(S.fire_cd, 0.1125) and S.mag == 13 and _near(S.dmg, 30.25) and _near(S.reload, 2.3), "%.4f s, %d mun., danno %.2f" % [S.fire_cd, S.mag, S.dmg])
 	S = Cards.compute(["ventaglio"]); ck("Ventaglio (numeri)", S.pellets == 5 and _near(S.dmg, 33.0) and _near(S.reload, 2.05), "%d proiettili, danno %.1f" % [S.pellets, S.dmg])
-	S = Cards.compute(["doppietta"]); ck("Doppietta (numeri)", S.pellets == 2 and S.mag == 2, "%d proiettili, %d mun." % [S.pellets, S.mag])
+	S = Cards.compute(["doppietta"]); ck("Doppietta (numeri)", S.pellets == 2 and S.mag == 3 and _near(S.reload, 2.3), "%d proiettili, %d mun., ricarica %.2f" % [S.pellets, S.mag, S.reload])
 	S = Cards.compute(["colpo_secco"]); ck("Colpo Secco", _near(S.dmg, 137.5) and _near(S.bullet_v, 1275.0) and S.mag == 1 and _near(S.reload, 2.05), "danno %.1f, %d mun." % [S.dmg, S.mag])
 	S = Cards.compute(["palla_cannone"]); ck("Palla di Cannone", _near(S.dmg, 104.5) and _near(S.br, 15.0) and _near(S.bullet_v, 425.0), "danno %.1f grandezza %.0f vel %.0f" % [S.dmg, S.br, S.bullet_v])
 	S = Cards.compute(["argento_vivo"]); ck("Argento Vivo", _near(S.run, 420.0) and S.air_jumps == 3, "corsa %.0f, salti in aria %d" % [S.run, S.air_jumps])
@@ -1756,27 +1756,20 @@ func _carte() -> void:
 	S = Cards.compute(["idrante", "idrante", "idrante"]); ck("munizioni max 30, sparo max 18 al secondo", S.mag == 30 and _near(S.fire_cd, 1.0 / 18.0, 0.0001), "%d mun., %.1f colpi/s" % [S.mag, 1.0 / S.fire_cd])
 	# ---------------------------------------------------------------- pescata
 	var rng := RandomNumberGenerator.new(); rng.seed = 7
-	var cnt := [0, 0, 0]
+	var cnt := {}
 	var dup := false
-	for k in 4000:
+	for k in 5000:
 		var off: Array = Cards.offer(rng, [], 5)
 		var seen := {}
 		for id in off:
 			if seen.has(id): dup = true
 			seen[id] = true
-			cnt[Cards.by_id(id)[6]] += 1
-	var nr: Array = Cards.count_by_rarity()
-	var per := [float(cnt[0]) / nr[0], float(cnt[1]) / nr[1], float(cnt[2]) / nr[2]]
+			cnt[id] = cnt.get(id, 0) + 1
+	var lo := 999999; var hi := 0
+	for id in cnt:
+		lo = mini(lo, cnt[id]); hi = maxi(hi, cnt[id])
 	ck("pescata: 5 carte sempre diverse", not dup)
-	ck("pescata: comune esce più di non comune, più di rara", per[0] > per[1] and per[1] > per[2], "per carta: comune %.0f, non comune %.0f, rara %.0f volte su 4000" % per)
-	var rare_k := 0
-	for k in 3000:
-		var off2: Array = Cards.offer(rng, [], 5)
-		for id in off2:
-			if Cards.by_id(id)[6] == 2:
-				rare_k += 1
-				break
-	L("  pescate con almeno una rara: %d%%" % int(100.0 * rare_k / 3000.0))
+	ck("pescata: niente rarità, tutte le carte escono uguale", cnt.size() == 50 and hi < lo * 1.25, "su 5000 pescate ogni carta esce da %d a %d volte (atteso 500)" % [lo, hi])
 	# ---------------------------------------------------------------- parata di base: rimanda
 	var ab := _cset([], [])
 	main.bullets.fire(ab[1], ab[1].center() + Vector2(-30, 0), Vector2(-1200, 0), 55.0, main.bullets.new_shot(ab[1]), true).grav = 0.0
@@ -1992,10 +1985,16 @@ func _carte() -> void:
 	vs = main.bullets.list.filter(func(b): return b.owner == ab[1])
 	ck("Occhio per Occhio: il prossimo colpo fa +100%", vs.size() == 1 and _near(vs[0].dmg, 110.0), "danno %.0f" % (vs[0].dmg if vs.size() else 0.0))
 	main.bullets.clear()
-	ab = _cset([], ["riflesso", "armadio"])
+	ab = _cset([], ["riflesso"])
 	_shoot(ab[0])
-	await _fly(18)
-	ck("Riflesso Condizionato: pari da solo", ab[1].parry_t > 0.0 and ab[1].parry_cd <= 0.0)
+	await _fly(40)
+	ck("Riflesso Condizionato: il primo proiettile lo pari da solo, nessun danno", ab[1].hp == ab[1].max_hp and ab[0].hp < ab[0].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	main.bullets.clear()
+	ab[0].fire_cd = 0.0; ab[0].ammo = 3
+	_shoot(ab[0])
+	await _fly(40)
+	ck("Riflesso Condizionato: il secondo entro 4 s ti colpisce", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	main.bullets.clear()
 	ab = _cset(["ultima_spiaggia"], [])
 	ab[0].hp = 40.0
 	_shoot(ab[0])

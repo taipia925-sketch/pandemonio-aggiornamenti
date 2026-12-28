@@ -1,5 +1,10 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.0.1
+- **Rarità tolte:** ogni carta esce con la stessa probabilità. Su 5000 pescate ogni carta è uscita da 439 a 537 volte (atteso 500). Sulla carta non c'è più l'etichetta della rarità.
+- **Doppietta:** prima "+1 proiettile per sparo, munizioni −1"; ora "+1 proiettile per sparo, tempo di ricarica +0,5 s". Le munizioni restano 3.
+- **Riflesso Condizionato:** prima il colpo lo prendevi e poi partiva una parata; ora ogni 4 s il primo proiettile che ti arriva addosso lo pari da solo, senza danno. Provato nel gioco: il primo colpo torna indietro a chi ha sparato (vita 100 su 100), il secondo entro 4 s ti colpisce.
+
 Tutte le carte vecchie (60 carte e 12 combo) sono state tolte. Al loro posto ci sono le 50 carte del documento «Pandemonio: set finale di 50 carte», con i nomi, i testi e i numeri del documento.
 
 ## Le famiglie
@@ -15,11 +20,10 @@ Tutte le carte vecchie (60 carte e 12 combo) sono state tolte. Al loro posto ci 
 ## Come si vede una carta
 - In alto c'è il colore della famiglia, poi il simbolo e il nome.
 - Sotto c'è l'effetto in una riga, poi i vantaggi in verde e gli svantaggi in rosso.
-- In fondo c'è la rarità: Comune, Non comune o Rara.
 - Nessuna carta dice con quali altre si combina.
 
 ## Regole del documento messe nel gioco
-- **Pescata:** 5 carte diverse, pesate per rarità (comune 10, non comune 5, rara 3). Le carte che hai già possono uscire di nuovo e si sommano.
+- **Pescata:** 5 carte diverse, tutte con la stessa probabilità (niente rarità). Le carte che hai già possono uscire di nuovo e si sommano.
 - **Conti delle statistiche:** prima i secondi, poi le percentuali. Esempio: Supersonico + Mani Svelte = ricarica 0,82 s.
 - **Limiti:**
   - vita massima 500;
@@ -40,7 +44,7 @@ Tutte le carte vecchie (60 carte e 12 combo) sono state tolte. Al loro posto ci 
 - Lo scatto con L3 non esiste più: nessuna carta nuova lo usa. Cerchio e L2 parano, come prima.
 
 ## Prove eseguite nel motore
-- **Prova delle 50 carte** (nuova, `--carte`): 85 controlli, 0 errori. Per ogni carta si controllano i numeri e l'effetto nel gioco vero. Alcuni esempi:
+- **Prova delle 50 carte** (nuova, `--carte`): 86 controlli, 0 errori. Per ogni carta si controllano i numeri e l'effetto nel gioco vero. Alcuni esempi:
   - il frigorifero toglie 80;
   - la torretta spara 3 colpi da 30;
   - Ce l'Hai! esplode dopo 3 s e si passa toccandosi;

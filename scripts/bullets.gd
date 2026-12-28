@@ -338,6 +338,9 @@ func step(dt0: float) -> void:
 				if p.body_dist(from, to) < p.BODY_R + b.r:
 					if b.hits.has(p.idx):
 						continue
+					if p.reflex_parry(b):
+						to = b.pos
+						break
 					impact_player(b, p, to, (b.vel as Vector2).normalized())
 					fate["a segno"] = fate.get("a segno", 0) + 1
 					if b.pierce:

@@ -1117,6 +1117,16 @@ func on_shot_hit(q: Node, pos: Vector2, first: bool) -> void:
 func on_shot_miss() -> void:
 	streak_n = 0
 
+## Riflesso Condizionato: un proiettile sparato sta per colpirti e la carta è pronta: lo pari da solo.
+func reflex_parry(b: Dictionary) -> bool:
+	if S.reflex <= 0.0 or reflex_cd > 0.0 or parry_t > 0.0 or not b.get("fired", false):
+		return false
+	reflex_cd = 4.0 if S.reflex < 2.0 else 3.0
+	parry_t = S.parry_t - 0.1   # parata normale, non perfetta
+	G.fx_add.ring(center(), 10.0, 60.0, Color(1, 1, 1), 0.25, 4.0, 0.9)
+	trigger("parry")
+	return try_parry(b)
+
 ## Ti ha colpito un proiettile sparato da «from» (Colpo subito).
 func on_shot_taken(from: Node) -> void:
 	if not alive:
@@ -1130,12 +1140,6 @@ func on_shot_taken(from: Node) -> void:
 		Sfx.play("shot", -5.0, 1.3)
 	if S.eye > 0.0:
 		eye_n = int(S.eye)          # la carica non si accumula
-	if S.reflex > 0.0 and reflex_cd <= 0.0 and parry_t <= 0.0:
-		reflex_cd = 4.0 if S.reflex < 2.0 else 3.0
-		parry_t = S.parry_t
-		Sfx.play("parry", -2.0, 1.2)
-		G.fx_add.ring(center(), 10.0, 60.0, Color(1, 1, 1), 0.25, 4.0, 0.9)
-		trigger("parry")
 
 ## Pestone: onda a terra, 2,5 personaggi per lato.
 func _stomp_wave() -> void:

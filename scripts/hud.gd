@@ -636,13 +636,6 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, _owned: Arr
 			lfs = int(lfs * maxw / lw)
 		txt(ln[0], Vector2(r.get_center().x, y), lfs, (Color(0.12, 0.55, 0.18, a) if ln[1] else Color(0.85, 0.2, 0.12, a)), HORIZONTAL_ALIGNMENT_CENTER, true)
 		y += 28
-	# rarità in fondo alla carta
-	var rc: Color = [Color(0.45, 0.42, 0.38), Color(0.15, 0.45, 0.85), Color(0.85, 0.6, 0.05)][int(c[6])]
-	var rn: String = Cards.RAR_NAMES[int(c[6])].to_upper()
-	var rw: float = G.font_title.get_string_size(rn, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 28.0
-	var rr := Rect2(Vector2(r.get_center().x - rw / 2, r.end.y - 46), Vector2(rw, 28))
-	panel(rr, Color(rc.r, rc.g, rc.b, 0.9 * a), Color(0, 0, 0, 0), 14)
-	txt(rn, Vector2(r.get_center().x, rr.position.y + 21), 17, Color(1, 1, 1, a), HORIZONTAL_ALIGNMENT_CENTER, true)
 
 ## Sfondo della scelta delle carte: l'arena dipinta (pietra, catene, bracieri), scura, con una vignetta
 ## così le carte risaltano.
