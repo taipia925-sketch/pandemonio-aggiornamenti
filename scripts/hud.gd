@@ -573,6 +573,8 @@ func _setup(S: Vector2) -> void:
 ## illustrazione a cartone, vantaggi in verde e difetti in rosso.
 const CARD_INK := Color(0.2, 0.11, 0.08)
 const CARD_CREAM := Color(1.0, 0.96, 0.86)
+const ART_W := 0.82
+
 func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, _owned: Array = []) -> void:
 	var c: Array = Cards.by_id(id)
 	if c.is_empty():
@@ -599,11 +601,16 @@ func card(r: Rect2, id: String, sel: bool, a := 1.0, small := false, _owned: Arr
 		hb.corner_radius_top_left = 22; hb.corner_radius_top_right = 22
 		hb.anti_aliasing = true
 		draw_style_box(hb, Rect2(r.position + Vector2(5, 5), Vector2(r.size.x - 10, head_h)))
-	# simbolo della carta su un riquadro del colore della famiglia
-	var aw := r.size.x * (0.5 if not small else 0.84)
-	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + head_h + (18 if not small else 10)), Vector2(aw, aw))
-	panel(ar, Color(kc.r * 0.45, kc.g * 0.45, kc.b * 0.45, a), ink, 18)
-	Art.draw_icon(self, c[3], ar.get_center(), aw * 0.32, Color(1, 0.97, 0.9, a))
+	# illustrazione della carta (o il simbolo, se manca)
+	var aw := r.size.x * (ART_W if not small else 0.84)
+	var ar := Rect2(Vector2(r.get_center().x - aw / 2, r.position.y + head_h + (14 if not small else 10)), Vector2(aw, aw))
+	var atx: Texture2D = _no_art(id)
+	if atx != null:
+		draw_texture_rect(atx, ar, false, Color(1, 1, 1, a))
+		panel(ar.grow(2), Color(0, 0, 0, 0), ink, 6)
+	else:
+		panel(ar, Color(kc.r * 0.45, kc.g * 0.45, kc.b * 0.45, a), ink, 18)
+		Art.draw_icon(self, c[3], ar.get_center(), aw * 0.32, Color(1, 0.97, 0.9, a))
 	var fs := 20 if small else 30
 	var name_y := ar.end.y + (24 if small else 40)
 	var nm: String = c[1]
@@ -1183,6 +1190,9 @@ func phone_panel(r: Rect2, big: bool) -> void:
 		txt("Telefoni collegati: %d / 4" % Phones.online_count(), Vector2(tx, y), 16, Color(0.6, 1.0, 0.7, 0.8), HORIZONTAL_ALIGNMENT_LEFT)
 
 
-## Le carte della versione 7 usano i simboli, non le illustrazioni vecchie.
-func _no_art(_id: String) -> Texture2D:
-	return null
+## Illustrazioni delle carte (assets/art/cards/<id>.png, disegnate da tools/arte_carte).
+## Le immagini vecchie (.jpg) non si usano più.
+func _no_art(id: String) -> Texture2D:
+	if not ResourceLoader.exists("res://assets/art/cards/" + id + ".png"):
+		return null
+	return Tex.card(id)

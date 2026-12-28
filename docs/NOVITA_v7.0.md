@@ -1,5 +1,12 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.1.0 — illustrazioni delle carte
+- **Ogni carta ha la sua illustrazione** (50 su 50) che mostra l'abilità in azione: chi ha la carta è la sagoma con la luce del colore della famiglia, il nemico ha occhi e bordo rossi.
+- **Le immagini vecchie** (84 disegni stile libro per bambini) sono state tolte dal gioco.
+- **Come sono fatte:** disegnate a codice (`tools/arte_carte/`, Python + cairo), nessun servizio a pagamento. Si rigenerano con `python3 tools/arte_carte/carte.py`.
+- **Nella carta:** l'illustrazione occupa l'82% della larghezza (prima il simbolo il 50%).
+- **Peso nel gioco:** 40 KB per immagine, 2 MB in tutto (le vecchie: circa 12 MB).
+
 ## 7.0.2
 - **Rubacuori tolta.** Al suo posto **Zavorra** (Colpo a segno): per 2 s il nemico colpito non può saltare e cade più veloce (gravità ×1,6); con due copie 3 s. Vantaggio: velocità del proiettile +40%. Svantaggio: tempo di ricarica +0,25 s. Si vede un peso appeso ai piedi del nemico.
 - **Trofeo tolta.** Al suo posto **Ultimo Regalo** (Altri momenti): quando vieni eliminato esplodi, 80 danni (120 con due copie) a chi è entro 3 personaggi. Vantaggio: vita +30%. Se l'esplosione elimina anche l'altro, il duello è pari.
