@@ -1,5 +1,12 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.1.1 — seconda passata sulle illustrazioni
+- **Personaggio:** aggiunti braccio, spallaccio, cintura e stivali; inquadratura più stretta su 37 carte (personaggi più grandi nella carta).
+- **Pistola disegnata di nuovo** (mirini, cane, impugnatura zigrinata, bocca della canna) per Mani Svelte, Grilletto Facile, Doppietta, Usa e Getta.
+- **Rifatte:** Mani Svelte (caricatore che entra + cronometro), Idrante (getto fitto), Toccata e Fuga, Déjà Vu, Ammutinamento, Supersonico; Flipper ora mostra 4 rimbalzi (prima 3).
+- **Luce a terra** sotto esplosioni, fuoco, laser e raffiche (15 carte).
+- **Nella barra in alto durante la partita** (riquadri di 18 px) restano i simboli: l'illustrazione a quella misura non si leggeva.
+
 ## 7.1.0 — illustrazioni delle carte
 - **Ogni carta ha la sua illustrazione** (50 su 50) che mostra l'abilità in azione: chi ha la carta è la sagoma con la luce del colore della famiglia, il nemico ha occhi e bordo rossi.
 - **Le immagini vecchie** (84 disegni stile libro per bambini) sono state tolte dal gioco.

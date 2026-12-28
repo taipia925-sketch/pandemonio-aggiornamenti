@@ -953,11 +953,13 @@ func _score_pill(p: Node, r: Rect2, right: bool) -> void:
 	var shown := grp.slice(maxi(0, grp.size() - room))
 	for g in shown:
 		var rr := Rect2(Vector2(x2 if not right else x2 - cs, y2 - cs / 2), Vector2(cs, cs))
-		var tx: Texture2D = _no_art(g[0])
-		if tx != null:
-			draw_texture_rect(tx, rr, false)
-		else:
+		# così piccola l'illustrazione non si legge: simbolo sul colore della famiglia
+		var c3: Array = Cards.by_id(g[0])
+		if c3.is_empty():
 			draw_rect(rr, Color(0.3, 0.3, 0.3))
+		else:
+			draw_rect(rr, Cards.KIND_COLORS[c3[2]].darkened(0.4))
+			Art.draw_icon(self, c3[3], rr.get_center(), cs * 0.36, Color(1, 0.97, 0.9))
 		draw_rect(rr, Color(0, 0, 0, 0.7), false, 1.5)
 		x2 += dir * (cs + 3.0)
 

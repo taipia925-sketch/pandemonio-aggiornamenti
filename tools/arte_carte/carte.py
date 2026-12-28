@@ -27,12 +27,26 @@ FOE = (0.82, 0.3, 0.32)     # il nemico
 def supersonico(a):
     a.background(cx=0.62, cy=0.5)
     a.speed_bg(a.col, n=40, alpha=0.12)
-    # cono dell'onda d'urto
-    x, y = 690, 520
-    for k, r in enumerate([170, 250, 330]):
-        ring(a, x - 60 - k * 70, y, r, w=14 - k * 3, alpha=0.9 - k * 0.25, a0=math.pi * 0.62, a1=math.pi * 1.38)
-    bullet(a, x, y, 0.0, L=210, R=44, trail=700)
-    motion_lines(a, 520, 520, 0.0, n=7, length=420, spread=300, w=8, alpha=0.6)
+    # cono dell'onda d'urto (dietro la punta) e anelli d'aria
+    x, y = 640, 512
+
+    def cone(c):
+        c.move_to(x + 120, y)
+        c.line_to(x - 420, y - 360)
+        c.line_to(x - 470, y - 330)
+        c.line_to(x + 60, y)
+        c.line_to(x - 470, y + 330)
+        c.line_to(x - 420, y + 360)
+        c.close_path()
+        c.set_source_rgba(*light(a.col, 0.4), 0.5)
+        c.fill()
+    a.glow(cone, r=18, strength=0.4)
+    a.draw(cone, alpha=0.3)
+    for k, r in enumerate([200, 290, 380]):
+        ring(a, x - 80 - k * 90, y, r, w=12 - k * 3, alpha=0.8 - k * 0.22, a0=math.pi * 0.68, a1=math.pi * 1.32)
+    motion_lines(a, 560, y, 0.0, n=9, length=500, spread=380, w=7, alpha=0.5)
+    bullet(a, x, y, 0.0, L=280, R=58, trail=760, glow=1.3)
+    spark_burst(a, x + 150, y, n=10, r0=20, r1=90, spread=1.2, ang=0.0, w=6, seed=3)
 
 
 @card("armadio", 0)
@@ -53,6 +67,7 @@ def armadio(a):
 def faro(a):
     a.background(cy=0.55, spot=1.2)
     ground(a, 860)
+    floor_glow(a, 512, 860, 500)
     cx, cy = 512, 610
     # due raggi che girano
     for ang in (-0.35, -0.35 + math.pi):
@@ -172,56 +187,73 @@ def mani_svelte(a):
         c.set_line_width(12); c.stroke()
         c.arc(cx, cy, 16, 0, math.tau); c.fill()
     a.draw(watch)
-    gx = 270 + 5 * 1.5
+    gx = 301
     mc = (0.5, 0.46, 0.42)
     for k, (dy, al) in enumerate([(210, 0.2), (140, 0.35), (70, 0.55)]):
-        a.draw(lambda c, dy=dy: magazine(c, gx, 590 + dy, 110, 250, rounds=1, col=mc), alpha=al)
-    a.draw(lambda c: magazine(c, gx, 590, 110, 250, rounds=1, col=mc))
+        a.draw(lambda c, dy=dy: magazine(c, gx + (75 + dy) * 0.06, 685 + dy, 96, 250, ang=-0.06, rounds=1, col=mc), alpha=al)
+    a.draw(lambda c: magazine(c, gx + 75 * 0.06, 685, 96, 250, ang=-0.06, rounds=1, col=mc))
     a.draw(lambda c: big_gun(c, 270, 320, sc=1.5, col=(0.24, 0.23, 0.28)))
-    motion_lines(a, gx, 760, -math.pi / 2, n=5, length=250, spread=200, col=light(a.col, 0.5), w=9, alpha=0.8)
-    hit_star(a, gx + 120, 560, 80, col=light(a.col, 0.6))
+    motion_lines(a, gx + 10, 840, -math.pi / 2, n=5, length=250, spread=180, col=light(a.col, 0.5), w=9, alpha=0.8)
+    hit_star(a, gx + 110, 620, 70, col=light(a.col, 0.6))
 
 
 @card("grilletto", 0)
 def grilletto(a):
     a.background(cx=0.7, cy=0.45)
-    a.draw(lambda c: big_gun(c, 120, 400, sc=1.15, col=(0.24, 0.23, 0.28)))
-    tipx, tipy = 120 + 310 * 1.15, 400 - 15 * 1.15
-    muzzle_flash(a, tipx + 10, tipy, 0.0, r=110)
-    for i, bx in enumerate([560, 720, 880]):
-        bullet(a, bx, tipy + (i - 1) * 6, 0.0, L=90, R=20, trail=110)
-    # bossoli che volano via
-    for i, (bx, by, an) in enumerate([(300, 250, -0.6), (380, 170, 0.4), (250, 120, 1.2), (450, 260, -1.0)]):
+    gx, gy, sc = 150, 470, 1.2
+    a.draw(lambda c: big_gun(c, gx, gy, sc=sc))
+    tipx, tipy = gun_muzzle(gx, gy, sc)
+    # tre lampi uno sopra l'altro: spari a raffica
+    for k in range(3):
+        muzzle_flash(a, tipx + 10 + k * 8, tipy, (k - 1) * 0.08, r=120 - k * 20)
+    for i, bx in enumerate([650, 800, 950]):
+        bullet(a, bx, tipy + (i - 1) * 8, 0.0, L=110, R=24, trail=130)
+    # bossoli che volano via dall'alto della pistola
+    rng = random.Random(3)
+    for i in range(6):
+        bx = gx + 120 + rng.uniform(-40, 160); by = gy - 160 - rng.uniform(0, 260); an = rng.uniform(-1.5, 1.5)
         def shell(c, bx=bx, by=by, an=an):
             c.save(); c.translate(bx, by); c.rotate(an)
-            ink_fill(c, lambda k: rrect(k, -26, -12, 52, 24, 6), (0.95, 0.72, 0.3), lw=6, shade=(0.7, 0.45, 0.15), shade_off=(0, 6))
+            ink_fill(c, lambda k: rrect(k, -28, -13, 56, 26, 6), (0.95, 0.72, 0.3), lw=6, shade=(0.7, 0.45, 0.15), shade_off=(0, 6), hl=(1, 0.92, 0.7), hl_off=(0, -5))
             c.restore()
         a.draw(shell)
-    motion_lines(a, 330, 140, -math.pi / 2 - 0.4, n=3, length=90, spread=160, col=(1, 0.85, 0.5), w=6, alpha=0.6)
+    motion_lines(a, gx + 200, gy - 200, -math.pi / 2 - 0.3, n=4, length=120, spread=220, col=(1, 0.85, 0.5), w=6, alpha=0.5)
 
 
 @card("idrante", 0)
 def idrante(a):
     a.background(cx=0.55, cy=0.5)
     ground(a, 880)
+    floor_glow(a, 500, 880, 450)
     fighter(a, 230, 880, s=1.0, face=1, aim=-0.15)
     tx, ty = gun_tip(230, 880, 1.0, 1, -0.15)
     muzzle_flash(a, tx, ty, -0.15, r=70)
     rng = random.Random(4)
-    # getto: tanti proiettili piccoli in un arco, come acqua da una pompa
-    for i in range(40):
-        t = rng.uniform(0.05, 1.0)
-        d = 60 + t * 720
-        an = -0.15 + rng.uniform(-1, 1) * (0.05 + 0.2 * t)
-        x = tx + math.cos(an) * d
-        y = ty + math.sin(an) * d + t * t * 120
-        bullet(a, x, y, an + t * 0.25, L=48, R=12, trail=70, glow=0.45)
+    # getto continuo: file di proiettili fitti che si allargano un poco, come l'acqua di una pompa
+    def jet(c):
+        c.move_to(tx, ty - 10)
+        c.line_to(1100, ty - 140)
+        c.line_to(1100, ty + 160)
+        c.line_to(tx, ty + 10)
+        c.close_path()
+        c.set_source_rgba(*a.col, 0.35)
+        c.fill()
+    a.glow(jet, r=40, strength=0.6)
+    for row in range(5):
+        off = (row - 2) / 2.0
+        for i in range(9):
+            t = (i + rng.uniform(0, 0.5)) / 9
+            d = 80 + t * 760
+            x = tx + d
+            y = ty + off * (10 + t * 120) + t * t * 40 - 10 * t + rng.uniform(-6, 6)
+            bullet(a, x, y, 0.02 + off * 0.12 * t, L=50, R=12, trail=50, glow=0.35)
 
 
 @card("ventaglio", 0)
 def ventaglio(a):
     a.background(cx=0.3, cy=0.55, rays=True)
     ground(a, 880)
+    floor_glow(a, 450, 880, 400)
     fighter(a, 200, 880, s=0.95, face=1, aim=0.0)
     tx, ty = gun_tip(200, 880, 0.95, 1, 0.0)
     muzzle_flash(a, tx, ty, 0.0, r=90)
@@ -234,11 +266,12 @@ def ventaglio(a):
 @card("doppietta", 0)
 def doppietta(a):
     a.background(cx=0.6, cy=0.45)
-    a.draw(lambda c: big_gun(c, 90, 370, sc=1.1, col=(0.24, 0.23, 0.28), barrels=2))
-    x0 = 90 + 310 * 1.1
-    for k, yy in enumerate([370 - 15 * 1.1, 370 + 36 * 1.1]):
-        muzzle_flash(a, x0 + 10, yy, 0.0, r=80)
-        bullet(a, 760 + k * 50, yy, 0.0, L=110, R=24, trail=330)
+    gx, gy, sc = 140, 450, 1.2
+    a.draw(lambda c: big_gun(c, gx, gy, sc=sc, barrels=2))
+    for k in range(2):
+        mx, my = gun_muzzle(gx, gy, sc, k)
+        muzzle_flash(a, mx + 8, my, 0.0, r=100)
+        bullet(a, 850 + k * 40, my, 0.0, L=150, R=32, trail=330)
 
 
 @card("colpo_secco", 0)
@@ -334,7 +367,7 @@ def flipper(a):
     a.background(cx=0.5, cy=0.5)
     wall(a, -20, 60, 150, 900)
     wall(a, 894, 60, 150, 900)
-    pts = [(160, 880), (880, 650), (150, 430), (880, 230), (420, 70)]
+    pts = [(160, 930), (880, 760), (150, 580), (880, 410), (150, 240), (520, 110)]
     def path(c):
         c.move_to(*pts[0])
         for p in pts[1:]:
@@ -388,6 +421,7 @@ def boomerang(a):
 def dritto(a):
     a.background(cx=0.5, cy=0.55)
     ground(a, 880)
+    floor_glow(a, 520, 880, 600)
     fighter(a, 170, 880, s=0.85, face=1, aim=0.0)
     fighter(a, 850, 880, s=0.85, foe=True, face=-1, gun=False)
     tx, ty = gun_tip(170, 880, 0.85, 1, 0.0)
@@ -437,6 +471,7 @@ def campo_minato(a):
     a.background(cx=0.5, cy=0.5)
     wall(a, -30, -20, 260, 1080)
     ground(a, 880)
+    floor_glow(a, 430, 880, 700, col=(1, 0.5, 0.2))
     # proiettili piantati nel muro con luce rossa
     for (y, lit) in [(200, False), (420, False), (640, True)]:
         bullet(a, 300, y, math.pi, L=120, R=26, trail=0, glow=0.5)
@@ -639,6 +674,7 @@ def ariete(a):
     a.background(cx=0.5, cy=0.5)
     a.speed_bg(a.col, n=34, alpha=0.12)
     ground(a, 880)
+    floor_glow(a, 650, 880, 380)
     fighter(a, 500, 880, s=0.95, face=1, gun=False, pose="run")
     shield(a, 600, 680, 150, w=16)
     motion_lines(a, 380, 680, 0.0, n=7, length=360, spread=300, col=light(a.col, 0.5), w=12, alpha=0.8)
@@ -650,6 +686,7 @@ def ariete(a):
 def rovente(a):
     a.background(cx=0.45, cy=0.55, tint=(1.0, 0.5, 0.15))
     ground(a, 880)
+    floor_glow(a, 420, 880, 420, col=(1, 0.5, 0.15))
     # aura di fuoco intorno a te, il nemico vicino brucia
     for k, (x, h) in enumerate([(250, 260), (330, 340), (420, 300), (500, 380), (580, 280)]):
         flame(a, x, 885, h, 120, seed=k)
@@ -702,17 +739,19 @@ def scambio(a):
 def ammutinamento(a):
     a.background(cx=0.35, cy=0.55)
     ground(a, 880)
-    fighter(a, 300, 880, s=0.9, face=1, gun=False)
-    shield(a, 300, 690, 190)
-    fighter(a, 880, 880, s=0.75, foe=True, face=-1, gun=False)
-    tgt = (880, 730)
-    # proiettili rossi che cambiano colore e si girano verso il nemico
-    for (x, y, a0) in [(560, 260, 2.6), (640, 520, 3.4), (180, 300, 0.4), (520, 860, 3.9)]:
+    fighter(a, 250, 880, s=0.9, face=1, gun=False)
+    shield(a, 250, 690, 190)
+    fighter(a, 860, 880, s=0.85, foe=True, face=-1, gun=False)
+    tgt = (860, 690)
+    ring(a, tgt[0], tgt[1], 130, w=8, col=(1, 0.4, 0.35), alpha=0.8)
+    # ogni proiettile nemico (rosso, sbiadito) si gira e diventa tuo (giallo), puntando il nemico
+    for (x, y, a_in) in [(470, 300, 2.3), (560, 560, 3.0), (470, 840, -2.5)]:
+        bx, by = x - math.cos(a_in) * 120, y - math.sin(a_in) * 120
+        bullet(a, bx, by, a_in, L=70, R=17, trail=0, col=(1, 0.35, 0.3), glow=0.3)
         an = math.atan2(tgt[1] - y, tgt[0] - x)
-        dotted(a, [(x - math.cos(a0) * 160, y - math.sin(a0) * 160), (x, y)], col=(1, 0.4, 0.35), w=5, dash=(8, 10), glow=False)
-        bullet(a, x, y, an, L=80, R=19, trail=0, col=light(a.col, 0.1))
-        a.draw(lambda c, x=x, y=y, a0=a0, an=an: (c.arc(x, y, 70, min(a0, an) - 0.3, max(a0, an)), c.set_line_width(5),
-                                                   c.set_source_rgba(*light(a.col, 0.5), 0.8), c.stroke()))
+        mx, my = (bx + x) / 2 + math.cos(an) * 40, (by + y) / 2 + math.sin(an) * 40
+        dotted(a, [(bx, by), (mx, my - 30), (mx + 20, my), (x, y)], col=light(a.col, 0.4), w=5, dash=(8, 8), glow=False)
+        bullet(a, x + math.cos(an) * 60, y + math.sin(an) * 60, an, L=95, R=23, trail=110, col=light(a.col, 0.1))
 
 
 @card("fermi_tutti", 3)
@@ -765,6 +804,7 @@ def ce_lhai(a):
 def interessi(a):
     a.background(cx=0.35, cy=0.55)
     ground(a, 880)
+    floor_glow(a, 450, 880, 380)
     fighter(a, 260, 880, s=0.9, face=1, gun=False)
     shield(a, 260, 690, 190)
     # un proiettile entra, tre escono
@@ -784,6 +824,7 @@ def interessi(a):
 def riccio(a):
     a.background(cx=0.5, cy=0.55, rays=True)
     ground(a, 900)
+    floor_glow(a, 512, 900, 420)
     cx, cy = 512, 680
     for k in range(8):
         an = k * math.tau / 8 + 0.2
@@ -842,6 +883,7 @@ def riflesso(a):
 def ultima_spiaggia(a):
     a.background(cx=0.5, cy=0.5, tint=(0.9, 0.25, 0.35))
     ground(a, 880)
+    floor_glow(a, 500, 880, 500)
     # in ginocchio, vita quasi a zero, raffica infinita
     fighter(a, 260, 900, s=0.95, face=1, aim=-0.05, pose="crouch")
     hit_star(a, 200, 720, 45, col=(1, 0.4, 0.4))
@@ -872,6 +914,7 @@ def ultima_spiaggia(a):
 def pestone(a):
     a.background(cx=0.5, cy=0.6)
     ground(a, 860)
+    floor_glow(a, 512, 860, 500)
     fighter(a, 512, 860, s=1.0, face=1, gun=False, pose="crouch")
     motion_lines(a, 512, 440, math.pi / 2, n=5, length=300, spread=240, col=light(a.col, 0.5), w=10, alpha=0.7)
     hit_star(a, 512, 860, 120, col=light(a.col, 0.6))
@@ -912,6 +955,7 @@ def attenti_sotto(a):
 def usa_getta(a):
     a.background(cx=0.6, cy=0.4)
     ground(a, 880)
+    floor_glow(a, 790, 880, 380, col=(1, 0.5, 0.15))
     fighter(a, 170, 880, s=0.85, face=1, gun=False)
     # pistola che vola girando e poi esplode
     dotted(a, [(250, 600), (420, 220), (640, 250), (760, 560)], col=light(a.col, 0.4), w=7)
@@ -927,6 +971,7 @@ def usa_getta(a):
 def calcio_mulo(a):
     a.background(cx=0.4, cy=0.5)
     ground(a, 880)
+    floor_glow(a, 600, 880, 400)
     # spari a destra e il contraccolpo ti lancia indietro a sinistra
     fighter(a, 440, 780, s=0.9, face=1, aim=0.0, pose="jump")
     tx, ty = gun_tip(440, 780, 0.9, 1, 0.0)
@@ -942,6 +987,7 @@ def calcio_mulo(a):
 def girotondo(a):
     a.background(cx=0.5, cy=0.55)
     ground(a, 900)
+    floor_glow(a, 512, 900, 380)
     cx, cy = 512, 680
     ring(a, cx, cy, 270, w=6, alpha=0.5)
     for k in range(5):
@@ -958,6 +1004,7 @@ def girotondo(a):
 def ultimo_regalo(a):
     a.background(cx=0.42, cy=0.6)
     ground(a, 880)
+    floor_glow(a, 400, 880, 600, col=(1, 0.5, 0.15))
     explosion(a, 400, 650, r=330, col=(1, 0.5, 0.15), seed=11)
     # sagoma che si dissolve nell'esplosione
     fighter(a, 400, 860, s=0.85, face=1, gun=False, alpha=0.35)
@@ -986,10 +1033,16 @@ def tascabile(a):
 # ============================================================== oggetti
 
 
+def floor_glow(a, x, y, w, col=None, strength=0.8):
+    col = col or a.col
+    a.draw(lambda c: (c.save(), c.translate(x, y + 12), c.scale(1, 0.12), c.arc(0, 0, w, 0, math.tau), c.restore(),
+                      c.set_source_rgb(*col), c.fill()), "add", blur=30, alpha=strength)
+
+
 def shield(a, x, y, r, col=None, alpha=0.35, w=14):
     """La parata: bolla trasparente con bordo luminoso."""
     col = col or light(a.col, 0.2)
-    a.draw(lambda c: (c.arc(x, y, r, 0, math.tau), c.set_source_rgba(*col, alpha * 0.5), c.fill()))
+    a.draw(lambda c: (c.arc(x, y, r, 0, math.tau), c.set_source_rgba(*col, alpha * 0.25), c.fill()))
     ring(a, x, y, r, col=col, w=w)
     # riflesso
     a.draw(lambda c: (c.arc(x, y, r * 0.8, math.pi * 1.15, math.pi * 1.45), c.set_line_width(w * 0.8),
@@ -1039,32 +1092,52 @@ def magazine(c, x, y, w, h, ang=0.0, col=(0.3, 0.29, 0.34), rounds=3, round_col=
     c.restore()
 
 
-def big_gun(c, x, y, sc=1.0, face=1, col=(0.24, 0.23, 0.28), barrels=1, mag=True):
+def big_gun(c, x, y, sc=1.0, face=1, col=(0.24, 0.23, 0.28), barrels=1, mag=True, glow_col=None):
     """Pistola grande vista di lato (per le carte sull'arma). (x, y) = impugnatura in alto."""
     c.save()
     c.translate(x, y)
     c.scale(sc * face, sc)
-
-    def body(k):
-        rrect(k, -60, -60, 320, 90, 18)       # carrello
-        rrect(k, -40, 10, 90, 170, 20)        # impugnatura
-        rrect(k, 200, -40, 110, 50, 10)       # canna
-    ink_fill(c, body, col, lw=9, shade=dark(col, 0.45), shade_off=(0, 14), hl=light(col, 0.28), hl_off=(0, -10))
-    if barrels > 1:
-        ink_fill(c, lambda k: rrect(k, 200, 14, 110, 44, 10), col, lw=9, shade=dark(col, 0.45), shade_off=(0, 12), hl=light(col, 0.28), hl_off=(0, -8))
-    # dettagli: guardia del grilletto, fessure
-    c.new_path()
-    c.arc(80, 40, 34, 0, math.pi)
-    c.set_source_rgb(*INK)
-    c.set_line_width(9)
-    c.stroke()
-    for i in range(4):
-        c.move_to(60 + i * 26, -44)
-        c.line_to(60 + i * 26, -8)
-    c.set_line_width(6)
-    c.set_source_rgba(*dark(col, 0.6), 1)
-    c.stroke()
+    # cane e mirini
+    ink_fill(c, lambda k: rrect(k, -78, -48, 30, 40, 8), dark(col, 0.2), lw=8)
+    ink_fill(c, lambda k: rrect(k, 260, -78, 22, 24, 4), dark(col, 0.2), lw=7)
+    ink_fill(c, lambda k: rrect(k, -40, -80, 34, 26, 4), dark(col, 0.2), lw=7)
+    # impugnatura inclinata
+    def grip(k):
+        k.move_to(-40, 10); k.line_to(56, 10); k.line_to(72, 190); k.line_to(-30, 196); k.close_path()
+    ink_fill(c, grip, dark(col, 0.15), lw=9, shade=dark(col, 0.5), shade_off=(12, 0), hl=light(col, 0.2), hl_off=(-8, 0))
+    c.save(); grip(c); c.clip()
+    for i in range(10):
+        c.move_to(-60, 40 + i * 18); c.line_to(90, 10 + i * 18)
+    c.set_source_rgba(0, 0, 0, 0.3); c.set_line_width(4); c.stroke()
     c.restore()
+    # guardia del grilletto e grilletto
+    c.new_path()
+    c.move_to(56, 20); c.curve_to(60, 90, 150, 90, 160, 26)
+    c.set_source_rgb(*INK); c.set_line_width(13); c.stroke()
+    c.move_to(90, 20); c.curve_to(96, 50, 104, 58, 112, 60)
+    c.set_line_width(10); c.stroke()
+    # telaio sotto il carrello
+    ink_fill(c, lambda k: rrect(k, -50, -10, 330, 40, 10), dark(col, 0.1), lw=9)
+    # canne
+    ink_fill(c, lambda k: rrect(k, 200, -46, 120, 46, 10), light(col, 0.05), lw=9, shade=dark(col, 0.4), shade_off=(0, 12), hl=light(col, 0.3), hl_off=(0, -8))
+    if barrels > 1:
+        ink_fill(c, lambda k: rrect(k, 200, 6, 120, 44, 10), light(col, 0.05), lw=9, shade=dark(col, 0.4), shade_off=(0, 12), hl=light(col, 0.3), hl_off=(0, -8))
+    # carrello
+    ink_fill(c, lambda k: rrect(k, -64, -62, 300, 66, 14), col, lw=10, shade=dark(col, 0.45), shade_off=(0, 14), hl=light(col, 0.3), hl_off=(0, -10))
+    for i in range(6):
+        c.move_to(-44 + i * 16, -50); c.line_to(-44 + i * 16, -10)
+    c.set_line_width(6); c.set_source_rgba(*dark(col, 0.6), 1); c.stroke()
+    rrect(c, 70, -46, 120, 18, 6); c.set_source_rgba(*dark(col, 0.55), 1); c.fill()
+    # bocca della canna
+    for yy in ((-23,) if barrels == 1 else (-23, 28)):
+        c.save(); c.translate(320, yy); c.scale(0.45, 1); c.arc(0, 0, 16, 0, math.tau); c.restore()
+        c.set_source_rgb(*INK); c.fill()
+    c.restore()
+
+
+def gun_muzzle(x, y, sc, barrel=0):
+    """Punto della bocca della canna di big_gun."""
+    return (x + 322 * sc, y + (-23 if barrel == 0 else 28) * sc)
 
 
 def weight_ball(a, x, y, r, chain_to=None):
@@ -1180,7 +1253,7 @@ def wall(a, x, y, w, h, col=(0.22, 0.21, 0.26)):
 FRAME = {
     "armadio": (1.15, 0.5, 0.6), "idrante": (1.2, 0.55, 0.6), "ventaglio": (1.15, 0.42, 0.62),
     "argento_vivo": (1.1, 0.5, 0.55), "sesto_senso": (1.15, 0.52, 0.6), "muro_gomma": (1.15, 0.5, 0.62),
-    "toccata": (1.2, 0.5, 0.62), "boomerang": (1.1, 0.5, 0.55), "dritto": (1.15, 0.5, 0.65),
+    "toccata": (1.2, 0.5, 0.62), "boomerang": (1.1, 0.5, 0.55), "dritto": (1.06, 0.5, 0.6),
     "agguato": (1.1, 0.5, 0.55), "campo_minato": (1.1, 0.5, 0.6), "deja_vu": (1.08, 0.5, 0.55),
     "calamita": (1.12, 0.5, 0.6), "arpione": (1.15, 0.5, 0.65), "manolesta": (1.1, 0.5, 0.55),
     "zavorra": (1.1, 0.5, 0.55), "ariete": (1.2, 0.6, 0.64), "rovente": (1.15, 0.55, 0.62),
@@ -1188,7 +1261,7 @@ FRAME = {
     "fermi_tutti": (1.1, 0.5, 0.55), "ce_lhai": (1.12, 0.48, 0.55), "interessi": (1.15, 0.5, 0.64),
     "riccio": (1.1, 0.5, 0.62), "riflesso": (1.15, 0.5, 0.6), "ultima_spiaggia": (1.1, 0.5, 0.55),
     "pestone": (1.15, 0.5, 0.65), "attenti_sotto": (1.1, 0.5, 0.55), "usa_getta": (1.1, 0.5, 0.55),
-    "calcio_mulo": (1.15, 0.45, 0.55), "girotondo": (1.15, 0.55, 0.64), "ultimo_regalo": (1.1, 0.55, 0.6),
+    "calcio_mulo": (1.06, 0.5, 0.55), "girotondo": (1.15, 0.55, 0.64), "ultimo_regalo": (1.1, 0.55, 0.6),
     "tascabile": (1.12, 0.5, 0.6), "faro": (1.1, 0.5, 0.6), "consegna": (1.05, 0.5, 0.5),
     "palla_cannone": (1.05, 0.5, 0.55),
 }
