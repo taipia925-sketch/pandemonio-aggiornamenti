@@ -1412,7 +1412,7 @@ func _show_all() -> void:
 	main._clear_players()
 	for i in 4:
 		main._make_player(i)
-	var builds := [["flipper", "campo_minato"], ["palla_cannone", "fermi_tutti", "doppietta"], ["argento_vivo", "attenti_sotto", "pestone"], ["colpo_secco", "trofeo", "rubacuori", "armadio"]]
+	var builds := [["flipper", "campo_minato"], ["palla_cannone", "fermi_tutti", "doppietta"], ["argento_vivo", "attenti_sotto", "pestone"], ["colpo_secco", "ultimo_regalo", "zavorra", "armadio"]]
 	var show_lst: Array = range(Maps.count())
 	if OS.get_environment("SHOW_LIST") != "":
 		show_lst = Array(OS.get_environment("SHOW_LIST").split(",")).map(func(x): return int(x))
@@ -1883,16 +1883,20 @@ func _carte() -> void:
 	_shoot(ab[0])
 	await _fly(30)
 	ck("Manolesta: rubi 1 munizione", ab[1].ammo == 2 and ab[0].ammo == 3, "tue %d, sue %d, vita %d" % [ab[0].ammo, ab[1].ammo, int(ab[1].hp)])
-	ab = _cset(["rubacuori"], [])
-	ab[0].hp = 40.0
+	ab = _cset(["zavorra"], [])
 	_shoot(ab[0])
 	await _fly(30)
-	ck("Rubacuori: cade un cuore", main.gadgets.hearts.size() == 1)
-	if main.gadgets.hearts.size() == 1:
-		await _fly(20)
-		main.gadgets.hearts[0].pos = ab[0].center()
-		await _fly(2)
-		ck("Rubacuori: chi lo prende recupera 25", _near(ab[0].hp, 65.0, 0.5), "vita %.0f" % ab[0].hp)
+	ck("Zavorra: il nemico colpito è appesantito per 2 s", ab[1].heavy_t > 1.4 and ab[1].heavy_t <= 2.0, "%.2f s" % ab[1].heavy_t)
+	var zy: float = ab[1].global_position.y
+	(ab[1].ai as Ctl).jump = true
+	await _fly(10)
+	(ab[1].ai as Ctl).jump = false
+	ck("Zavorra: non può saltare", absf(ab[1].global_position.y - zy) < 3.0, "spostato in alto %.0f" % (zy - ab[1].global_position.y))
+	await _fly(110)
+	(ab[1].ai as Ctl).jump = true
+	await _fly(10)
+	(ab[1].ai as Ctl).jump = false
+	ck("Zavorra: dopo 2 s salta di nuovo", zy - ab[1].global_position.y > 20.0, "spostato in alto %.0f" % (zy - ab[1].global_position.y))
 	ab = _cset(["filotto"], ["armadio"])
 	_shoot(ab[0]); await _fly(20)
 	ab[0].fire_cd = 0.0
@@ -1985,15 +1989,23 @@ func _carte() -> void:
 	vs = main.bullets.list.filter(func(b): return b.owner == ab[1])
 	ck("Occhio per Occhio: il prossimo colpo fa +100%", vs.size() == 1 and _near(vs[0].dmg, 110.0), "danno %.0f" % (vs[0].dmg if vs.size() else 0.0))
 	main.bullets.clear()
+	S = Cards.compute(["riflesso"]); ck("Riflesso Condizionato (numeri): attesa della parata +1 s", _near(S.parry_cd, 5.0), "%.2f" % S.parry_cd)
 	ab = _cset([], ["riflesso"])
 	_shoot(ab[0])
 	await _fly(40)
-	ck("Riflesso Condizionato: il primo proiettile lo pari da solo, nessun danno", ab[1].hp == ab[1].max_hp and ab[0].hp < ab[0].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	ck("Riflesso Condizionato: con la parata pronta il primo proiettile lo para da solo", ab[1].hp == ab[1].max_hp and ab[0].hp < ab[0].max_hp, "vite %d / %d" % [int(ab[0].hp), int(ab[1].hp)])
+	ck("Riflesso Condizionato: poi la parata è in attesa (5 s)", ab[1].parry_cd > 4.0, "attesa %.2f" % ab[1].parry_cd)
 	main.bullets.clear()
 	ab[0].fire_cd = 0.0; ab[0].ammo = 3
 	_shoot(ab[0])
 	await _fly(40)
-	ck("Riflesso Condizionato: il secondo entro 4 s ti colpisce", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	ck("Riflesso Condizionato: con la parata in attesa il colpo arriva", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
+	main.bullets.clear()
+	ab = _cset([], ["riflesso"])
+	ab[1].parry_cd = 2.0
+	_shoot(ab[0])
+	await _fly(40)
+	ck("Riflesso Condizionato: se hai appena parato non fa niente", ab[1].hp < ab[1].max_hp, "vita %d" % int(ab[1].hp))
 	main.bullets.clear()
 	ab = _cset(["ultima_spiaggia"], [])
 	ab[0].hp = 40.0
@@ -2025,24 +2037,24 @@ func _carte() -> void:
 	ck("Usa e Getta: la pistola esplode", main.gadgets.tosses.is_empty() and ab[1].hp < ab[1].max_hp - 55.0, "vita %d" % int(ab[1].hp))
 	main.bullets.clear(); main.gadgets.clear()
 	ab = _cset(["calcio_mulo"], [])
-	_shoot(ab[0])
+	_shoot(ab[0], Vector2.RIGHT)
 	ck("Calcio di Mulo: lo sparo ti lancia indietro", ab[0].velocity.x < -600.0, "vel %.0f" % ab[0].velocity.x)
 	var mx0: float = ab[0].global_position.x
 	await _fly(40)
-	ck("Calcio di Mulo: circa 4 personaggi", mx0 - ab[0].global_position.x > 120.0 and mx0 - ab[0].global_position.x < 300.0, "spostato %.0f" % (mx0 - ab[0].global_position.x))
+	ck("Calcio di Mulo: circa 4 personaggi", mx0 - ab[0].global_position.x > 135.0 and mx0 - ab[0].global_position.x < 225.0, "spostato %.0f" % (mx0 - ab[0].global_position.x))
 	main.bullets.clear()
 	ab = _cset(["girotondo"], [], 600.0, 668.0)
 	await _fly(30)
 	ck("Girotondo: le munizioni girano e fanno 30", ab[1].hp < ab[1].max_hp and ab[0].ammo < 5, "vita %d, mun. %d" % [int(ab[1].hp), ab[0].ammo])
-	ab = _cset(["trofeo"], [])
-	ab[1].hp = 1.0
-	await _fly(2)
-	var sz0: float = ab[0].sz
-	_shoot(ab[0])
-	await _fly(40)
-	ck("Trofeo: eliminazione = vita piena +50%", _near(ab[0].max_hp, 150.0) and _near(ab[0].hp, 150.0) and ab[0].sz > sz0, "vita %.0f/%.0f, grandezza %.2f→%.2f, nemico vivo %s hp %.0f inv %.2f" % [ab[0].hp, ab[0].max_hp, sz0, ab[0].sz, str(ab[1].alive), ab[1].hp, ab[1].invuln])
-	ab[0].new_round()
-	ck("Trofeo: a fine round torna normale", _near(ab[0].max_hp, 100.0))
+	ab = _cset([], ["ultimo_regalo"], 600.0, 680.0)
+	var ur_max: float = ab[1].max_hp
+	ab[1].hurt(500.0, Vector2.RIGHT, ab[0], Color.WHITE)
+	await _fly(3)
+	ck("Ultimo Regalo: quando muori esplodi (80 danni vicino)", not ab[1].alive and _near(ab[0].max_hp - ab[0].hp, 80.0, 0.5), "vita del vicino %d, vita massima di chi esplode %d" % [int(ab[0].hp), int(ur_max)])
+	ab = _cset([], ["ultimo_regalo"], 400.0, 680.0)
+	ab[1].hurt(500.0, Vector2.RIGHT, ab[0], Color.WHITE)
+	await _fly(3)
+	ck("Ultimo Regalo: lontano (oltre 3 personaggi) non fa niente", ab[0].hp == ab[0].max_hp, "vita %d" % int(ab[0].hp))
 	ab = _cset(["tascabile"], [])
 	ck("Tascabile: grande la metà (con meno vita anche un po' meno)", ab[0].sz < 0.5 and ab[0].sz >= 0.4, "grandezza %.2f" % ab[0].sz)
 	ab = _cset([], ["tascabile"])
@@ -2102,10 +2114,9 @@ func _vetrina() -> void:
 	# Guardia del Corpo
 	ab = _cset(["guardia"], ["armadio"])
 	await _parry(ab[0]); await _fly(30); shot("v_guardia")
-	# Rubacuori
-	ab = _cset(["rubacuori"], ["armadio"])
-	ab[0].hp = 40.0
-	_shoot(ab[0]); await _fly(34); shot("v_rubacuori")
+	# Zavorra
+	ab = _cset(["zavorra"], ["armadio"])
+	_shoot(ab[0]); await _fly(34); shot("v_zavorra")
 	# Girotondo e Rovente
 	ab = _cset(["girotondo", "rovente"], ["armadio"], 600.0, 720.0)
 	await _parry(ab[0]); await _fly(12); shot("v_girotondo_rovente")

@@ -160,6 +160,7 @@ var ram_dmg := 0.0
 var ram_hit := {}
 var hot_t := 0.0
 var hot_tick := 0.0
+var heavy_t := 0.0                # Zavorra: non può saltare e cade più veloce
 var slowed_t := 0.0               # Fermi Tutti!: al rallentatore
 var reflex_cd := 0.0
 var spikes_cd2 := 0.0
@@ -242,7 +243,7 @@ func spawn_at(p: Vector2) -> void:
 	_update_max_hp()
 	streak_n = 0; eye_n = 0; echo_q.clear(); magnet_t = 0.0; magnet_tgt = null
 	harpoon_cd = 0.0; fridge_cd = 0.0; heart_cd = 0.0; pull_t = 0.0; ram_t = 0.0; hot_t = 0.0
-	slowed_t = 0.0; reflex_cd = 0.0; spikes_cd2 = 0.0; air_top = p.y; orbit_cd = {}
+	slowed_t = 0.0; heavy_t = 0.0; reflex_cd = 0.0; spikes_cd2 = 0.0; air_top = p.y; orbit_cd = {}
 	hp = max_hp; hp_shown = hp
 	alive = true; visible = true
 	revive_t = 0.0
@@ -298,6 +299,8 @@ func step(dt: float) -> void:
 	if slowed_t > 0.0:
 		slowed_t -= dt
 		dt *= 0.3
+	if heavy_t > 0.0:
+		heavy_t -= dt
 	var s: Dictionary
 	if not next_state.is_empty():
 		s = next_state
@@ -402,7 +405,7 @@ func step(dt: float) -> void:
 			a = 1500.0
 		velocity.x = move_toward(velocity.x, target, a * dt)
 		# verticale
-		var g: float = GRAV * S.grav * env.grav
+		var g: float = GRAV * S.grav * env.grav * (1.6 if heavy_t > 0.0 else 1.0)
 		if velocity.y > 0.0: g *= 1.15
 		var maxf_ := MAXFALL
 		if shape == "patata":
@@ -453,7 +456,7 @@ func step(dt: float) -> void:
 					main.gadgets.explosion(global_position + Vector2(0, 30), 55.0, 10.0, self, col, 0.0)
 
 	# --- salti (memoria del tasto + coyote time); in acqua si nuota
-	if jump_buf > 0.0 and dash_t <= 0.0:
+	if jump_buf > 0.0 and dash_t <= 0.0 and heavy_t <= 0.0:
 		if in_water and not on_floor:
 			velocity.y = -520.0
 			jump_buf = 0.0; jumping = true
@@ -1098,9 +1101,12 @@ func on_shot_hit(q: Node, pos: Vector2, first: bool) -> void:
 	if S.fridge > 0.0 and fridge_cd <= 0.0:
 		fridge_cd = 2.0
 		main.gadgets.add_fridge(self, pos, int(S.fridge))
-	if S.heart > 0.0 and heart_cd <= 0.0:
-		heart_cd = 1.0
-		main.gadgets.add_heart(self, pos, 25.0 * S.heart)
+	if S.weight > 0.0 and q.alive:
+		# Zavorra: 2 s (3 s con due copie) senza salti, e cade più veloce
+		q.heavy_t = maxf(q.heavy_t, 2.0 + (S.weight - 1.0))
+		if q.velocity.y < 0.0:
+			q.velocity.y = 0.0
+		G.fx_add.ring(q.center(), 8.0, 40.0, Color(0.5, 0.5, 0.55), 0.25, 4.0, 0.9)
 	if first:
 		if S.thief > 0.0 and q.alive:
 			var n := mini(int(S.thief), q.ammo)
@@ -1119,9 +1125,10 @@ func on_shot_miss() -> void:
 
 ## Riflesso Condizionato: un proiettile sparato sta per colpirti e la carta è pronta: lo pari da solo.
 func reflex_parry(b: Dictionary) -> bool:
-	if S.reflex <= 0.0 or reflex_cd > 0.0 or parry_t > 0.0 or not b.get("fired", false):
+	# usa la tua parata: solo se è pronta, e poi riparte l'attesa normale
+	if S.reflex <= 0.0 or parry_cd > 0.0 or parry_t > 0.0 or not b.get("fired", false):
 		return false
-	reflex_cd = 4.0 if S.reflex < 2.0 else 3.0
+	parry_cd = S.parry_cd
 	parry_t = S.parry_t - 0.1   # parata normale, non perfetta
 	G.fx_add.ring(center(), 10.0, 60.0, Color(1, 1, 1), 0.25, 4.0, 0.9)
 	trigger("parry")
@@ -1227,6 +1234,10 @@ func die(dir: Vector2, from: Node) -> void:
 	visible = false
 	hp = 0.0
 	respawn_t = 2.0
+	# Ultimo Regalo: esplodi (80 danni, 120 con due copie), raggio 3 personaggi
+	if S.gift > 0.0:
+		main.gadgets.explosion(center(), 3.0 * Cards.CH, 80.0 + 40.0 * (S.gift - 1.0), self, col, 0.0, false, true)
+		G.fx_add.ring(center(), 20.0, 3.0 * Cards.CH, col.lightened(0.3), 0.35, 8.0, 0.9)
 	explode(dir)
 	# eliminazione: grande schizzo del suo colore tutt'intorno e un anello che si allarga
 	G.fx.splash(center(), dir, 26, col, 900.0, PI)
@@ -1555,6 +1566,12 @@ func _status_fx(a: float) -> void:
 		draw_circle(c, hr, Color(1.0, 0.45, 0.1, 0.10 * a))
 		draw_arc(c, hr - 2.0 + sin(G.sim_time * 20.0) * 2.0, 0, TAU, 40, Color(1.0, 0.55, 0.15, 0.7 * a), 3.0, true)
 	# Fermi Tutti!: al rallentatore
+	if heavy_t > 0.0:
+		# Zavorra: un peso appeso ai piedi
+		var fp := Vector2(0, (FEET + 6.0) * sz)
+		draw_line(Vector2(0, FEET * sz * 0.5), fp, Color(0.25, 0.25, 0.3, a), 2.0)
+		draw_rect(Rect2(fp + Vector2(-9, 0), Vector2(18, 12)), Color(0.3, 0.3, 0.35, a))
+		draw_rect(Rect2(fp + Vector2(-9, 0), Vector2(18, 12)), Color(0.1, 0.1, 0.12, a), false, 2.0)
 	if slowed_t > 0.0:
 		draw_arc(c, 30.0 * sz, 0, TAU, 28, Color(0.6, 0.85, 1.0, 0.8 * a), 3.0, true)
 		draw_arc(c, 36.0 * sz, G.sim_time, G.sim_time + 2.0, 12, Color(0.8, 0.95, 1.0, 0.8 * a), 2.0, true)

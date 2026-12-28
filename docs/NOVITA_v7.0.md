@@ -1,5 +1,11 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.0.2
+- **Rubacuori tolta.** Al suo posto **Zavorra** (Colpo a segno): per 2 s il nemico colpito non può saltare e cade più veloce (gravità ×1,6); con due copie 3 s. Vantaggio: velocità del proiettile +40%. Svantaggio: tempo di ricarica +0,25 s. Si vede un peso appeso ai piedi del nemico.
+- **Trofeo tolta.** Al suo posto **Ultimo Regalo** (Altri momenti): quando vieni eliminato esplodi, 80 danni (120 con due copie) a chi è entro 3 personaggi. Vantaggio: vita +30%. Se l'esplosione elimina anche l'altro, il duello è pari.
+- **Riflesso Condizionato:** prima parava da sola un proiettile ogni 4 s, in più alla tua parata normale. Ora usa la tua parata: para da sola solo se la parata è pronta, e poi la parata va in attesa come se l'avessi premuta. Svantaggio nuovo: attesa della parata +1 s (da 4 a 5 s).
+- **Prove nel gioco:** 90 controlli, 0 errori. Zavorra: con il peso il salto non parte (0 di altezza), dopo 2 s si salta di nuovo (103). Ultimo Regalo: 80 danni a chi è vicino, 0 a chi è oltre 3 personaggi. Riflesso: il primo colpo torna indietro; con la parata in attesa il colpo arriva.
+
 ## 7.0.1
 - **Rarità tolte:** ogni carta esce con la stessa probabilità. Su 5000 pescate ogni carta è uscita da 439 a 537 volte (atteso 500). Sulla carta non c'è più l'etichetta della rarità.
 - **Doppietta:** prima "+1 proiettile per sparo, munizioni −1"; ora "+1 proiettile per sparo, tempo di ricarica +0,5 s". Le munizioni restano 3.

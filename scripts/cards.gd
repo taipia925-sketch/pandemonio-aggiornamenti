@@ -37,7 +37,7 @@ const BASE := {
 	"thief": 0.0, "heart": 0.0, "streak": 0.0, "faro": 0.0, "ram": 0.0, "hot": 0.0, "guard": 0.0,
 	"swap": 0.0, "mutiny": 0.0, "freeze_all": 0.0, "tag": 0.0, "interest": 0.0, "spikes2": 0.0,
 	"eye": 0.0, "reflex": 0.0, "last_stand": 0.0, "stomp2": 0.0, "bombs": 0.0, "toss": 0.0, "mule": 0.0,
-	"orbit2": 0.0, "trophy": 0.0,
+	"orbit2": 0.0, "trophy": 0.0, "weight": 0.0, "gift": 0.0,
 	# --- versioni vecchie (spente)
 	"dash_ghost": 0.0, "wall_split": 0.0, "last_shot": 0.0, "adren": 0.0,
 	"explode": 0.0, "poison": 0.0, "slow": 0.0, "pierce_walls": 0.0, "boomerang": 0.0, "mines": 0.0,
@@ -53,7 +53,7 @@ const BASE := {
 ## Eventi «Quando…» (per la CPU e per le prove).
 const TRIG := {
 	"parry": ["faro", "ram", "hot", "guard", "swap", "mutiny", "freeze_all", "tag", "interest"],
-	"hit": ["magnet", "harpoon", "fridge", "thief", "heart", "streak"],
+	"hit": ["magnet", "harpoon", "fridge", "thief", "weight", "streak"],
 	"hurt": ["spikes2", "eye", "reflex"],
 }
 const EV_NAME := {"parry": "Quando pari", "hit": "Colpo a segno", "hurt": "Colpo subito"}
@@ -126,8 +126,8 @@ const LIST := [
 		"Colpo a segno: 1 s dopo, in quel punto cade un frigorifero", R, [], ["Tempo di ricarica +0,25 s"]],
 	["manolesta", "Manolesta", 2, "mag", {"thief": ["+", 1]},
 		"Colpo a segno: rubi 1 munizione al nemico", NC, [], []],
-	["rubacuori", "Rubacuori", 2, "heart", {"heart": ["+", 1], "max_hp": ["*", 1.3]},
-		"Colpo a segno: cade un cuore, chi lo prende recupera 25 vita", C, ["Vita +30%"], []],
+	["zavorra", "Zavorra", 2, "drop", {"weight": ["+", 1], "bullet_v": ["*", 1.4], "reload": ["+", 0.25]},
+		"Colpo a segno: per 2 s il nemico non può saltare e cade più veloce", C, ["Velocità del proiettile +40%"], ["Tempo di ricarica +0,25 s"]],
 	["filotto", "Filotto", 2, "target", {"streak": ["+", 1], "bullet_v": ["*", 1.5]},
 		"Colpi a segno di fila: danno +50% ogni volta. Se sbagli, si azzera", NC, ["Velocità del proiettile +50%"], []],
 	# ------------------------------------------------------------------ QUANDO PARI
@@ -154,8 +154,8 @@ const LIST := [
 		"Colpo subito: 8 proiettili partono tutt'intorno a te", C, ["Vita +30%"], []],
 	["occhio", "Occhio per Occhio", 4, "fang", {"eye": ["+", 1]},
 		"Colpo subito: il tuo prossimo colpo fa danno +100%", NC, [], []],
-	["riflesso", "Riflesso Condizionato", 4, "shield", {"reflex": ["+", 1]},
-		"Ogni 4 s il primo proiettile che ti arriva addosso lo pari da solo", R, [], []],
+	["riflesso", "Riflesso Condizionato", 4, "shield", {"reflex": ["+", 1], "parry_cd": ["+", 1.0]},
+		"Se la parata è pronta, para da sola il primo proiettile che ti arriva addosso", R, [], ["Attesa della parata +1 s"]],
 	["ultima_spiaggia", "Ultima Spiaggia", 4, "pulse", {"last_stand": ["+", 1]},
 		"Vita sotto metà: velocità di sparo +100% e munizioni infinite", C, [], []],
 	# ------------------------------------------------------------------ ALTRI MOMENTI
@@ -169,8 +169,8 @@ const LIST := [
 		"Ogni sparo ti lancia dalla parte opposta", NC, ["Danno +35%"], []],
 	["girotondo", "Girotondo", 5, "orbit", {"orbit2": ["+", 1], "mag": ["+", 2]},
 		"Le munizioni ti girano intorno: 30 danni a chi le tocca", NC, ["Munizioni +2"], []],
-	["trofeo", "Trofeo", 5, "titan", {"trophy": ["+", 1]},
-		"Ogni eliminazione: vita piena, e +50% di vita fino a fine round", NC, [], []],
+	["ultimo_regalo", "Ultimo Regalo", 5, "blastjump", {"gift": ["+", 1], "max_hp": ["*", 1.3]},
+		"Quando vieni eliminato esplodi: 80 danni intorno a te", C, ["Vita +30%"], []],
 	["tascabile", "Tascabile", 5, "feather", {"size": ["*", 0.5], "run": ["*", 1.2], "max_hp": ["*", 0.75]},
 		"Sei grande la metà", C, ["Grandezza del personaggio −50%", "Velocità di movimento +20%"], ["Vita −25%"]],
 ]
