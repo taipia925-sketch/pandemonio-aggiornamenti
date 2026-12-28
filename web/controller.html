@@ -78,9 +78,34 @@ label{display:block;font-size:13px;color:var(--dim);margin:10px 2px 6px;font-wei
 #ready{z-index:4;padding:0 22px;height:44px;border-radius:22px;font-weight:900;font-size:16px;letter-spacing:1px;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35)}
 #ready.on{background:#3fcf5f;border-color:#3fcf5f;color:#08240f;box-shadow:0 0 24px rgba(63,207,95,.6)}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(8px + var(--sab));font-size:12px;color:var(--dim);white-space:nowrap;pointer-events:none}
+/* ---------- disposizione a zone (predefinita) ---------- */
+#pad.zones{background:#0a0a0d}
+.zbg{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.zhalf{position:absolute;top:0;bottom:0;width:50%;overflow:hidden}
+.zhalf.l{left:0;background:radial-gradient(70% 60% at 46% 30%,rgba(120,80,200,.10),rgba(0,0,0,0) 70%),linear-gradient(180deg,#101015,#0b0b0e)}
+.zhalf.r{right:0;background:radial-gradient(70% 60% at 54% 30%,rgba(60,200,130,.08),rgba(0,0,0,0) 70%),linear-gradient(180deg,#0e1211,#0b0c0d)}
+.zdiv{position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.07)}
+.zart{position:absolute;transform:translate(-50%,-50%);pointer-events:none;transition:filter .08s}
+.zart svg{display:block;width:100%;height:100%;overflow:visible}
+.zlab{position:absolute;transform:translate(-50%,-50%);pointer-events:none;font-weight:700;letter-spacing:.42em;padding-left:.42em;white-space:nowrap}
+.zfx{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .08s}
+.zfx.on{opacity:1}
+.zstick{position:absolute;transform:translate(-50%,-50%);pointer-events:none}
+.zstick svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.zstick .zk{position:absolute;left:50%;top:50%;width:24%;height:24%;margin:-12% 0 0 -12%;border-radius:50%;
+  background:radial-gradient(circle at 42% 34%,#6a6a70 0%,#3a3a3f 45%,#1d1d21 100%);box-shadow:0 6px 14px rgba(0,0,0,.7),inset 0 2px 2px rgba(255,255,255,.18),inset 0 -3px 6px rgba(0,0,0,.6)}
+.zstick .ring{transition:stroke-opacity .08s,stroke-width .08s}
+.zstick.on .ring{stroke-width:4.5}
+.zstick.fire .ring{stroke:#ffb27a}
+.zpill{position:absolute;transform:translate(-50%,-50%);height:40px;padding:0 16px;border-radius:20px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;letter-spacing:.08em;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.85)}
+.zpill b{font-size:15px}
+.zpill.down{background:rgba(255,255,255,.85);color:#111}
+#pad.zones #hint{bottom:calc(6px + var(--sab));color:rgba(255,255,255,.4)}
 /* modifica disposizione */
-.edit .c{outline:2px dashed var(--gold);outline-offset:4px}
-.edit .c.sel{outline-color:#fff;outline-style:solid}
+.edit .c,.edit .zstick,.edit .zpill{outline:2px dashed var(--gold);outline-offset:4px}
+.edit .c.sel,.edit .zstick.sel,.edit .zpill.sel{outline-color:#fff;outline-style:solid}
+.edit .zstick{border-radius:50%}
 #editbar{position:absolute;left:50%;top:calc(52px + var(--sat));transform:translateX(-50%);z-index:9;display:flex;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px}
 /* sovrapposizioni */
 .ov{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(8,5,12,.86);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);padding:20px;text-align:center}
@@ -146,9 +171,9 @@ input[type=range]{width:150px;accent-color:#ffb347}
 <div class="ov hidden" id="ov_rot"><div><div class="rot">📱</div><h2>Gira il telefono</h2><p>Il controller si usa in orizzontale.</p></div></div>
 <div class="ov hidden" id="menu"><div class="card">
   <div class="logo" style="font-size:24px">IMPOSTAZIONI</div>
-  <div class="row"><span>Disposizione</span><div class="seg" id="m_lay"><button data-v="full">Completa</button><button data-v="simple">Semplice</button><button data-v="left">Mancini</button></div></div>
+  <div class="row"><span>Disposizione</span><div class="seg" id="m_lay"><button data-v="zone">Zone</button><button data-v="zoneL">Zone mancini</button><button data-v="full">Classica</button></div></div>
   <div class="row"><span>Dimensione comandi</span><input type="range" id="m_size" min="70" max="140" step="5"></div>
-  <div class="row"><span>Mira e spara con la levetta destra</span><div class="seg" id="m_auto"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
+  <div class="row"><span>Classica: spara spingendo la levetta destra</span><div class="seg" id="m_auto"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
   <div class="row"><span>Levetta sinistra mobile</span><div class="seg" id="m_float"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
   <div class="row"><span>Vibrazione</span><div class="seg" id="m_vib"><button data-v="1">Sì</button><button data-v="0">No</button></div></div>
   <button class="mbtn" id="m_edit">Sposta e ridimensiona i pulsanti</button>
@@ -177,7 +202,10 @@ let ws = null, wantOnline = false, retry = 0, retryTimer = 0, rtt = 0;
 let me = {p: 0, c: "#ffb347", g: "title", r: false, mode: "duel", full: false};
 let cid = LS.getItem("pm_id");
 if (!cid) { cid = "p" + Math.random().toString(36).slice(2) + Date.now().toString(36); LS.setItem("pm_id", cid); }
-const cfg = Object.assign({lay: "full", size: 100, auto: 1, float: 1, vib: 1, pos: {}}, JSON.parse(LS.getItem("pm_cfg") || "{}"));
+const cfg = Object.assign({lay: "zone", size: 100, auto: 1, float: 1, vib: 1, pos: {}}, JSON.parse(LS.getItem("pm_cfg") || "{}"));
+// dalla 6.2 la disposizione predefinita è quella a zone (una volta sola, poi si sceglie dal menu)
+if ((cfg.v || 0) < 2) { cfg.v = 2; cfg.lay = cfg.lay === "left" ? "zoneL" : "zone"; }
+if (!["zone", "zoneL", "full"].includes(cfg.lay)) cfg.lay = "zone";
 const saveCfg = () => LS.setItem("pm_cfg", JSON.stringify(cfg));
 
 /* ------------------------------------------------------------------ ingresso */
@@ -262,7 +290,9 @@ function releaseAll(sendNow = true) {
   buttons = 0; barBits = 0; for (let i = 0; i < axes.length; i++) axes[i] = 0;
   pointers.clear();
   document.querySelectorAll(".down").forEach(e => e.classList.remove("down"));
-  document.querySelectorAll(".knob").forEach(k => k.style.transform = "");
+  document.querySelectorAll(".knob,.zk").forEach(k => k.style.transform = "");
+  document.querySelectorAll(".zstick").forEach(k => k.classList.remove("on", "fire"));
+  document.querySelectorAll(".zfx").forEach(k => k.classList.remove("on"));
   if (sendNow) send(true);
 }
 document.addEventListener("visibilitychange", () => {
@@ -297,13 +327,15 @@ function applyStatus() {
   $("pnum").textContent = me.p ? "P" + me.p : "–";
   let s = STATUS[me.g] ?? "";
   if (me.g === "lobby") {
-    if (me.p) s = "X: personaggio · Y: colore · prova i comandi!";
+    if (me.p) s = isZone() ? "Prova i comandi!" : "X: personaggio · Y: colore · prova i comandi!";
     else if (me.full) s = me.mode === "cpu" ? "Modalità contro la CPU: gioca un solo giocatore" : "Lobby piena: aspetta il prossimo giro";
     else s = "Entro in lobby…";
   }
   $("status").textContent = s;
   const ready = $("ready");
   if (ready) { ready.classList.toggle("hidden", !(me.g === "lobby" && me.p)); ready.classList.toggle("on", !!me.r); ready.textContent = me.r ? "✓ PRONTO" : "PRONTO?"; }
+  document.querySelectorAll(".zpill").forEach(e => e.classList.toggle("hidden", !(me.g === "lobby" && me.p)));
+  if (isZone()) $("hint").textContent = me.g === "lobby" ? "Spingi la levetta MIRA fino all'anello arancione per sparare" : "";
 }
 
 /* ------------------------------------------------------------------ disposizione dei comandi */
@@ -336,12 +368,189 @@ LAYOUTS.left = LAYOUTS.full.map(c => Object.assign({}, c, {x: c.k === "ready" ? 
 const ctl = $("ctl");
 let items = [];          // controlli visibili: {def, el, rect...}
 
+/* ------------------------------------------------------------------ disposizione a zone */
+// metà sinistra: levetta MOVIMENTO in basso, tutto il resto è PARATA
+// metà destra: levetta MIRA in basso (spinta fino all'anello arancione = SPARO), tutto il resto è SALTA
+const isZone = () => cfg.lay === "zone" || cfg.lay === "zoneL";
+const SHOOT_R = 0.775;                       // anello bianco / anello arancione
+const MENU_STATES = ["title", "menu", "options", "setup", "match_end", "pause"];
+const ZONE = {
+  move: {id: "move", k: "zstick", x: .19, y: .655, s: .49},
+  aim: {id: "aim", k: "zstick", x: .81, y: .655, s: .54},
+  X: {id: "X", k: "btn", x: .5, y: .82, b: BTN.X, t: "X", sub: "PERSONAGGIO", dx: -80},
+  Y: {id: "Y", k: "btn", x: .5, y: .82, b: BTN.Y, t: "Y", sub: "COLORE", dx: 80},
+};
+let zone = {mirror: false, fxL: null, fxR: null, dashUntil: 0};
+const SHIELD = "M50 5 L86 18 C86 50 74 76 50 95 C26 76 14 50 14 18 Z";
+const GLOW = id => `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+function svgShield() {
+  return `<svg viewBox="0 0 100 100"><defs>${GLOW("gs")}</defs>
+    <path d="${SHIELD}" fill="rgba(150,100,240,.07)" stroke="#a57cf2" stroke-width="5.5" stroke-linejoin="round" filter="url(#gs)"/>
+    <path d="${SHIELD}" transform="translate(50 50) scale(.76) translate(-50 -50)" fill="none" stroke="#caa8ff" stroke-width="3" stroke-linejoin="round" opacity=".9"/></svg>`;
+}
+function svgContours() {
+  let out = "";
+  for (let i = 0; i < 11; i++) {
+    const k = 1.32 + i * 0.24, rot = (i % 2 ? 2.5 : -2.5) + i * 0.6, o = Math.max(0.05, 0.34 - i * 0.028);
+    out += `<path d="${SHIELD}" transform="translate(50 52) rotate(${rot}) scale(${k} ${k * 0.93}) translate(-50 -50)" fill="none" stroke="#8c6fd8" stroke-opacity="${o.toFixed(3)}" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+  }
+  return `<svg viewBox="0 0 100 100">${out}</svg>`;
+}
+function svgChevrons() {
+  // tre frecce vuote, una sopra l'altra, come nel disegno
+  const ch = y => `16,${y + 34} 50,${y} 84,${y + 34} 84,${y + 45} 50,${y + 11} 16,${y + 45}`;
+  let out = "";
+  [[4, .62], [27, .82], [50, 1]].forEach(([y, o]) => out += `<polygon points="${ch(y)}" fill="rgba(70,230,150,.05)" stroke="#62e8a8" stroke-opacity="${o}" stroke-width="2.4" stroke-linejoin="miter"/>`);
+  return `<svg viewBox="0 0 100 100"><defs><filter id="gc" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs><g filter="url(#gc)">${out}</g></svg>`;
+}
+function svgChevLines() {
+  let out = "";
+  for (let i = 0; i < 16; i++) {
+    const a = -8 + i * 7.5;
+    out += `<polyline points="-150,${a + 200} 50,${a} 250,${a + 200}" fill="none" stroke="#3aa877" stroke-width="1.1" vector-effect="non-scaling-stroke" stroke-opacity="${Math.max(0.06, 0.42 - i * 0.022).toFixed(3)}"/>`;
+  }
+  return `<svg viewBox="0 0 100 100"><defs><radialGradient id="mf" cx="50%" cy="38%" r="55%"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <mask id="mc"><rect x="-150" y="-60" width="400" height="260" fill="url(#mf)"/></mask></defs><g mask="url(#mc)">${out}</g></svg>`;
+}
+function svgMove() {
+  const a1 = 160 * Math.PI / 180, a2 = 20 * Math.PI / 180, r = 76;
+  const p1 = [100 + r * Math.cos(a1), 100 + r * Math.sin(a1)], p2 = [100 + r * Math.cos(a2), 100 + r * Math.sin(a2)];
+  return `<svg viewBox="0 0 200 200"><defs>${GLOW("gm")}
+    <radialGradient id="bm" cx="45%" cy="38%" r="65%"><stop offset="0" stop-color="#2c2c31"/><stop offset="1" stop-color="#141417"/></radialGradient>
+    <path id="tm" d="M${p1[0].toFixed(1)} ${p1[1].toFixed(1)} A${r} ${r} 0 0 0 ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}"/></defs>
+    <circle cx="100" cy="100" r="99" fill="#0d0d10" stroke="rgba(255,255,255,.05)"/>
+    <circle cx="100" cy="100" r="88" fill="url(#bm)" stroke="rgba(255,255,255,.07)" stroke-width="1.2"/>
+    <circle class="ring" cx="100" cy="100" r="64" fill="none" stroke="#3ad8f2" stroke-width="3.2" filter="url(#gm)"/>
+    <text font-size="11.5" font-weight="700" letter-spacing="2.2" fill="rgba(235,240,245,.78)" text-anchor="middle"><textPath href="#tm" startOffset="50%">MOVIMENTO</textPath></text></svg>`;
+}
+function svgAim() {
+  const r = 80, a1 = 115 * Math.PI / 180, a2 = 65 * Math.PI / 180;
+  const p1 = [100 + r * Math.cos(a1), 100 + r * Math.sin(a1)], p2 = [100 + r * Math.cos(a2), 100 + r * Math.sin(a2)];
+  return `<svg viewBox="0 0 200 200"><defs>${GLOW("ga")}
+    <radialGradient id="ba" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#24201f"/><stop offset=".8" stop-color="#2b1a13"/><stop offset="1" stop-color="#3a2014"/></radialGradient></defs>
+    <circle cx="100" cy="100" r="99" fill="#0d0d10" stroke="rgba(255,255,255,.05)"/>
+    <circle cx="100" cy="100" r="93" fill="url(#ba)" stroke="rgba(255,140,80,.12)" stroke-width="1.2"/>
+    <path class="ring" d="M${p1[0].toFixed(1)} ${p1[1].toFixed(1)} A${r} ${r} 0 1 1 ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}" fill="none" stroke="#ff6b2c" stroke-width="3.6" stroke-linecap="round" filter="url(#ga)"/>
+    <circle cx="100" cy="100" r="62" fill="#131315" stroke="rgba(255,255,255,.78)" stroke-width="1.5"/>
+    <text x="100" y="148" font-size="11" font-weight="700" letter-spacing="2" fill="rgba(235,235,240,.85)" text-anchor="middle">MIRA</text>
+    <text x="100" y="186" font-size="12.5" font-weight="800" letter-spacing="2" fill="#ffab84" text-anchor="middle">SPARO</text></svg>`;
+}
+function zpos(d) {
+  const c = (cfg.pos[cfg.lay] || {})[d.id];
+  const x = zone.mirror && d.k === "zstick" ? 1 - d.x : d.x;
+  return Object.assign({}, d, {x}, c ? Object.assign({dx: 0}, c) : {});
+}
+function layoutZones() {
+  $("pad").classList.add("zones");
+  ctl.innerHTML = ""; items = [];
+  zone.mirror = cfg.lay === "zoneL";
+  const W = innerWidth, H = innerHeight, k = cfg.size / 100;
+  const fx = x => zone.mirror ? 1 - x : x;
+  const bg = document.createElement("div"); bg.className = "zbg";
+  const parX = fx(.367) * W, jmpX = fx(.633) * W, artY = .285 * H;
+  const half = (side, cls) => `<div class="zhalf ${side}"><div class="zfx ${cls}"></div></div>`;
+  // il bagliore quando si tiene premuta la zona
+  const glowP = `background:radial-gradient(45% 55% at ${zone.mirror ? 64 : 36}% 32%,rgba(150,100,255,.22),rgba(0,0,0,0) 75%)`;
+  const glowJ = `background:radial-gradient(45% 55% at ${zone.mirror ? 36 : 64}% 32%,rgba(70,230,150,.18),rgba(0,0,0,0) 75%)`;
+  bg.innerHTML = half("l", zone.mirror ? "zj" : "zp") + half("r", zone.mirror ? "zp" : "zj") + `<div class="zdiv"></div>`;
+  ctl.appendChild(bg);
+  zone.fxP = bg.querySelector(".zp"); zone.fxJ = bg.querySelector(".zj");
+  zone.fxP.setAttribute("style", glowP.replace(/at \d+%/, "at " + (zone.mirror ? 64 : 72) + "%"));
+  zone.fxJ.setAttribute("style", glowJ.replace(/at \d+%/, "at " + (zone.mirror ? 72 : 28) + "%"));
+  const art = (html, x, y, w, h, into) => {
+    const e = document.createElement("div"); e.className = "zart";
+    const ox = into && into.classList.contains("r") ? W / 2 : 0;
+    e.style.cssText = `left:${x - ox}px;top:${y}px;width:${w}px;height:${h}px`; e.innerHTML = html; (into || ctl).appendChild(e); return e;
+  };
+  const halfOf = x => bg.querySelector(x < W / 2 ? ".zhalf.l" : ".zhalf.r");
+  art(svgContours(), parX, artY + .02 * H, .30 * H, .30 * H, halfOf(parX));
+  zone.shield = art(svgShield(), parX, artY, .27 * H, .27 * H);
+  art(svgChevLines(), jmpX, artY + .06 * H, .62 * H, .62 * H, halfOf(jmpX));
+  zone.chev = art(svgChevrons(), jmpX, artY, .25 * H, .25 * H);
+  const lab = (t, x, col) => { const e = document.createElement("div"); e.className = "zlab"; e.textContent = t;
+    e.style.cssText = `left:${x}px;top:${artY + .19 * H}px;font-size:${Math.max(13, .05 * H)}px;color:${col}`; ctl.appendChild(e); };
+  lab("PARATA", parX, "#c7b0ff"); lab("SALTA", jmpX, "#8de9bf");
+  for (const id of ["move", "aim"]) {
+    const d = zpos(ZONE[id]);
+    const size = Math.max(120, d.s * H * k * (d.scale || 1));
+    const el = document.createElement("div"); el.className = "zstick"; el.dataset.id = id;
+    const cx = d.x * W, cy = d.y * H;
+    el.style.cssText = `left:${cx}px;top:${cy}px;width:${size}px;height:${size}px`;
+    el.innerHTML = (id === "move" ? svgMove() : svgAim()) + `<div class="zk"></div>`;
+    ctl.appendChild(el);
+    items.push({d, el, cx, cy, w: size, h: size, r: size / 2, travel: size * (id === "move" ? .32 : .40)});
+  }
+  for (const id of ["X", "Y"]) {
+    const d = zpos(ZONE[id]);
+    const el = document.createElement("div"); el.className = "zpill"; el.dataset.id = id;
+    const cx = d.x * W + (d.dx || 0), cy = d.y * H;
+    el.style.left = cx + "px"; el.style.top = cy + "px";
+    el.innerHTML = `<b>${d.t}</b>${d.sub}`;
+    ctl.appendChild(el);
+    items.push({d, el, cx, cy, w: 150, h: 40, r: 20});
+  }
+  const rd = document.createElement("button"); rd.id = "ready"; rd.className = "c small";
+  rd.style.left = (.5 * W) + "px"; rd.style.top = (.64 * H) + "px";
+  rd.onclick = () => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({t: "ready", v: !me.r})); me.r = !me.r; applyStatus(); tap(); };
+  ctl.appendChild(rd); items.push({d: {id: "ready", k: "ready"}, el: rd, cx: .5 * W, cy: .64 * H, r: 0});
+  applyStatus();
+}
+function zoneStick(id) { return items.find(i => i.d.id === id); }
+function zoneDown(e) {
+  const x = e.clientX, y = e.clientY, W = innerWidth, H = innerHeight;
+  const pill = hitButton(x, y);
+  if (pill) { pointers.set(e.pointerId, {kind: "btn", hit: new Set([pill.d.b])}); recompute(); return; }
+  const moveSide = (x < W / 2) !== zone.mirror;
+  const st = zoneStick(moveSide ? "move" : "aim");
+  const near = Math.hypot(x - st.cx, y - st.cy) <= st.r * 1.25 || y >= H * 0.52;
+  if (near && ![...pointers.values()].some(p => p.item === st)) {
+    const free = st.d.id === "move" && cfg.float;
+    const p = {kind: "zstick", item: st, ox: free ? x : st.cx, oy: free ? y : st.cy};
+    pointers.set(e.pointerId, p);
+    zStickMove(p, x, y);
+  } else {
+    pointers.set(e.pointerId, {kind: "zone", act: moveSide ? "parry" : "jump", x0: x, y0: y, t0: performance.now()});
+    recompute();
+  }
+}
+function zStickMove(p, x, y) {
+  const it = p.item, R = it.travel;
+  let dx = x - p.ox, dy = y - p.oy;
+  const l = Math.hypot(dx, dy);
+  if (l > R) { dx *= R / l; dy *= R / l; }
+  it.el.querySelector(".zk").style.transform = `translate(${dx}px, ${dy}px)`;
+  it.el.classList.add("on");
+  const i = it.d.id === "move" ? 0 : 2;
+  axes[i] = dx / R; axes[i + 1] = dy / R;
+  if (i === 2) it.el.classList.toggle("fire", Math.hypot(dx, dy) / R > SHOOT_R);
+  dirty = true;
+  recompute();
+}
+function zStickEnd(p) {
+  const it = p.item;
+  it.el.querySelector(".zk").style.transform = "";
+  it.el.classList.remove("on", "fire");
+  const i = it.d.id === "move" ? 0 : 2;
+  axes[i] = 0; axes[i + 1] = 0; dirty = true;
+  recompute();
+}
+function zoneMove(e, p) {
+  if (p.kind === "zstick") return zStickMove(p, e.clientX, e.clientY);
+  if (p.kind === "zone" && p.act === "parry" && !p.swiped && performance.now() - p.t0 < 300 &&
+      Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > innerHeight * 0.09) {
+    // colpo di dito veloce nella zona PARATA = scatto (serve solo con la carta dello scatto)
+    p.swiped = true; zone.dashUntil = performance.now() + 140; recompute(); setTimeout(recompute, 160);
+  }
+}
+
 function curLayout() {
   const base = LAYOUTS[cfg.lay] || LAYOUTS.full;
   const custom = (cfg.pos[cfg.lay] || {});
   return base.map(d => Object.assign({}, d, custom[d.id] || {}));
 }
 function layout() {
+  if (isZone()) return layoutZones();
+  $("pad").classList.remove("zones");
   ctl.innerHTML = ""; items = [];
   const W = innerWidth, H = innerHeight;
   const k = cfg.size / 100;
@@ -387,6 +596,7 @@ function hitButton(x, y) {
   let best = null, bd = 1e9;
   for (const it of items) {
     if (it.d.k !== "btn" && it.d.k !== "trig") continue;
+    if (it.el.classList.contains("hidden")) continue;
     const hw = (it.w || it.h) / 2 * 1.18, hh = it.h / 2 * 1.18;
     const dx = (x - it.cx) / hw, dy = (y - it.cy) / hh;
     const dd = dx * dx + dy * dy;
@@ -417,22 +627,34 @@ function hitStick(x, y) {
 }
 function recompute() {
   let b = 0; axes[4] = 0; axes[5] = 0;
+  let zp = false, zj = false;
   for (const p of pointers.values()) {
+    if (p.kind === "zone") { if (p.act === "jump") zj = true; else zp = true; continue; }
     if (p.kind !== "btn") continue;
     for (const v of p.hit) { if (v >= 100) axes[v - 100] = 1; else b |= (1 << v); }
   }
+  if (isZone()) {
+    if (zj) b |= 1 << BTN.A;
+    // nei menu la zona PARATA fa da "indietro" (B); in lobby e in partita para (L2)
+    if (zp) { if (MENU_STATES.includes(me.g)) b |= 1 << BTN.B; else axes[4] = 1; }
+    if (performance.now() < zone.dashUntil && !MENU_STATES.includes(me.g)) b |= 1 << BTN.B;
+    if (Math.hypot(axes[2], axes[3]) > SHOOT_R) axes[5] = 1;
+    if (zone.fxP) { zone.fxP.classList.toggle("on", zp); zone.fxJ.classList.toggle("on", zj); }
+    if (zone.shield) { zone.shield.style.filter = zp ? "brightness(1.6)" : ""; zone.chev.style.filter = zj ? "brightness(1.6)" : ""; }
+  }
   // spara mirando: levetta destra spinta a fondo = grilletto destro
-  if (cfg.auto && cfg.lay !== "simple" && Math.hypot(axes[2], axes[3]) > 0.82) axes[5] = 1;
+  else if (cfg.auto && Math.hypot(axes[2], axes[3]) > 0.82) axes[5] = 1;
   // tasti fisici della barra (SELECT / START)
   b |= barBits;
   if (b !== buttons) { const newly = b & ~buttons; buttons = b; if (newly) tap(); }
   for (const it of items) {
-    if (it.d.k === "btn") it.el.classList.toggle("down", !!(buttons & (1 << it.d.b)));
+    if (it.d.k === "btn") it.el.classList.toggle("down", !!(buttons & (1 << it.d.b)) && pillHeld(it.d.b));
     if (it.d.k === "trig") it.el.classList.toggle("down", axes[it.d.ax] > 0.5);
     if (it.d.k === "dpad") it.el.querySelectorAll(".d").forEach(e => e.classList.toggle("down", !!(buttons & (1 << +e.dataset.b))));
   }
   dirty = true; send();
 }
+function pillHeld(bt) { return !isZone() || [...pointers.values()].some(p => p.kind === "btn" && p.hit.has(bt)); }
 function stickMove(p, x, y) {
   const it = p.item, R = it.r * 0.78;
   let dx = x - p.ox, dy = y - p.oy;
@@ -468,6 +690,7 @@ ctl.addEventListener("pointerdown", e => {
   if (e.target.id === "ready") return;
   e.preventDefault();
   if (editMode) return editDown(e);
+  if (isZone()) { zoneDown(e); try { ctl.setPointerCapture(e.pointerId); } catch (_) {} return; }
   const st = hitStick(e.clientX, e.clientY);
   if (st && ![...pointers.values()].some(p => p.item === st)) {
     const free = st.d.id === "move" && cfg.float;
@@ -486,6 +709,7 @@ ctl.addEventListener("pointermove", e => {
   const p = pointers.get(e.pointerId);
   if (!p) return;
   e.preventDefault();
+  if (isZone()) return zoneMove(e, p);
   if (p.kind === "stick") stickMove(p, e.clientX, e.clientY);
   else {
     const h = hitsAt(e.clientX, e.clientY);
@@ -498,7 +722,8 @@ function endPtr(e) {
   const p = pointers.get(e.pointerId);
   if (!p) return;
   pointers.delete(e.pointerId);
-  if (p.kind === "stick") stickEnd(p); else recompute();
+  if (p.kind === "zstick") zStickEnd(p);
+  else if (p.kind === "stick") stickEnd(p); else recompute();
 }
 ctl.addEventListener("pointerup", endPtr);
 ctl.addEventListener("pointercancel", endPtr);
