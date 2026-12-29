@@ -108,6 +108,7 @@ class Art:
         n = np.random.default_rng(self.rng.randint(0, 99999)).normal(0, 0.012, (S, S, 1)).astype(np.float32)
         self.img += n
         self._backdrop(col)
+        self._pattern(col)
         if rays:
             def f(ctx):
                 ox, oy = cx * S, cy * S
@@ -150,6 +151,61 @@ class Art:
                 ctx.set_source_rgba(*light(col, 0.4), rng.uniform(0.15, 0.5))
                 ctx.fill()
         self.draw(dust, "add", blur=1.5)
+
+    def _pattern(self, col):
+        """Motivo leggero della famiglia, per riconoscerla a colpo d'occhio."""
+        f = self.fam
+        lc = light(col, 0.3)
+
+        def pat(ctx):
+            ctx.set_source_rgba(*lc, 1)
+            if f == 0:      # numeri: griglia da progetto
+                for i in range(0, S + 1, 64):
+                    ctx.move_to(i, 0); ctx.line_to(i, S)
+                    ctx.move_to(0, i); ctx.line_to(S, i)
+                ctx.set_line_width(2); ctx.stroke()
+            elif f == 1:    # proiettili: righe di sparo oblique
+                for i in range(-S, S * 2, 90):
+                    ctx.move_to(i, 0); ctx.line_to(i + S * 0.4, S)
+                ctx.set_line_width(3); ctx.stroke()
+            elif f == 2:    # colpo a segno: mirini
+                for (x, y, r) in [(140, 160, 90), (880, 220, 120), (820, 820, 70), (170, 760, 60)]:
+                    ctx.arc(x, y, r, 0, math.tau); ctx.new_sub_path()
+                    ctx.move_to(x - r * 1.3, y); ctx.line_to(x + r * 1.3, y)
+                    ctx.move_to(x, y - r * 1.3); ctx.line_to(x, y + r * 1.3)
+                ctx.set_line_width(4); ctx.stroke()
+            elif f == 3:    # quando pari: esagoni dello scudo
+                r = 58
+                for j in range(-1, 12):
+                    for i in range(-1, 11):
+                        cx = i * r * 1.732 + (j % 2) * r * 0.866
+                        cy = j * r * 1.5
+                        for k in range(7):
+                            an = math.pi / 6 + k * math.pi / 3
+                            px, py = cx + math.cos(an) * r * 0.92, cy + math.sin(an) * r * 0.92
+                            (ctx.move_to if k == 0 else ctx.line_to)(px, py)
+                ctx.set_line_width(3); ctx.stroke()
+            elif f == 4:    # colpo subito: crepe
+                rng = random.Random(7)
+                for (x, y) in [(120, 120), (900, 160), (880, 860), (140, 880)]:
+                    for k in range(5):
+                        an = rng.uniform(0, math.tau); px, py = x, y
+                        ctx.move_to(px, py)
+                        for step in range(4):
+                            an += rng.uniform(-0.6, 0.6)
+                            px += math.cos(an) * 60; py += math.sin(an) * 60
+                            ctx.line_to(px, py)
+                ctx.set_line_width(4); ctx.stroke()
+            else:           # altri momenti: frecce di movimento
+                for (x, y, an) in [(150, 150, -0.6), (860, 180, 0.5), (860, 820, 2.4), (160, 840, -2.4)]:
+                    for k in range(3):
+                        d = k * 40
+                        px, py = x + math.cos(an) * d, y + math.sin(an) * d
+                        ctx.move_to(px + math.cos(an + 2.4) * 40, py + math.sin(an + 2.4) * 40)
+                        ctx.line_to(px, py)
+                        ctx.line_to(px + math.cos(an - 2.4) * 40, py + math.sin(an - 2.4) * 40)
+                ctx.set_line_width(8); ctx.stroke()
+        self.draw(pat, "add", blur=1.0, alpha=0.06)
 
     def speed_bg(self, col, ang=0.0, n=26, alpha=0.08):
         def f(ctx):
@@ -420,8 +476,13 @@ def fighter(art, x, y, s=1.0, col=None, face=1, gun=True, aim=0.0, pose="stand",
         head(c); c.set_source_rgb(*rim); c.fill()
         c.restore()
         stroke_legs(c, 40 * s, bc)
-        body(c); c.set_source_rgb(*bc); c.fill()
-        head(c); c.set_source_rgb(*bc); c.fill()
+        # busto e casco con un poco di luce dall'alto, dal lato della luce di taglio
+        g = cairo.LinearGradient(x - face * 80 * s, y - 380 * s, x + face * 60 * s, y - 100 * s)
+        g.add_color_stop_rgb(0, *mix(bc, rim, 0.16))
+        g.add_color_stop_rgb(0.55, *bc)
+        g.add_color_stop_rgb(1, *dark(bc, 0.3))
+        body(c); c.set_source(g); c.fill()
+        head(c); c.set_source(g); c.fill()
         # sciarpa / fascia
         hx = x + face * 6 * s
         c.move_to(hx - face * 50 * s, y - 280 * s)
@@ -453,6 +514,10 @@ def fighter(art, x, y, s=1.0, col=None, face=1, gun=True, aim=0.0, pose="stand",
         c.set_source_rgb(*mix(bc, (0, 0, 0), 0.5)); c.fill()
 
     st_ = {"stand": (34, 34, 0, 0), "run": (70, -10, -30, 0), "jump": (40, 20, -60, -40), "crouch": (60, 60, 0, 0)}[pose]
+    if pose != "jump":
+        # ombra di contatto sotto i piedi
+        art.draw(lambda c: (c.save(), c.translate(x, y + 4 * s), c.scale(1, 0.16), c.arc(0, 0, 95 * s, 0, math.tau), c.restore(),
+                            c.set_source_rgba(0, 0, 0, 0.55), c.fill()), blur=8 * s, alpha=alpha)
     art.draw(sil, alpha=alpha)
     # occhi: due fessure inclinate
     hx = x + face * 18 * s
@@ -511,18 +576,17 @@ def _gun(ctx, gx, gy, s, face, aim, bc=(0.13, 0.12, 0.16), rim=(1, 1, 1)):
     ctx.rotate(aim)
 
     def g(c):
-        rrect(c, -10 * s, -20 * s, 125 * s, 36 * s, 8 * s)
-        rrect(c, 2 * s, 0, 34 * s, 58 * s, 8 * s)
-    ctx.save()
-    ctx.translate(0, -6 * s)
+        rrect(c, -14 * s, -22 * s, 104 * s, 30 * s, 7 * s)      # carrello
+        rrect(c, 80 * s, -18 * s, 40 * s, 22 * s, 5 * s)       # canna
+        c.move_to(-6 * s, 4 * s); c.line_to(30 * s, 4 * s); c.line_to(38 * s, 62 * s); c.line_to(2 * s, 64 * s); c.close_path()
+    ctx.save(); ctx.translate(-3 * s, -5 * s); g(ctx); ctx.set_source_rgb(*rim); ctx.fill(); ctx.restore()
     g(ctx)
-    ctx.set_source_rgb(*rim)
+    ctx.set_source_rgb(*mix(bc, (0.3, 0.3, 0.35), 0.55))
     ctx.fill()
-    ctx.restore()
-    g(ctx)
-    ctx.set_source_rgb(*mix(bc, (0.3, 0.3, 0.35), 0.5))
+    rrect(ctx, 6 * s, -16 * s, 70 * s, 8 * s, 3 * s)
+    ctx.set_source_rgba(*mix(bc, rim, 0.35), 1)
     ctx.fill()
-    ctx.arc(8 * s, 10 * s, 22 * s, 0, math.tau)
+    ctx.arc(14 * s, 14 * s, 22 * s, 0, math.tau)
     ctx.set_source_rgb(*bc)
     ctx.fill()
     ctx.restore()

@@ -1,5 +1,11 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.1.2 — terza passata sulle illustrazioni
+- **Motivo di famiglia sullo sfondo**, leggero: griglia (Numeri), righe oblique (Proiettili), mirini (Colpo a segno), esagoni dello scudo (Quando pari), crepe (Colpo subito), frecce (Altri momenti).
+- **Personaggi:** ombra sotto i piedi, busto con un poco di luce dall'alto, pistola in mano con canna e impugnatura (prima un rettangolo).
+- **Rifatte:** Filotto (colpi in fila sempre più grossi + gradi sopra il nemico; prima tre bersagli), Calamita (percorsi più puliti), Sesto Senso (i percorsi dei proiettili in arrivo si vedono già), Guardia del Corpo (torretta con canna lunga e 3 munizioni visibili).
+- **Prova automatica di Calcio di Mulo:** la distanza misurata cambia da una prova all'altra senza modifiche al gioco (118, 122, 131 e 151 in quattro prove); soglia portata da "almeno 135" ad "almeno 100" (circa 2 personaggi). Il lancio misurato è sempre -777.
+
 ## 7.1.1 — seconda passata sulle illustrazioni
 - **Personaggio:** aggiunti braccio, spallaccio, cintura e stivali; inquadratura più stretta su 37 carte (personaggi più grandi nella carta).
 - **Pistola disegnata di nuovo** (mirini, cane, impugnatura zigrinata, bocca della canna) per Mani Svelte, Grilletto Facile, Doppietta, Usa e Getta.
@@ -32,10 +38,10 @@ Tutte le carte vecchie (60 carte e 12 combo) sono state tolte. Al loro posto ci 
 |---|---|
 | Numeri (15) | Supersonico, Tutto o Niente, Armadio, Mani Svelte, Grilletto Facile, Idrante, Ventaglio, Doppietta, Colpo Secco, Palla di Cannone, Argento Vivo, Sesto Senso, Muro di Gomma, Flipper, Toccata e Fuga |
 | Proiettili (9) | Boomerang, Dritto al Punto, Gemelli, Agguato, Campo Minato, Cometa, Gran Finale, Giro del Mondo, Déjà Vu |
-| Colpo a segno (6) | Calamita, Arpione, Consegna a Domicilio, Manolesta, Rubacuori, Filotto |
+| Colpo a segno (6) | Calamita, Arpione, Consegna a Domicilio, Manolesta, Zavorra, Filotto |
 | Quando pari (9) | Faro, Ariete, Rovente, Guardia del Corpo, Scambio di Persona, Ammutinamento, Fermi Tutti!, Ce l'Hai!, Con gli Interessi |
 | Colpo subito (4) | Riccio, Occhio per Occhio, Riflesso Condizionato, Ultima Spiaggia |
-| Altri momenti (7) | Pestone, Attenti Sotto!, Usa e Getta, Calcio di Mulo, Girotondo, Trofeo, Tascabile |
+| Altri momenti (7) | Pestone, Attenti Sotto!, Usa e Getta, Calcio di Mulo, Girotondo, Ultimo Regalo, Tascabile |
 
 ## Come si vede una carta
 - In alto c'è il colore della famiglia, poi il simbolo e il nome.

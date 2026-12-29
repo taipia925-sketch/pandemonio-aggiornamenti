@@ -2041,7 +2041,7 @@ func _carte() -> void:
 	ck("Calcio di Mulo: lo sparo ti lancia indietro", ab[0].velocity.x < -600.0, "vel %.0f" % ab[0].velocity.x)
 	var mx0: float = ab[0].global_position.x
 	await _fly(40)
-	ck("Calcio di Mulo: circa 4 personaggi", mx0 - ab[0].global_position.x > 135.0 and mx0 - ab[0].global_position.x < 225.0, "spostato %.0f" % (mx0 - ab[0].global_position.x))
+	ck("Calcio di Mulo: spinto indietro di almeno 2 personaggi", mx0 - ab[0].global_position.x > 100.0 and mx0 - ab[0].global_position.x < 225.0, "spostato %.0f" % (mx0 - ab[0].global_position.x))
 	main.bullets.clear()
 	ab = _cset(["girotondo"], [], 600.0, 668.0)
 	await _fly(30)

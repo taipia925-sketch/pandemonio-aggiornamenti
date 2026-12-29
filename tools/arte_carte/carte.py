@@ -343,9 +343,12 @@ def sesto_senso(a):
         ring(a, hx, hy - 160, 90 + k * 110, w=7, alpha=0.7 - k * 0.2, a0=-math.pi * 0.95, a1=-math.pi * 0.05)
     fighter(a, 380, 880, s=1.0, face=1, gun=False)
     shield(a, 380, 690, 200)
+    # i proiettili in arrivo: il loro percorso si vede già (tratteggio) fino alla parata pronta
     for (bx, by, an) in [(850, 420, math.pi + 0.35), (900, 700, math.pi), (760, 230, math.pi + 0.8)]:
-        bullet(a, bx, by, an, L=70, R=16, col=(1, 0.35, 0.3), trail=160, glow=0.7)
-        # segno di avvertimento sopra il proiettile
+        ex = 380 + math.cos(math.atan2(by - 690, bx - 380)) * 200
+        ey = 690 + math.sin(math.atan2(by - 690, bx - 380)) * 200
+        dotted(a, [(bx, by), (ex, ey)], col=light(a.col, 0.5), w=5, dash=(10, 10), alpha=0.7, glow=False)
+        bullet(a, bx, by, math.atan2(ey - by, ex - bx), L=70, R=16, col=(1, 0.35, 0.3), trail=140, glow=0.7)
         hit_star(a, bx + 10, by - 60, 26, col=light(a.col, 0.5), n=4)
 
 
@@ -558,11 +561,12 @@ def calamita(a):
     # linee di campo intorno al nemico marchiato
     for k in range(3):
         ring(a, tgt[0], tgt[1], 90 + k * 70, w=6, alpha=0.6 - k * 0.15)
-    # proiettili che curvano verso di lui
-    for (p0, p1, p2) in [((260, 640), (420, 200), (650, 420)), ((260, 640), (500, 900), (690, 760)), ((260, 640), (520, 520), (680, 640))]:
-        dotted(a, [p0, p1, p1, p2], col=light(a.col, 0.4), w=6, alpha=0.7)
-        an = math.atan2(tgt[1] - p2[1], tgt[0] - p2[0])
-        bullet(a, p2[0], p2[1], an, L=80, R=19, trail=0)
+    # proiettili sparati storti che curvano verso di lui
+    tx, ty = gun_tip(140, 880, 0.8, 1, -0.2)
+    for (c1, c2, end) in [((380, 330), (600, 330), (690, 560)), ((380, 900), (580, 900), (680, 790)), ((420, 560), (560, 760), (660, 690))]:
+        dotted(a, [(tx, ty), c1, c2, end], col=light(a.col, 0.4), w=6, alpha=0.7)
+        an = math.atan2(tgt[1] - end[1], tgt[0] - end[0])
+        bullet(a, end[0], end[1], an, L=80, R=19, trail=0)
     # marchio a calamita sopra il nemico
     def mag(c):
         c.save(); c.translate(800, 380)
@@ -653,17 +657,30 @@ def zavorra(a):
 @card("filotto", 2)
 def filotto(a):
     a.background(cx=0.5, cy=0.5)
-    # tre bersagli colpiti di fila, ogni colpo più grosso del precedente
-    for i, (x, y, r) in enumerate([(200, 700, 100), (500, 480, 130), (800, 260, 165)]):
-        def tgt(c, x=x, y=y, r=r):
-            for k, cc in enumerate([(0.85, 0.85, 0.9), (0.8, 0.25, 0.25), (0.85, 0.85, 0.9), (0.8, 0.25, 0.25)]):
-                c.arc(x, y, r * (1 - k * 0.24), 0, math.tau)
-                c.set_source_rgb(*cc); c.fill_preserve()
-                c.set_source_rgb(*INK); c.set_line_width(7); c.stroke()
-        a.draw(tgt)
-        hit_star(a, x, y, r * 0.75, seed=i, col=light(a.col, 0.6))
-        bullet(a, x - 20, y + 10, -0.6, L=60 + i * 30, R=14 + i * 7, trail=0, glow=0.6 + i * 0.3)
-    dotted(a, [(200, 700), (500, 480), (800, 260)], col=light(a.col, 0.5), w=8, alpha=0.6)
+    ground(a, 880)
+    fighter(a, 150, 880, s=0.85, face=1, aim=0.0)
+    fighter(a, 870, 880, s=0.85, foe=True, face=-1, gun=False)
+    tx, ty = gun_tip(150, 880, 0.85, 1, 0.0)
+    # colpi in fila, ognuno più grosso: il primo è già a segno
+    hit_star(a, 850, ty, 60, col=light(a.col, 0.6))
+    bullet(a, 640, ty, 0.0, L=110, R=27, trail=150, glow=0.9)
+    bullet(a, 420, ty, 0.0, L=160, R=40, trail=120, glow=1.2)
+    muzzle_flash(a, tx, ty, 0.0, r=110)
+    # segni di serie sopra il nemico: uno, due, tre, sempre più grandi
+    for k in range(3):
+        x = 830
+        h = 70 + k * 22
+        yy = 440 - k * 75
+
+        def chev(c, x=x, h=h, yy=yy, k=k):
+            c.move_to(x - h * 0.7, yy + h * 0.35)
+            c.line_to(x, yy - h * 0.25)
+            c.line_to(x + h * 0.7, yy + h * 0.35)
+            c.set_line_width(16 + k * 5)
+            c.set_source_rgb(*light(a.col, 0.4))
+            c.stroke()
+        a.glow(chev, r=14, strength=0.7)
+        a.draw(chev)
 
 
 # ============================================================== QUANDO PARI (3)
@@ -704,16 +721,17 @@ def guardia(a):
     ground(a, 880)
     fighter(a, 260, 880, s=0.9, face=1, gun=False)
     shield(a, 260, 690, 170, w=10, alpha=0.2)
-    turret(a, 560, 880, s=1.4, face=1)
-    tx, ty = 560 + 150 * 1.4 - 40, 880 - 108 * 1.4
-    muzzle_flash(a, tx, ty, 0.0, r=70)
-    for i, x in enumerate([700, 830, 960]):
-        bullet(a, x, ty, 0.0, L=70, R=17, trail=90, glow=0.7)
-    # le tre munizioni della torretta
+    mx, my = turret(a, 500, 880, s=1.3, face=1)
+    muzzle_flash(a, mx, my, 0.0, r=80)
+    for i, x in enumerate([780, 900]):
+        bullet(a, x, my, 0.0, L=80, R=19, trail=100, glow=0.8)
+    # le munizioni della torretta: 3 in tutto (una già sparata)
     for i in range(3):
-        a.glow(lambda c, i=i: (c.arc(510 + i * 50, 600, 14, 0, math.tau), c.set_source_rgb(*a.col), c.fill()), r=12)
-        a.draw(lambda c, i=i: (c.arc(510 + i * 50, 600, 13, 0, math.tau), c.set_source_rgb(*light(a.col, 0.5)), c.fill_preserve(),
-                               c.set_source_rgb(*INK), c.set_line_width(5), c.stroke()))
+        rx = 430 + i * 70
+        def rnd(c, rx=rx, i=i):
+            ink_fill(c, lambda k: rrect(k, rx - 18, 520, 36, 80, 14), (0.95, 0.75, 0.35) if i > 0 else (0.35, 0.33, 0.36), lw=7,
+                     shade=(0.7, 0.5, 0.2) if i > 0 else (0.25, 0.24, 0.27), shade_off=(-6, 0))
+        a.draw(rnd)
 
 
 @card("scambio", 3)
@@ -1160,23 +1178,33 @@ def weight_ball(a, x, y, r, chain_to=None):
 
 
 def turret(a, x, y, s=1.0, face=1, col=None):
+    """Torretta: treppiede, corpo corazzato, canna lunga, occhio-sensore."""
     col = col or light(a.col, 0.1)
+
     def f(c):
-        # treppiede
-        for dx in (-60, 0, 60):
-            c.move_to(x, y - 60 * s)
-            c.line_to(x + dx * s, y)
-        c.set_line_width(14 * s); c.set_source_rgb(*INK); c.stroke()
-        for dx in (-60, 0, 60):
-            c.move_to(x, y - 60 * s)
-            c.line_to(x + dx * s, y)
-        c.set_line_width(7 * s); c.set_source_rgb(0.4, 0.4, 0.45); c.stroke()
-        ink_fill(c, lambda k: rrect(k, x - 70 * s, y - 150 * s, 140 * s, 90 * s, 26 * s), (0.2, 0.2, 0.25), lw=9 * s,
-                 shade=(0.12, 0.12, 0.15), shade_off=(0, 12 * s), hl=(0.38, 0.38, 0.44), hl_off=(0, -10 * s))
-        ink_fill(c, lambda k: rrect(k, x + (face * 40 - (0 if face > 0 else 110)) * s, y - 126 * s, 110 * s, 36 * s, 8 * s), (0.25, 0.25, 0.3), lw=8 * s)
+        for dx in (-70, 0, 70):
+            c.move_to(x, y - 70 * s); c.line_to(x + dx * s, y)
+        c.set_line_width(16 * s); c.set_source_rgb(*INK); c.stroke()
+        for dx in (-70, 0, 70):
+            c.move_to(x, y - 70 * s); c.line_to(x + dx * s, y)
+        c.set_line_width(8 * s); c.set_source_rgb(0.42, 0.42, 0.48); c.stroke()
+        # canna
+        bx0 = x + face * 40 * s
+        ink_fill(c, lambda k: rrect(k, min(bx0, bx0 + face * 150 * s), y - 136 * s, 150 * s, 30 * s, 8 * s), (0.28, 0.28, 0.33), lw=8 * s,
+                 shade=(0.16, 0.16, 0.2), shade_off=(0, 8 * s), hl=(0.48, 0.48, 0.55), hl_off=(0, -6 * s))
+        # corpo
+        def body(k):
+            k.move_to(x - 80 * s, y - 70 * s); k.line_to(x + 80 * s, y - 70 * s)
+            k.line_to(x + 64 * s, y - 170 * s); k.line_to(x - 64 * s, y - 170 * s); k.close_path()
+        ink_fill(c, body, (0.22, 0.22, 0.27), lw=9 * s, shade=(0.12, 0.12, 0.15), shade_off=(0, 14 * s), hl=(0.4, 0.4, 0.47), hl_off=(0, -10 * s))
+        # piastra colorata
+        rrect(c, x - 50 * s, y - 112 * s, 100 * s, 18 * s, 6 * s)
+        c.set_source_rgb(*col); c.fill()
     a.draw(f)
-    a.glow(lambda c: (c.arc(x + 18 * face * s, y - 105 * s, 14 * s, 0, math.tau), c.set_source_rgb(*col), c.fill()), r=16)
-    a.draw(lambda c: (c.arc(x + 18 * face * s, y - 105 * s, 12 * s, 0, math.tau), c.set_source_rgb(*light(col, 0.5)), c.fill()))
+    ex, ey = x - face * 20 * s, y - 145 * s
+    a.glow(lambda c: (c.arc(ex, ey, 16 * s, 0, math.tau), c.set_source_rgb(*col), c.fill()), r=16)
+    a.draw(lambda c: (c.arc(ex, ey, 13 * s, 0, math.tau), c.set_source_rgb(*light(col, 0.5)), c.fill()))
+    return (x + face * 192 * s, y - 121 * s)
 
 
 def flame(a, x, y, h, w, col1=(1.0, 0.45, 0.1), col2=(1.0, 0.85, 0.3), seed=0):
@@ -1256,8 +1284,8 @@ FRAME = {
     "toccata": (1.2, 0.5, 0.62), "boomerang": (1.1, 0.5, 0.55), "dritto": (1.06, 0.5, 0.6),
     "agguato": (1.1, 0.5, 0.55), "campo_minato": (1.1, 0.5, 0.6), "deja_vu": (1.08, 0.5, 0.55),
     "calamita": (1.12, 0.5, 0.6), "arpione": (1.15, 0.5, 0.65), "manolesta": (1.1, 0.5, 0.55),
-    "zavorra": (1.1, 0.5, 0.55), "ariete": (1.2, 0.6, 0.64), "rovente": (1.15, 0.55, 0.62),
-    "guardia": (1.15, 0.55, 0.64), "scambio": (1.1, 0.5, 0.6), "ammutinamento": (1.1, 0.5, 0.6),
+    "zavorra": (1.1, 0.5, 0.55), "filotto": (1.08, 0.5, 0.6), "ariete": (1.2, 0.6, 0.64), "rovente": (1.15, 0.55, 0.62),
+    "guardia": (1.1, 0.48, 0.6), "scambio": (1.1, 0.5, 0.6), "ammutinamento": (1.1, 0.5, 0.6),
     "fermi_tutti": (1.1, 0.5, 0.55), "ce_lhai": (1.12, 0.48, 0.55), "interessi": (1.15, 0.5, 0.64),
     "riccio": (1.1, 0.5, 0.62), "riflesso": (1.15, 0.5, 0.6), "ultima_spiaggia": (1.1, 0.5, 0.55),
     "pestone": (1.15, 0.5, 0.65), "attenti_sotto": (1.1, 0.5, 0.55), "usa_getta": (1.1, 0.5, 0.55),
