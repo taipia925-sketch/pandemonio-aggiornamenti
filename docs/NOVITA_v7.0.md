@@ -1,5 +1,23 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.3.0 — musica completamente nuova
+Prima: ogni brano era un giro di 8 battute (circa 16 s) ripetuto, con melodia estratta a caso, onde semplici in mono e tempi rigidi; tre strati che entravano a seconda dell'intensità.
+Ora: 6 brani elettronici completi (tools/musica/), composti nota per nota e prodotti a codice, senza campioni esterni.
+
+| Brano | Genere | Tempo | Durata | Tonalità |
+|---|---|---|---|---|
+| Menu | future house | 124 bpm | 1:48 | fa minore |
+| Fonderia | dubstep (drop a metà tempo, basso "wobble", colpi d'incudine) | 140 bpm | 1:36 | re minore |
+| Ghiacciaio | trance (accordi tagliati a sedicesimi, campanelle) | 138 bpm | 1:37 | la minore |
+| Giungla al Neon | drum & bass (basso "reese", bonghi, marimba) | 174 bpm | 1:39 | sol minore |
+| Stazione Orbitale | electro con melodia a 8 bit | 150 bpm | 1:30 | mi minore |
+| Città Sommersa | nu-disco funky (accordi in levare, basso slap) | 124 bpm | 1:48 | si♭ minore |
+
+- **Struttura di ogni brano:** intro (8 battute) → drop (16) → pausa (8) → salita con rullante che accelera e rumore che sale (8) → secondo drop con contromelodia e arpeggio (16, 32 nella giungla). L'intro suona una volta, poi il giro riparte dal primo drop senza stacchi.
+- **Suono:** sintetizzatori senza aliasing, supersaw a 7 voci in stereo, filtri che si aprono e chiudono, effetto "pompa" sulla cassa, riverbero a convoluzione, eco ping-pong, piccole variazioni di tempo e di forza sui piatti, limitatore finale.
+- **Volume:** tutti tra -12,0 e -12,7 LUFS, picco massimo 0,94, nessuna saturazione.
+- **Peso:** musica da 2,8 a 9,5 MB.
+
 ## 7.2.0 — aggiornamento automatico su Android rifatto
 - **Scaricamento a pezzi da 4 MB che riprende:** prima, se il gioco veniva chiuso o messo in secondo piano durante lo scaricamento dell'APK (63 MB), il file parziale veniva cancellato all'avvio successivo e si ricominciava da zero. Ora si riprende dal punto in cui si era arrivati (provato: chiuso dopo 4 MB, alla riapertura è ripartito da 4 194 304 byte).
 - **Pezzo interrotto:** prima lo scaricamento si fermava senza dire nulla fino al riavvio; ora riprova dopo 3 s (fino a 5 volte), poi ogni 60 s, e lo scrive nell'avviso.

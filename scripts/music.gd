@@ -1,63 +1,60 @@
 extends Node
-## Musica a strati: ogni brano ha tre strati della stessa lunghezza (base, ritmo, melodia) che suonano insieme.
-## L'intensità alza o abbassa gli strati; durante il colpo finale la musica si ferma e poi riparte.
+## Musica: un brano stereo completo per il menu e uno per ogni mondo (tools/musica/brani.py).
+## Ogni brano ha intro, drop, pausa, salita e secondo drop; l'intro suona una volta, poi il giro riparte dal primo
+## drop (LOOP_AT, in secondi) senza stacchi. Durante il colpo finale la musica si ferma e poi riparte.
 
-var layers: Array[AudioStreamPlayer] = []
+## inizio del giro di ogni brano (secondi), scritto da tools/musica/brani.py
+const LOOP_AT := {
+	"menu": 15.483877551020408, "stazione": 12.8, "fonderia": 13.714285714285714,
+	"ghiacciaio": 13.913038548752834, "giungla": 11.034489795918367, "citta": 15.483877551020408,
+}
+
+var player: AudioStreamPlayer
 var cur := ""
 var intensity := 0.0
-var target := 0.0
 var stop_t := 0.0
 var duck := 1.0
-const LAYERS := ["base", "ritmo", "melodia"]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for i in 3:
-		var p := AudioStreamPlayer.new()
-		p.bus = "Music"
-		add_child(p)
-		layers.append(p)
+	player = AudioStreamPlayer.new()
+	player.bus = "Music"
+	add_child(player)
 
 func play(id: String) -> void:
-	if id == cur and layers[0].playing:
+	if id == cur and player.playing:
 		return
 	cur = id
-	for i in 3:
-		var path := "res://assets/music/%s_%s.ogg" % [id, LAYERS[i]]
-		if not ResourceLoader.exists(path):
-			layers[i].stop()
-			continue
-		var s: AudioStreamOggVorbis = load(path)
-		s.loop = true
-		layers[i].stream = s
-	for p in layers:
-		if p.stream:
-			p.play(0.0)
+	var path := "res://assets/music/%s.ogg" % id
+	if not ResourceLoader.exists(path):
+		player.stop()
+		return
+	var s: AudioStreamOggVorbis = load(path)
+	s.loop = true
+	s.loop_offset = float(LOOP_AT.get(id, 0.0))
+	player.stream = s
+	player.play(0.0)
+	duck = 1.0
 	_apply()
 
+## Rimasta per compatibilità: il brano ha già la sua dinamica (pausa e salita), l'intensità non cambia più gli strati.
 func set_intensity(v: float) -> void:
-	target = v
+	intensity = v
 
 func stop_for(d: float) -> void:
 	stop_t = d
-	for p in layers:
-		p.stream_paused = true
+	player.stream_paused = true
 
 func _process(dt: float) -> void:
 	if stop_t > 0.0:
 		stop_t -= dt
 		if stop_t <= 0.0:
-			for p in layers:
-				p.stream_paused = false
+			player.stream_paused = false
 			duck = 0.0
 		return
-	duck = minf(1.0, duck + dt * 0.8)
-	intensity = move_toward(intensity, target, dt * 0.5)
-	_apply()
+	if duck < 1.0:
+		duck = minf(1.0, duck + dt * 0.8)
+		_apply()
 
 func _apply() -> void:
-	var v := [1.0, clampf(0.45 + intensity, 0.0, 1.0), clampf(intensity * 1.6 - 0.3, 0.0, 1.0)]
-	if cur == "menu":
-		v = [1.0, 0.8, 0.6 + 0.4 * intensity]
-	for i in 3:
-		layers[i].volume_db = linear_to_db(maxf(0.0005, v[i] * duck)) - 3.0
+	player.volume_db = linear_to_db(maxf(0.0005, duck)) - 3.0

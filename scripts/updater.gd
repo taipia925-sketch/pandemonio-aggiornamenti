@@ -432,7 +432,8 @@ func _fail(why: String) -> bool:
 
 func _cleanup_old() -> void:
 	# APK di versioni già installate (o vecchie): via
-	for f in DirAccess.get_files_at("user://update"):
+	var fl := DirAccess.get_files_at("user://update") if DirAccess.dir_exists_absolute("user://update") else PackedStringArray()
+	for f in fl:
 		if f.begins_with("Pandemonio_") and (f.ends_with(".apk") or f.ends_with(".part")):
 			var v := f.trim_prefix("Pandemonio_").get_slice(".apk", 0)
 			if not newer(v, G.VERSION):   # un .part di una versione nuova resta: si riprende da lì
