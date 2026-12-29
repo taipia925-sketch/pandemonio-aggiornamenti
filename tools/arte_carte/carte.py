@@ -69,25 +69,42 @@ def faro(a):
     ground(a, 860)
     floor_glow(a, 512, 860, 500)
     cx, cy = 512, 610
-    # due raggi che girano
-    for ang in (-0.35, -0.35 + math.pi):
-        def beam(c, ang=ang):
+    A0 = -0.42
+    # nemico tagliato dal raggio di destra
+    fx = 870
+    fighter(a, fx, 580, s=0.72, foe=True, face=-1, gun=False, pose="jump")
+    # due raggi opposti che girano: dietro ognuno una scia a ventaglio che sfuma
+    for base in (A0, A0 + math.pi):
+        for k, al in ((4, 0.12), (3, 0.2), (2, 0.3), (1, 0.42)):
+            ang = base + k * 0.14
+
+            def ghost(c, ang=ang):
+                c.move_to(cx, cy)
+                c.line_to(cx + math.cos(ang - 0.05) * 1000, cy + math.sin(ang - 0.05) * 1000)
+                c.line_to(cx + math.cos(ang + 0.05) * 1000, cy + math.sin(ang + 0.05) * 1000)
+                c.close_path()
+                c.set_source_rgb(*light(a.col, 0.2))
+                c.fill()
+            a.draw(ghost, mode="add", blur=6, alpha=al)
+
+        def beam(c, ang=base):
             c.move_to(cx, cy)
-            c.line_to(cx + math.cos(ang - 0.04) * 900, cy + math.sin(ang - 0.04) * 900)
-            c.line_to(cx + math.cos(ang + 0.04) * 900, cy + math.sin(ang + 0.04) * 900)
+            c.line_to(cx + math.cos(ang - 0.04) * 1000, cy + math.sin(ang - 0.04) * 1000)
+            c.line_to(cx + math.cos(ang + 0.04) * 1000, cy + math.sin(ang + 0.04) * 1000)
             c.close_path()
             c.set_source_rgb(*light(a.col, 0.2))
             c.fill()
         a.glow(beam, r=40)
         a.draw(beam)
-        a.draw(lambda c, ang=ang: (c.move_to(cx, cy), c.line_to(cx + math.cos(ang) * 900, cy + math.sin(ang) * 900),
-                                   c.set_line_width(10), c.set_source_rgb(1, 1, 0.9), c.stroke()))
-    # scia circolare del giro
-    ring(a, cx, cy, 330, w=8, alpha=0.5, a0=-0.35 - 1.6, a1=-0.35)
-    ring(a, cx, cy, 330, w=8, alpha=0.5, a0=-0.35 + math.pi - 1.6, a1=-0.35 + math.pi)
+        a.draw(lambda c, ang=base: (c.move_to(cx, cy), c.line_to(cx + math.cos(ang) * 1000, cy + math.sin(ang) * 1000),
+                                    c.set_line_width(10), c.set_source_rgb(1, 1, 0.9), c.stroke()))
+    # punto in cui il raggio taglia il nemico
+    hy = cy + math.tan(A0) * (fx - cx)
+    hit_star(a, fx, hy, 70)
     fighter(a, cx, 860, s=0.9, face=1, gun=False)
     # scudo della parata
     ring(a, cx, cy - 20, 170, w=12)
+    a.glow(lambda c: (c.arc(cx, cy, 30, 0, math.tau), c.set_source_rgb(1, 1, 0.9), c.fill()), r=30)
 
 
 @card("consegna", 2)
@@ -668,8 +685,8 @@ def filotto(a):
     muzzle_flash(a, tx, ty, 0.0, r=110)
     # segni di serie sopra il nemico: uno, due, tre, sempre più grandi
     for k in range(3):
-        x = 830
-        h = 70 + k * 22
+        x = 790
+        h = 64 + k * 20
         yy = 440 - k * 75
 
         def chev(c, x=x, h=h, yy=yy, k=k):
@@ -825,14 +842,25 @@ def interessi(a):
     floor_glow(a, 450, 880, 380)
     fighter(a, 260, 880, s=0.9, face=1, gun=False)
     shield(a, 260, 690, 190)
-    # un proiettile entra, tre escono
-    bullet(a, 830, 690, math.pi, L=80, R=19, col=(1, 0.35, 0.3), trail=0, glow=0.6)
-    dotted(a, [(980, 690), (900, 690)], col=(1, 0.35, 0.3), w=6, glow=False)
-    hit_star(a, 450, 690, 70)
+    # nemico su una sporgenza in alto a destra
+    def ledge(c):
+        ink_fill(c, lambda k: rrect(k, 720, 470, 320, 44, 8), (0.2, 0.19, 0.24), lw=8,
+                 shade=(0.12, 0.11, 0.15), shade_off=(0, 10), hl=light(a.col, 0.1), hl_off=(0, -6))
+    a.draw(ledge)
+    fighter(a, 880, 470, s=0.72, foe=True, face=-1, aim=0.5)
+    ex, ey = gun_tip(880, 470, 0.72, -1, 0.5)
+    hx, hy = 440, 650
+    an_in = math.atan2(hy - ey, hx - ex)
+    dotted(a, [(ex, ey), (hx, hy)], col=(1, 0.35, 0.3), w=6, glow=False, alpha=0.8)
+    L_in = math.hypot(hx - ex, hy - ey)
+    bullet(a, hx - math.cos(an_in) * 150, hy - math.sin(an_in) * 150 + 40, an_in, L=80, R=19, col=(1, 0.35, 0.3), trail=100, glow=0.7)
+    hit_star(a, hx, hy, 70)
+    # tornano indietro in tre, più grossi, a ventaglio sotto il percorso d'arrivo
+    base = math.atan2(ey - hy, ex - hx)
     for k in (-1, 0, 1):
-        an = k * 0.32
+        an = base + k * 0.2
         d = 380
-        bullet(a, 450 + math.cos(an) * d, 690 + math.sin(an) * d, an, L=110, R=26, trail=d - 80)
+        bullet(a, hx + math.cos(an) * d, hy + math.sin(an) * d, an, L=90, R=22, trail=d - 230)
 
 
 # ============================================================== COLPO SUBITO (4)
@@ -974,7 +1002,7 @@ def usa_getta(a):
     a.background(cx=0.6, cy=0.4)
     ground(a, 880)
     floor_glow(a, 790, 880, 380, col=(1, 0.5, 0.15))
-    fighter(a, 170, 880, s=0.85, face=1, gun=False)
+    fighter(a, 200, 880, s=0.85, face=1, gun=False)
     # pistola che vola girando e poi esplode
     dotted(a, [(250, 600), (420, 220), (640, 250), (760, 560)], col=light(a.col, 0.4), w=7)
     a.draw(lambda c: (c.save(), c.translate(430, 300), c.rotate(-0.8), big_gun(c, -80, 0, sc=0.5), c.restore()))
@@ -1279,16 +1307,16 @@ def wall(a, x, y, w, h, col=(0.22, 0.21, 0.26)):
 
 # inquadratura: (zoom, centro x, centro y) in frazioni dell'immagine
 FRAME = {
-    "armadio": (1.15, 0.5, 0.6), "idrante": (1.2, 0.55, 0.6), "ventaglio": (1.15, 0.42, 0.62),
+    "armadio": (1.15, 0.5, 0.6), "idrante": (1.15, 0.5, 0.6), "ventaglio": (1.15, 0.42, 0.62),
     "argento_vivo": (1.1, 0.5, 0.55), "sesto_senso": (1.15, 0.52, 0.6), "muro_gomma": (1.15, 0.5, 0.62),
     "toccata": (1.2, 0.5, 0.62), "boomerang": (1.1, 0.5, 0.55), "dritto": (1.06, 0.5, 0.6),
     "agguato": (1.1, 0.5, 0.55), "campo_minato": (1.1, 0.5, 0.6), "deja_vu": (1.08, 0.5, 0.55),
     "calamita": (1.12, 0.5, 0.6), "arpione": (1.15, 0.5, 0.65), "manolesta": (1.1, 0.5, 0.55),
-    "zavorra": (1.1, 0.5, 0.55), "filotto": (1.08, 0.5, 0.6), "ariete": (1.2, 0.6, 0.64), "rovente": (1.15, 0.55, 0.62),
+    "zavorra": (1.1, 0.5, 0.55), "filotto": (1.05, 0.5, 0.58), "ariete": (1.2, 0.6, 0.64), "rovente": (1.15, 0.55, 0.62),
     "guardia": (1.1, 0.48, 0.6), "scambio": (1.1, 0.5, 0.6), "ammutinamento": (1.1, 0.5, 0.6),
     "fermi_tutti": (1.1, 0.5, 0.55), "ce_lhai": (1.12, 0.48, 0.55), "interessi": (1.15, 0.5, 0.64),
     "riccio": (1.1, 0.5, 0.62), "riflesso": (1.15, 0.5, 0.6), "ultima_spiaggia": (1.1, 0.5, 0.55),
-    "pestone": (1.15, 0.5, 0.65), "attenti_sotto": (1.1, 0.5, 0.55), "usa_getta": (1.1, 0.5, 0.55),
+    "pestone": (1.15, 0.5, 0.65), "attenti_sotto": (1.1, 0.5, 0.55), "usa_getta": (1.06, 0.48, 0.55),
     "calcio_mulo": (1.06, 0.5, 0.55), "girotondo": (1.15, 0.55, 0.64), "ultimo_regalo": (1.1, 0.55, 0.6),
     "tascabile": (1.12, 0.5, 0.6), "faro": (1.1, 0.5, 0.6), "consegna": (1.05, 0.5, 0.5),
     "palla_cannone": (1.05, 0.5, 0.55),

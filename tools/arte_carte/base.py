@@ -104,6 +104,14 @@ class Art:
         # vignettatura
         v = np.clip(1.15 - d * 0.9, 0.35, 1.0)
         self.img *= v[..., None]
+        # nuvole di luce a bassa frequenza (sfondo meno piatto)
+        rg = np.random.default_rng(self.rng.randint(0, 99999))
+        cl = np.zeros((S, S), np.float32)
+        for k, (cells, amp) in enumerate([(4, 0.6), (8, 0.3), (16, 0.15)]):
+            small = rg.random((cells + 1, cells + 1)).astype(np.float32)
+            im = Image.fromarray((small * 255).astype(np.uint8)).resize((S, S), Image.BICUBIC)
+            cl += (np.asarray(im, np.float32) / 255.0 - 0.5) * amp
+        self.img *= (1.0 + cl[..., None] * 0.35)
         # grana leggera
         n = np.random.default_rng(self.rng.randint(0, 99999)).normal(0, 0.012, (S, S, 1)).astype(np.float32)
         self.img += n

@@ -1,5 +1,11 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.1.3 — illustrazioni: sfondi e due carte rifatte
+- **Sfondo:** aggiunte nuvole di luce leggere (variazione di luminosità ±10% circa); prima era un gradiente uniforme.
+- **Con gli Interessi:** prima il colpo in arrivo era coperto dai tre in uscita; ora il nemico spara da una sporgenza, il colpo rosso arriva lungo un tratteggio e tornano indietro 3 colpi gialli.
+- **Faro:** prima i due raggi sembravano una sola linea ferma; ora ogni raggio lascia una scia a ventaglio del giro e taglia un nemico in salto.
+- **Inquadrature corrette:** Usa e Getta (personaggio tagliato a sinistra), Filotto (gradi tagliati a destra), Idrante.
+
 ## 7.1.2 — terza passata sulle illustrazioni
 - **Motivo di famiglia sullo sfondo**, leggero: griglia (Numeri), righe oblique (Proiettili), mirini (Colpo a segno), esagoni dello scudo (Quando pari), crepe (Colpo subito), frecce (Altri momenti).
 - **Personaggi:** ombra sotto i piedi, busto con un poco di luce dall'alto, pistola in mano con canna e impugnatura (prima un rettangolo).
