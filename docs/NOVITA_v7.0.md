@@ -1,5 +1,13 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.2.0 — aggiornamento automatico su Android rifatto
+- **Scaricamento a pezzi da 4 MB che riprende:** prima, se il gioco veniva chiuso o messo in secondo piano durante lo scaricamento dell'APK (63 MB), il file parziale veniva cancellato all'avvio successivo e si ricominciava da zero. Ora si riprende dal punto in cui si era arrivati (provato: chiuso dopo 4 MB, alla riapertura è ripartito da 4 194 304 byte).
+- **Pezzo interrotto:** prima lo scaricamento si fermava senza dire nulla fino al riavvio; ora riprova dopo 3 s (fino a 5 volte), poi ogni 60 s, e lo scrive nell'avviso.
+- **Controllo del file:** il manifesto ora contiene dimensione e impronta sha256 dell'APK; il file scaricato viene confrontato prima di aprire l'installazione. Se arriva rovinato si riscarica (al massimo 3 volte).
+- **Controllo ogni 10 minuti** se il gioco resta aperto (prima solo all'avvio).
+- **Permesso "Installa app sconosciute":** se Android non lo ha ancora dato a Pandemonio, si apre direttamente la pagina giusta delle impostazioni; quando si torna nel gioco l'installazione parte da sola.
+- **Esito visibile:** nel menu, in basso a sinistra, una riga piccola dice l'ultimo esito ("nessun aggiornamento", "scarico da byte…", "controllo non riuscito"…). Registro completo in `user://update/registro.txt`.
+
 ## 7.1.5 — illustrazioni: ultime correzioni
 - **Déjà Vu:** il colpo del personaggio in salto era tagliato sul bordo destro; personaggio spostato di 60 px a sinistra.
 - **Faro e Con gli Interessi:** il nemico era tagliato sul bordo destro; ingrandimento 1,10/1,15 → 1,04.

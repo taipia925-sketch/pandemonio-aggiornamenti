@@ -264,6 +264,8 @@ func _draw() -> void:
 		txt("v%s" % G.VERSION, Vector2(S.x - 24, S.y - 20), 18, Color(1, 1, 1, 0.4), HORIZONTAL_ALIGNMENT_RIGHT)
 		if not OS.has_feature("android"):
 			txt("F11 schermo intero", Vector2(24, S.y - 20), 18, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
+		elif Upd.last_log != "":
+			txt("Aggiornamenti: " + Upd.last_log, Vector2(24, S.y - 20), 16, Color(1, 1, 1, 0.35), HORIZONTAL_ALIGNMENT_LEFT)
 		if Phones.enabled and main.state in ["title", "menu"]:
 			phone_panel(Rect2(Vector2(S.x - 560, S.y - 280), Vector2(530, 230)), false)
 		if Upd.status != "":
