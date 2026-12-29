@@ -565,14 +565,14 @@ def fighter(art, x, y, s=1.0, col=None, face=1, gun=True, aim=0.0, pose="stand",
     if gun:
         gx = x + face * 62 * s
         gy = y - 200 * s
-        art.draw(lambda c: _gun(c, gx, gy, s * 0.9, face, aim, bc, rim), alpha=alpha)
+        art.draw(lambda c: _gun(c, gx, gy, s * 1.05, face, aim, bc, rim), alpha=alpha)
     return (x, y - 200 * s)
 
 
 def gun_tip(x, y, s, face, aim):
     gx = x + face * 62 * s
     gy = y - 200 * s - 2 * s
-    L = 112 * s * 0.9
+    L = 118 * s * 1.05
     return (gx + face * math.cos(aim) * L, gy + math.sin(aim) * L)
 
 
@@ -589,7 +589,7 @@ def _gun(ctx, gx, gy, s, face, aim, bc=(0.13, 0.12, 0.16), rim=(1, 1, 1)):
         c.move_to(-6 * s, 4 * s); c.line_to(30 * s, 4 * s); c.line_to(38 * s, 62 * s); c.line_to(2 * s, 64 * s); c.close_path()
     ctx.save(); ctx.translate(-3 * s, -5 * s); g(ctx); ctx.set_source_rgb(*rim); ctx.fill(); ctx.restore()
     g(ctx)
-    ctx.set_source_rgb(*mix(bc, (0.3, 0.3, 0.35), 0.55))
+    ctx.set_source_rgb(*mix(bc, (0.3, 0.3, 0.35), 0.4))
     ctx.fill()
     rrect(ctx, 6 * s, -16 * s, 70 * s, 8 * s, 3 * s)
     ctx.set_source_rgba(*mix(bc, rim, 0.35), 1)

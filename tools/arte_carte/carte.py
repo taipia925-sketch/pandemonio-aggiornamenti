@@ -288,7 +288,10 @@ def doppietta(a):
     for k in range(2):
         mx, my = gun_muzzle(gx, gy, sc, k)
         muzzle_flash(a, mx + 8, my, 0.0, r=100)
-        bullet(a, 850 + k * 40, my, 0.0, L=150, R=32, trail=330)
+        # i due colpi si aprono un poco: due proiettili per sparo
+        an = (-0.15, 0.15)[k]
+        d = 370
+        bullet(a, mx + math.cos(an) * d, my + math.sin(an) * d, an, L=140, R=30, trail=d - 160)
 
 
 @card("colpo_secco", 0)

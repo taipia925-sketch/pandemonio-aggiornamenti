@@ -1,5 +1,9 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.1.4 — illustrazioni: pistola e Doppietta
+- **Pistola in mano ai personaggi:** dimensione 0,9 → 1,05 (+17%) e corpo più scuro (grigio al 40% invece del 55%), così si distingue dal contorno di luce.
+- **Doppietta:** prima i due proiettili erano sovrapposti; ora partono dalle due canne e si aprono di ±0,15 radianti.
+
 ## 7.1.3 — illustrazioni: sfondi e due carte rifatte
 - **Sfondo:** aggiunte nuvole di luce leggere (variazione di luminosità ±10% circa); prima era un gradiente uniforme.
 - **Con gli Interessi:** prima il colpo in arrivo era coperto dai tre in uscita; ora il nemico spara da una sporgenza, il colpo rosso arriva lungo un tratteggio e tornano indietro 3 colpi gialli.
