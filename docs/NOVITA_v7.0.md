@@ -1,5 +1,10 @@
 # Pandemonio 7.0 — le 50 carte nuove
 
+## 7.1.5 — illustrazioni: ultime correzioni
+- **Déjà Vu:** il colpo del personaggio in salto era tagliato sul bordo destro; personaggio spostato di 60 px a sinistra.
+- **Faro e Con gli Interessi:** il nemico era tagliato sul bordo destro; ingrandimento 1,10/1,15 → 1,04.
+- **Ce l'Hai!:** aggiunte righe di corsa dietro il nemico con la bomba (corre verso di te per passartela).
+
 ## 7.1.4 — illustrazioni: pistola e Doppietta
 - **Pistola in mano ai personaggi:** dimensione 0,9 → 1,05 (+17%) e corpo più scuro (grigio al 40% invece del 55%), così si distingue dal contorno di luce.
 - **Doppietta:** prima i due proiettili erano sovrapposti; ora partono dalle due canne e si aprono di ±0,15 radianti.

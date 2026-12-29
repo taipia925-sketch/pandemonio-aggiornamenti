@@ -561,11 +561,11 @@ def deja_vu(a):
     tx, ty = gun_tip(230, 880, 0.95, 1, -0.05)
     muzzle_flash(a, tx, ty, -0.05, r=70, col=gc)
     bullet(a, tx + 300, ty - 15, -0.05, L=100, R=24, trail=260, col=gc, glow=0.8)
-    fighter(a, 700, 560, s=0.85, face=1, aim=0.3, pose="jump")
-    tx2, ty2 = gun_tip(700, 560, 0.85, 1, 0.3)
-    bullet(a, tx2 + 140, ty2 + 45, 0.3, L=90, R=22, trail=120)
-    dotted(a, [(300, 430), (420, 260), (560, 260), (650, 330)], col=gc, w=7, alpha=0.7)
-    arrow_head(a, 655, 335, 0.6, sz=30, col=gc)
+    fighter(a, 640, 560, s=0.85, face=1, aim=0.3, pose="jump")
+    tx2, ty2 = gun_tip(640, 560, 0.85, 1, 0.3)
+    bullet(a, tx2 + 120, ty2 + 38, 0.3, L=90, R=22, trail=100)
+    dotted(a, [(300, 430), (420, 260), (520, 250), (590, 330)], col=gc, w=7, alpha=0.7)
+    arrow_head(a, 595, 335, 0.6, sz=30, col=gc)
 
 
 # ============================================================== COLPO A SEGNO (2)
@@ -828,6 +828,8 @@ def ce_lhai(a):
     ground(a, 880)
     fighter(a, 200, 880, s=0.8, face=1, gun=False)
     shield(a, 200, 710, 150, w=10, alpha=0.2)
+    # il nemico con la bomba corre verso di te per passartela toccandoti
+    motion_lines(a, 830, 700, 0.0, n=5, length=200, spread=260, col=light(a.col, 0.4), w=9, alpha=0.7)
     fighter(a, 680, 880, s=1.0, foe=True, face=-1, gun=False, pose="run")
     # bomba attaccata al nemico con la miccia accesa e il conto alla rovescia (3 tacche)
     bomb(a, 690, 380, 95)
@@ -1317,11 +1319,11 @@ FRAME = {
     "calamita": (1.12, 0.5, 0.6), "arpione": (1.15, 0.5, 0.65), "manolesta": (1.1, 0.5, 0.55),
     "zavorra": (1.1, 0.5, 0.55), "filotto": (1.05, 0.5, 0.58), "ariete": (1.2, 0.6, 0.64), "rovente": (1.15, 0.55, 0.62),
     "guardia": (1.1, 0.48, 0.6), "scambio": (1.1, 0.5, 0.6), "ammutinamento": (1.1, 0.5, 0.6),
-    "fermi_tutti": (1.1, 0.5, 0.55), "ce_lhai": (1.12, 0.48, 0.55), "interessi": (1.15, 0.5, 0.64),
+    "fermi_tutti": (1.1, 0.5, 0.55), "ce_lhai": (1.12, 0.48, 0.55), "interessi": (1.04, 0.52, 0.56),
     "riccio": (1.1, 0.5, 0.62), "riflesso": (1.15, 0.5, 0.6), "ultima_spiaggia": (1.1, 0.5, 0.55),
     "pestone": (1.15, 0.5, 0.65), "attenti_sotto": (1.1, 0.5, 0.55), "usa_getta": (1.06, 0.48, 0.55),
     "calcio_mulo": (1.06, 0.5, 0.55), "girotondo": (1.15, 0.55, 0.64), "ultimo_regalo": (1.1, 0.55, 0.6),
-    "tascabile": (1.12, 0.5, 0.6), "faro": (1.1, 0.5, 0.6), "consegna": (1.05, 0.5, 0.5),
+    "tascabile": (1.12, 0.5, 0.6), "faro": (1.04, 0.52, 0.55), "consegna": (1.05, 0.5, 0.5),
     "palla_cannone": (1.05, 0.5, 0.55),
 }
 
